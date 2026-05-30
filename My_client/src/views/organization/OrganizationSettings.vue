@@ -139,6 +139,7 @@
 import { ref, reactive, onMounted } from 'vue';
 import { ElMessage } from 'element-plus';
 import { Picture } from '@element-plus/icons-vue';
+import { api } from '@/services/apiClient';
 
 interface OrgSettingsForm {
   loginUrl: string;
@@ -184,27 +185,26 @@ onMounted(() => {
 
 async function loadSettings() {
   try {
-    // TODO: 调用后端 API 获取设置
-    // const res = await api.get('/api/organization/settings');
-    // Object.assign(form, res.data);
-
-    // 清空所有默认值
-    Object.assign(form, {
-      loginUrl: '',
-      loginSubtitle: '',
-      footerCompanyName: '',
-      backgroundImage: '',
-      dashboardTitle: '',
-      industryType: '',
-      dashboardTitle1: '',
-      dashboardTitle2: '',
-      cargoCategoryTitle: '',
-      category1: '',
-      category2: '',
-      category3: '',
-      category4: '',
-      category5: '',
-    });
+    const res = await api.get('/settings');
+    if (res.data?.data) {
+      const data = res.data.data;
+      Object.assign(form, {
+        loginUrl: data.login_url || '',
+        loginSubtitle: data.login_subtitle || '',
+        footerCompanyName: data.footer_company_name || '',
+        backgroundImage: data.background_image || '',
+        dashboardTitle: data.dashboard_title || '',
+        industryType: data.industry_type || '',
+        dashboardTitle1: data.dashboard_title1 || '',
+        dashboardTitle2: data.dashboard_title2 || '',
+        cargoCategoryTitle: data.cargo_category_title || '',
+        category1: data.category1 || '',
+        category2: data.category2 || '',
+        category3: data.category3 || '',
+        category4: data.category4 || '',
+        category5: data.category5 || '',
+      });
+    }
 
     originalData = { ...form };
   } catch (err) {
@@ -228,12 +228,23 @@ function useDefaultBackground() {
 async function handleSave() {
   saving.value = true;
   try {
-    // TODO: 调用后端 API 保存设置
-    // await api.post('/api/organization/settings', form);
-    
-    // 模拟保存
-    await new Promise(resolve => setTimeout(resolve, 500));
-    
+    await api.put('/settings', {
+      login_url: form.loginUrl,
+      login_subtitle: form.loginSubtitle,
+      footer_company_name: form.footerCompanyName,
+      background_image: form.backgroundImage,
+      dashboard_title: form.dashboardTitle,
+      industry_type: form.industryType,
+      dashboard_title1: form.dashboardTitle1,
+      dashboard_title2: form.dashboardTitle2,
+      cargo_category_title: form.cargoCategoryTitle,
+      category1: form.category1,
+      category2: form.category2,
+      category3: form.category3,
+      category4: form.category4,
+      category5: form.category5,
+    });
+
     originalData = { ...form };
     ElMessage.success('保存成功');
   } catch (err) {

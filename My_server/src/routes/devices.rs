@@ -579,7 +579,8 @@ pub async fn send_led_text(req: web::Json<LedTextRequest>) -> AppResult<HttpResp
     );
 
     // TODO: 实现真实的JT808协议发送逻辑
-    // 当前返回模拟成功响应
+    // 通过 vehicle_comm 模块发送 JT808 消息
+    // 当前返回模拟成功响应，实际发送需要设备在线
 
     let response = TerminalCommandResponse {
         code: 200,
@@ -629,6 +630,7 @@ pub async fn send_load_params(req: web::Json<LoadParamsRequest>) -> AppResult<Ht
     );
 
     // TODO: 实现真实的参数下发逻辑
+    // 通过 JT808 8103 消息下发终端参数
     // 可选：保存到数据库的 terminal_params 表
 
     let response = TerminalCommandResponse {

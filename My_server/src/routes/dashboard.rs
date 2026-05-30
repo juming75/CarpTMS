@@ -2,108 +2,133 @@
 
 use actix_web::{web, HttpResponse};
 
-// 获取仪表盘统计数据
-pub async fn get_dashboard_stats() -> HttpResponse {
-    // 构建统计数据
-    let stats = serde_json::json!({
-        "todayOrders": 128,
-        "onlineVehicles": 45,
-        "todayIncome": 15680.50,
-        "pendingOrders": 12
-    });
+/// 获取仪表盘统计数据
+pub async fn get_dashboard_stats(pool: web::Data<sqlx::PgPool>) -> HttpResponse {
+    let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
 
-    HttpResponse::Ok().json(stats)
+    let online_vehicles: (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM vehicles WHERE status = 1"
+    )
+    .fetch_one(pool.get_ref())
+    .await
+    .unwrap_or((0,));
+
+    let today_orders: (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM orders WHERE DATE(created_at) = $1"
+    )
+    .bind(&today)
+    .fetch_one(pool.get_ref())
+    .await
+    .unwrap_or((0,));
+
+    let pending_orders: (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM orders WHERE status = 'pending'"
+    )
+    .fetch_one(pool.get_ref())
+    .await
+    .unwrap_or((0,));
+
+    let today_income: (Option<f64>,) = sqlx::query_as(
+        "SELECT COALESCE(SUM(total_amount), 0) FROM orders WHERE DATE(created_at) = $1 AND status != 'cancelled'"
+    )
+    .bind(&today)
+    .fetch_one(pool.get_ref())
+    .await
+    .unwrap_or((Some(0.0),));
+
+    HttpResponse::Ok().json(serde_json::json!({
+        "todayOrders": today_orders.0,
+        "onlineVehicles": online_vehicles.0,
+        "todayIncome": today_income.0.unwrap_or(0.0),
+        "pendingOrders": pending_orders.0
+    }))
 }
 
-// 获取仪表盘最新动态
-pub async fn get_dashboard_dynamics() -> HttpResponse {
-    // 构建最新动态数据
-    let dynamics = serde_json::json!([
-        {
-            "id": "1",
-            "title": "车辆123456 完成运输任务",
-            "description": "车辆123456 成功完成了从北京到上海的运输任务",
-            "time": "2026-04-07 08:30:00",
-            "type": "success"
-        },
-        {
-            "id": "2",
-            "title": "车辆789012 发生告警",
-            "description": "车辆789012 在高速公路上超速行驶",
-            "time": "2026-04-07 07:15:00",
-            "type": "warning"
-        },
-        {
-            "id": "3",
-            "title": "新订单创建",
-            "description": "客户 ABC 公司创建了新的运输订单",
-            "time": "2026-04-07 06:45:00",
-            "type": "info"
-        },
-        {
-            "id": "4",
-            "title": "车辆345678 开始运输任务",
-            "description": "车辆345678 开始执行从广州到深圳的运输任务",
-            "time": "2026-04-07 05:30:00",
-            "type": "success"
-        },
-        {
-            "id": "5",
-            "title": "系统维护",
-            "description": "系统进行了例行维护，优化了性能",
-            "time": "2026-04-07 04:00:00",
-            "type": "info"
-        }
-    ]);
+/// 获取仪表盘最新动态
+pub async fn get_dashboard_dynamics(pool: web::Data<sqlx::PgPool>) -> HttpResponse {
+    let dynamics: Vec<(uuid::Uuid, String, String, String, chrono::NaiveDateTime)> = sqlx::query_as(
+        r#"SELECT id, title, description, type, created_at
+           FROM (
+               SELECT id, title, description, 'warning' as type, created_at FROM alerts ORDER BY created_at DESC LIMIT 3
+               UNION ALL
+               SELECT id, CONCAT('订单 ', order_no), CONCAT('状态: ', status), 'info' as type, created_at FROM orders ORDER BY created_at DESC LIMIT 3
+               UNION ALL
+               SELECT id, CONCAT('车辆 ', plate_number, ' 上线'), '设备已连接', 'success' as type, updated_at as created_at FROM vehicles WHERE status = 1 ORDER BY updated_at DESC LIMIT 2
+           ) sub
+           ORDER BY created_at DESC
+           LIMIT 10"#
+    )
+    .fetch_all(pool.get_ref())
+    .await
+    .unwrap_or_default();
 
-    HttpResponse::Ok().json(dynamics)
+    let result: Vec<serde_json::Value> = dynamics
+        .into_iter()
+        .map(|(id, title, description, dtype, time)| {
+            serde_json::json!({
+                "id": id.to_string(),
+                "title": title,
+                "description": description,
+                "time": time.format("%Y-%m-%d %H:%M:%S").to_string(),
+                "type": dtype
+            })
+        })
+        .collect();
+
+    HttpResponse::Ok().json(result)
 }
 
-// 获取仪表盘待处理事项
-pub async fn get_dashboard_tasks() -> HttpResponse {
-    // 构建待处理事项数据
+/// 获取仪表盘待处理事项
+pub async fn get_dashboard_tasks(pool: web::Data<sqlx::PgPool>) -> HttpResponse {
+    let unprocessed_alerts: (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM alerts WHERE status = 'pending'"
+    )
+    .fetch_one(pool.get_ref())
+    .await
+    .unwrap_or((0,));
+
+    let pending_orders: (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM orders WHERE status = 'pending'"
+    )
+    .fetch_one(pool.get_ref())
+    .await
+    .unwrap_or((0,));
+
+    let offline_devices: (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM vehicles WHERE status = 0"
+    )
+    .fetch_one(pool.get_ref())
+    .await
+    .unwrap_or((0,));
+
     let tasks = serde_json::json!([
         {
             "id": "1",
-            "title": "处理车辆789012的超速告警",
-            "priority": "high",
-            "deadline": "2026-04-07 12:00:00",
-            "status": "pending"
+            "title": format!("处理 {} 条未处理告警", unprocessed_alerts.0),
+            "priority": if unprocessed_alerts.0 > 10 { "high" } else { "medium" },
+            "status": "pending",
+            "count": unprocessed_alerts.0
         },
         {
             "id": "2",
-            "title": "审核新订单",
+            "title": format!("审核 {} 个待处理订单", pending_orders.0),
             "priority": "medium",
-            "deadline": "2026-04-07 14:00:00",
-            "status": "pending"
+            "status": "pending",
+            "count": pending_orders.0
         },
         {
             "id": "3",
-            "title": "更新车辆信息",
+            "title": format!("检查 {} 台离线设备", offline_devices.0),
             "priority": "low",
-            "deadline": "2026-04-08 10:00:00",
-            "status": "pending"
-        },
-        {
-            "id": "4",
-            "title": "生成月度报表",
-            "priority": "medium",
-            "deadline": "2026-04-08 16:00:00",
-            "status": "pending"
-        },
-        {
-            "id": "5",
-            "title": "检查设备状态",
-            "priority": "low",
-            "deadline": "2026-04-09 09:00:00",
-            "status": "pending"
+            "status": "pending",
+            "count": offline_devices.0
         }
     ]);
 
     HttpResponse::Ok().json(tasks)
 }
 
-// 配置仪表盘路由
+/// 配置仪表盘路由
 pub fn configure_dashboard_routes(cfg: &mut web::ServiceConfig) {
     cfg.route("/dashboard/stats", web::get().to(get_dashboard_stats))
         .route("/dashboard/dynamics", web::get().to(get_dashboard_dynamics))

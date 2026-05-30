@@ -717,8 +717,20 @@ const loadCurrentLoadParams = async () => {
 
   try {
     ElMessage.info('正在读取当前载重参数...');
-    // TODO: 实现从设备读取参数的逻辑
-    ElMessage.success('参数读取功能开发中...');
+    const vehicleId = selectedVehicles.value[0];
+    const res = await api.get(`/api/jt808/command/${vehicleId}/history`);
+    const commands = res.data?.history || [];
+    const lastLoadCmd = commands.find((c: any) => c.command_type === '0x8103');
+    if (lastLoadCmd && lastLoadCmd.response) {
+      const params = typeof lastLoadCmd.response === 'string' ? JSON.parse(lastLoadCmd.response) : lastLoadCmd.response;
+      if (params.calibration_coefficient) loadParams.calibrationCoefficient = Number(params.calibration_coefficient);
+      if (params.empty_weight) loadParams.emptyWeight = Number(params.empty_weight);
+      if (params.full_load_weight) loadParams.fullLoadWeight = Number(params.full_load_weight);
+      if (params.overload_threshold) loadParams.overloadThreshold = Number(params.overload_threshold);
+      ElMessage.success('参数读取成功');
+    } else {
+      ElMessage.info('暂无历史载重参数记录');
+    }
   } catch (error) {
     logger.error('读取参数失败:', error);
     ElMessage.error('读取参数失败');
