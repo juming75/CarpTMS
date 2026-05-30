@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="vehicle-jobs">
     <el-breadcrumb separator="/" class="breadcrumb">
       <el-breadcrumb-item><span>�������</span></el-breadcrumb-item>
@@ -126,7 +126,7 @@ const loadVehicles = async () => {
       vehicles.value = response.items || [];
     }
   } catch (error) {
-    console.error('���س�������ʧ��:', error);
+    logger.error('���س�������ʧ��:', error);
     ElMessage.error('���س�������ʧ��');
   }
 };
@@ -146,7 +146,7 @@ const loadVehicleJobsData = async () => {
     vehicleJobsData.value = response.data?.items || response.items || [];
     ElMessage.success('���س�����ҵ���ݳɹ�');
   } catch (error) {
-    console.error('���س�����ҵ����ʧ��:', error);
+    logger.error('���س�����ҵ����ʧ��:', error);
     ElMessage.error('���س�����ҵ����ʧ��');
   } finally {
     loading.value = false;

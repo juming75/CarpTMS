@@ -1,4 +1,4 @@
-import { ElMessage } from 'element-plus';
+﻿import { ElMessage } from 'element-plus';
 
 interface ApiClient {
   get(url: string, config?: unknown): Promise<{ data: unknown }>;
@@ -67,7 +67,7 @@ export class SyncService {
 
   // 初始化同步服务
   async initialize(): Promise<void> {
-    console.log('[同步服务] 初始化同步服务');
+    logger.debug('[同步服务] 初始化同步服务');
 
     // 监听网络状态变化
     this.setupNetworkListeners();
@@ -86,13 +86,13 @@ export class SyncService {
   private setupNetworkListeners(): void {
     // 监听网络恢复事件
     window.addEventListener('online', () => {
-      console.log('[同步服务] 网络已恢复，开始同步离线操作');
+      logger.debug('[同步服务] 网络已恢复，开始同步离线操作');
       this.syncOfflineOperations();
     });
 
     // 监听网络断开事件
     window.addEventListener('offline', () => {
-      console.log('[同步服务] 网络已断开，暂停同步');
+      logger.debug('[同步服务] 网络已断开，暂停同步');
       this.pauseSync();
     });
   }
@@ -106,7 +106,7 @@ export class SyncService {
       await this.syncFromServer();
     }, 30000);
 
-    console.log('[同步服务] 定期同步检查已启动，间隔30秒');
+    logger.debug('[同步服务] 定期同步检查已启动，间隔30秒');
   }
 
   // 暂停同步
@@ -114,7 +114,7 @@ export class SyncService {
     if (this.syncInterval) {
       clearInterval(this.syncInterval);
       this.syncInterval = null;
-      console.log('[同步服务] 同步已暂停');
+      logger.debug('[同步服务] 同步已暂停');
     }
   }
 
@@ -128,7 +128,7 @@ export class SyncService {
     const isOnline = typeof window !== 'undefined' && typeof window.navigator !== 'undefined' && window.navigator.onLine;
 
     if (pendingOperations.length > 0 && isOnline) {
-      console.log('[同步服务] 发现', pendingOperations.length, '个未同步的操作');
+      logger.debug('[同步服务] 发现', pendingOperations.length, '个未同步的操作');
       await this.syncOfflineOperations();
     }
   }
@@ -136,13 +136,13 @@ export class SyncService {
   // 同步离线操作到后端
   async syncOfflineOperations(): Promise<void> {
     if (this.isSyncing) {
-      console.log('[同步服务] 同步已在进行中，跳过');
+      logger.debug('[同步服务] 同步已在进行中，跳过');
       return;
     }
 
     try {
       this.isSyncing = true;
-      console.log('[同步服务] 开始同步离线操作');
+      logger.debug('[同步服务] 开始同步离线操作');
 
       // 检查是否有token
       const token = localStorage.getItem('token');
@@ -160,12 +160,12 @@ export class SyncService {
       const pendingOperations = operations.filter((op: { synced: boolean }) => !op.synced);
 
       if (pendingOperations.length === 0) {
-        console.log('[同步服务] 没有未同步的操作');
+        logger.debug('[同步服务] 没有未同步的操作');
         this.isSyncing = false;
         return;
       }
 
-      console.log('[同步服务] 准备同步', pendingOperations.length, '个操作');
+      logger.debug('[同步服务] 准备同步', pendingOperations.length, '个操作');
 
       // 按时间顺序同步操作
       let successCount = 0;
@@ -178,10 +178,10 @@ export class SyncService {
 
           // 标记操作为已同步
           lsService.markOperationAsSynced(operation.id);
-          console.log('[同步服务] 操作同步成功:', operation.id, operation.type, operation.entity);
+          logger.debug('[同步服务] 操作同步成功:', operation.id, operation.type, operation.entity);
         } catch (error) {
           failCount++;
-          console.error('[同步服务] 操作同步失败:', operation.id, error);
+          logger.error('[同步服务] 操作同步失败:', operation.id, error);
         }
       }
 
@@ -191,7 +191,7 @@ export class SyncService {
       // 保存最后同步时间
       lsService.saveLastSyncTime(Date.now());
 
-      console.log('[同步服务] 同步完成:', {
+      logger.debug('[同步服务] 同步完成:', {
         total: pendingOperations.length,
         success: successCount,
         fail: failCount,
@@ -206,7 +206,7 @@ export class SyncService {
         ElMessage.warning(`同步失败 ${failCount} 个操作，请检查网络连接后重试`);
       }
     } catch (error) {
-      console.error('[同步服务] 同步过程中发生错误:', error);
+      logger.error('[同步服务] 同步过程中发生错误:', error);
       ElMessage.error('同步失败，请检查网络连接后重试');
     } finally {
       this.isSyncing = false;
@@ -215,7 +215,7 @@ export class SyncService {
 
   // 同步单个操作
   private async syncSingleOperation(operation: { id: string; type: string; entity: string; entityId?: string | number; data: unknown }): Promise<void> {
-    console.log('[同步服务] 同步操作:', operation.id, operation.type, operation.entity);
+    logger.debug('[同步服务] 同步操作:', operation.id, operation.type, operation.entity);
 
     switch (operation.entity) {
       case 'vehicle':
@@ -228,7 +228,7 @@ export class SyncService {
         await this.syncUserOperation(operation);
         break;
       default:
-        console.warn('[同步服务] 未知实体类型，跳过同步:', operation.entity);
+        logger.warn('[同步服务] 未知实体类型，跳过同步:', operation.entity);
     }
   }
 
@@ -240,20 +240,20 @@ export class SyncService {
     switch (operation.type) {
       case OfflineOpType.CREATE:
         await apiClient.post('/api/vehicles', operation.data);
-        console.log('[同步服务] 同步创建车辆成功');
+        logger.debug('[同步服务] 同步创建车辆成功');
         break;
 
       case OfflineOpType.UPDATE:
         if (operation.entityId) {
           await apiClient.put(`/api/vehicles/${operation.entityId}`, operation.data);
-          console.log('[同步服务] 同步更新车辆成功:', operation.entityId);
+          logger.debug('[同步服务] 同步更新车辆成功:', operation.entityId);
         }
         break;
 
       case OfflineOpType.DELETE:
         if (operation.entityId) {
           await apiClient.delete(`/api/vehicles/${operation.entityId}`);
-          console.log('[同步服务] 同步删除车辆成功:', operation.entityId);
+          logger.debug('[同步服务] 同步删除车辆成功:', operation.entityId);
         }
         break;
     }
@@ -305,7 +305,7 @@ export class SyncService {
 
   // 手动触发同步
   async triggerSync(): Promise<void> {
-    console.log('[同步服务] 手动触发同步');
+    logger.debug('[同步服务] 手动触发同步');
     await this.syncOfflineOperations();
     // 同步服务器数据到客户端
     await this.syncFromServer();
@@ -314,7 +314,7 @@ export class SyncService {
   // 从服务器同步数据到客户端
   private async syncFromServer(): Promise<void> {
     try {
-      console.log('[同步服务] 开始从服务器同步数据');
+      logger.debug('[同步服务] 开始从服务器同步数据');
 
       // 检查是否有token
       const token = localStorage.getItem('token');
@@ -332,29 +332,29 @@ export class SyncService {
           const userInfoStr = localStorage.getItem('userInfo')!;
           const userInfo = JSON.parse(userInfoStr);
           if (userInfo.user_id) {
-            console.log('[同步服务] 开始同步用户信息:', userInfo.user_id);
+            logger.debug('[同步服务] 开始同步用户信息:', userInfo.user_id);
             try {
               const userData = await authApi.getCurrentUser(userInfo.user_id);
               if (userData) {
                 localStorage.setItem('userInfo', JSON.stringify(userData));
                 const username = typeof userData === 'object' && userData !== null && 'username' in userData ? userData.username : 'Unknown';
-                console.log('[同步服务] 用户信息同步成功:', username);
+                logger.debug('[同步服务] 用户信息同步成功:', username);
                 ElMessage.success(`用户信息同步成功: ${username}`);
               }
             } catch (userError) {
-              console.error('[同步服务] 同步用户信息失败:', userError);
+              logger.error('[同步服务] 同步用户信息失败:', userError);
             }
           }
         } catch (parseError) {
-          console.error('[同步服务] 解析用户信息失败:', parseError);
+          logger.error('[同步服务] 解析用户信息失败:', parseError);
         }
       }
 
       // 同步车辆资料（单独的try-catch，确保即使其他同步失败也能执行）
       try {
-        console.log('[同步服务] 直接使用vehicleApi获取车辆数据');
+        logger.debug('[同步服务] 直接使用vehicleApi获取车辆数据');
         const vehiclesData = await vehicleApi.getAll();
-        console.log('[同步服务] vehicleApi获取车辆数据:', vehiclesData);
+        logger.debug('[同步服务] vehicleApi获取车辆数据:', vehiclesData);
 
         // 增强错误处理：检查响应格式
         if (vehiclesData) {
@@ -379,23 +379,23 @@ export class SyncService {
             // 保存车辆数据到本地存储
             const { localStorageService } = await import('@/services/localStorage');
             localStorageService.saveVehicles(vehicles as any);
-            console.log('[同步服务] 车辆资料同步成功，共', vehicles.length, '条记录');
+            logger.debug('[同步服务] 车辆资料同步成功，共', vehicles.length, '条记录');
 
             // 显示同步成功的消息
             ElMessage.success(`从服务器同步成功 ${vehicles.length} 条车辆资料`);
           } else {
-            console.warn('[同步服务] 获取到的车辆数据格式不正确或为空:', vehiclesData);
+            logger.warn('[同步服务] 获取到的车辆数据格式不正确或为空:', vehiclesData);
           }
         } else {
-          console.warn('[同步服务] 没有获取到车辆数据:', vehiclesData);
+          logger.warn('[同步服务] 没有获取到车辆数据:', vehiclesData);
         }
       } catch (error) {
-        console.error('[同步服务] 同步车辆资料失败:', error);
+        logger.error('[同步服务] 同步车辆资料失败:', error);
       }
 
-      console.log('[同步服务] 从服务器同步数据完成');
+      logger.debug('[同步服务] 从服务器同步数据完成');
     } catch (error) {
-      console.error('[同步服务] 从服务器同步数据时发生错误:', error);
+      logger.error('[同步服务] 从服务器同步数据时发生错误:', error);
     }
   }
 
@@ -421,13 +421,13 @@ export class SyncService {
   async clearSyncStatus(): Promise<void> {
     const { localStorageService: lsService } = await importLocalStorageService();
     lsService.clearSyncedOperations();
-    console.log('[同步服务] 同步状态已清理');
+    logger.debug('[同步服务] 同步状态已清理');
   }
 
   // 销毁同步服务
   destroy(): void {
     this.pauseSync();
-    console.log('[同步服务] 已销毁');
+    logger.debug('[同步服务] 已销毁');
   }
 }
 

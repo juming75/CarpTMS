@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="data-visualization">
     <el-row :gutter="20">
       <!-- 统计卡片 -->
@@ -222,7 +222,7 @@ const loadStatistics = async () => {
     await nextTick();
     initCharts([], statsData.data);
   } catch (error) {
-    console.error('Failed to load statistics:', error);
+    logger.error('Failed to load statistics:', error);
   }
 };
 

@@ -4,6 +4,8 @@ import type { ApiResponse } from '@/types';
 import { apiCache } from './apiCache';
 import { forceLogout } from './authService';
 import { trackAPICall } from '@/utils/performanceMonitor';
+import { logger } from '@/utils/logger';
+import { ErrorHandler } from './errorHandler';
 
 declare module 'axios' {
   interface AxiosRequestConfig {
@@ -217,8 +219,24 @@ api.interceptors.response.use(
       return handle401(config);
     }
 
-    console.warn('[API Error]', error.response?.status, error.config?.url, error.message);
-    return rejectWith(error.response?.data?.message || `服务器错误(${error.response?.status || 'unknown'})`);
+    const errMsg = error.response?.data?.message || `服务器错误(${error.response?.status || 'unknown'})`;
+    logger.error('[API Error]', {
+      status: error.response?.status,
+      url: error.config?.url,
+      message: error.message,
+    });
+
+    ErrorHandler.handle(new Error(errMsg));
+
+    const retryCount = config?.retryCount || 0;
+    const maxRetries = config?.retry || 0;
+    if (retryCount < maxRetries && error.response?.status && error.response.status >= 500) {
+      config!.retryCount = retryCount + 1;
+      return api(config!);
+    }
+
+    ElMessage.error(errMsg);
+    return rejectWith(errMsg);
   }
 );
 

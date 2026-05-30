@@ -104,7 +104,31 @@ export const logger = new Logger();
 
 export function createLogger(moduleName: string): Logger {
   const moduleLogger = new Logger();
+  Object.defineProperty(moduleLogger, 'config', {
+    value: {
+      enabled: !import.meta.env.PROD,
+      level: import.meta.env.PROD ? 'error' : 'debug',
+      prefix: `[CarpTMS:${moduleName}]`,
+    },
+    writable: false,
+  });
   return moduleLogger;
+}
+
+if (import.meta.env.DEV) {
+  const origConsole = { ...console };
+  ['log', 'debug', 'info', 'warn', 'error'].forEach((method) => {
+    const key = method as keyof Console;
+    const orig = origConsole[key] as (...args: unknown[]) => void;
+    if (typeof orig === 'function') {
+      (console as Record<string, unknown>)[method] = (...args: unknown[]) => {
+        const stack = new Error().stack?.split('\n')[3] || '';
+        const match = stack.match(/(?:src|@)\/(.+?)(?::\d+:\d+|\))/);
+        const loc = match ? match[1] : stack.slice(0, 80);
+        orig(`[${loc}]`, ...args);
+      };
+    }
+  });
 }
 
 export default logger;

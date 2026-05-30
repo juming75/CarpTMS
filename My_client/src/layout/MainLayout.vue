@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <el-container class="main-layout">
     <!-- 顶部导航栏 -->
     <el-header class="top-header">
@@ -461,8 +461,8 @@ const updateBreadcrumb = () => {
 };
 
 const handleMenuSelect = async (index: string) => {
-  console.log('菜单点击，准备跳转到:', index);
-  console.log('当前路由:', route.path);
+  logger.debug('菜单点击，准备跳转到:', index);
+  logger.debug('当前路由:', route.path);
 
   // 分离路径和查询参数
   let targetPath = index;
@@ -487,7 +487,7 @@ const handleMenuSelect = async (index: string) => {
     const currentQueryString = new URLSearchParams(route.query as Record<string, string>).toString();
     const newQueryString = new URLSearchParams(query).toString();
     if (currentQueryString === newQueryString) {
-      console.log('已经在当前页面，无需跳转');
+      logger.debug('已经在当前页面，无需跳转');
       return;
     }
   }
@@ -500,12 +500,12 @@ const handleMenuSelect = async (index: string) => {
 
     // 使用push进行路由跳转
     await router.push(routeConfig);
-    console.log('路由跳转成功:', index);
+    logger.debug('路由跳转成功:', index);
   } catch (error: unknown) {
-    console.error('路由跳转失败:', error);
+    logger.error('路由跳转失败:', error);
     // 忽略重复导航错误
     if (error && typeof error === 'object' && 'name' in error && error.name === 'NavigationDuplicated') {
-      console.log('重复导航，忽略');
+      logger.debug('重复导航，忽略');
       return;
     }
     // 其他错误显示提示
@@ -523,12 +523,12 @@ const fetchCurrentUser = async () => {
   if (userInfoStr) {
     try {
       const userInfo = JSON.parse(userInfoStr);
-      console.log('从localStorage获取的用户信息:', userInfo);
+      logger.debug('从localStorage获取的用户信息:', userInfo);
       parsedUserId = userInfo.user_id || 1;
       userId.value = parsedUserId;
       username.value = userInfo.username;
     } catch (e) {
-      console.error('Failed to parse user info:', e);
+      logger.error('Failed to parse user info:', e);
       // 如果解析失败，设置默认用户ID
       parsedUserId = 1;
       userId.value = parsedUserId;
@@ -542,19 +542,19 @@ const fetchCurrentUser = async () => {
   // 调用API获取用户信息，无论userId是否大于0
   try {
     const authApi = await importApi();
-    console.log('调用authApi.getCurrentUser，用户ID:', parsedUserId);
+    logger.debug('调用authApi.getCurrentUser，用户ID:', parsedUserId);
     const response = await authApi.getCurrentUser(parsedUserId);
-    console.log('获取用户信息响应:', response);
+    logger.debug('获取用户信息响应:', response);
     const userData = response.data?.data || response;
     if (userData) {
       // 直接使用返回的userData，因为authApi.getCurrentUser现在直接返回data部分
       username.value = userData.username;
       // 保存用户信息到localStorage
       localStorage.setItem('userInfo', JSON.stringify(userData));
-      console.log('保存用户信息:', userData);
+      logger.debug('保存用户信息:', userData);
     }
   } catch (e) {
-    console.error('Failed to fetch user info:', e);
+    logger.error('Failed to fetch user info:', e);
   }
 };
 
@@ -567,7 +567,7 @@ const handleLogout = async () => {
     await authApi.logout();
   } catch (error) {
     // 忽略登出 API 错误，因为即使 API 失败，我们也需要清除本地状态
-    console.warn('登出 API 调用失败，继续清除本地状态:', error);
+    logger.warn('登出 API 调用失败，继续清除本地状态:', error);
   }
   
   // 调用 store 中的 logout 函数

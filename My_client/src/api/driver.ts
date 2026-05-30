@@ -1,4 +1,4 @@
-import { api } from './config';
+﻿import { api } from './config';
 import type { ApiResponse, Driver } from '@/types';
 
 // ====== 司机管理 API ======
@@ -11,7 +11,7 @@ export const driverApi = {
         { params }
       );
     } catch (error) {
-      console.error('获取司机列表失败:', error);
+      logger.error('获取司机列表失败:', error);
       throw error;
     }
   },
@@ -21,7 +21,7 @@ export const driverApi = {
     try {
       return await api.get<ApiResponse<Driver>>(`/api/drivers/${id}`);
     } catch (error) {
-      console.error(`获取司机 ${id} 失败:`, error);
+      logger.error(`获取司机 ${id} 失败:`, error);
       throw error;
     }
   },
@@ -31,7 +31,7 @@ export const driverApi = {
     try {
       return await api.post<ApiResponse<Driver>>('/api/drivers', data);
     } catch (error) {
-      console.error('创建司机失败:', error);
+      logger.error('创建司机失败:', error);
       throw error;
     }
   },
@@ -41,7 +41,7 @@ export const driverApi = {
     try {
       return await api.put<ApiResponse<Driver>>(`/api/drivers/${id}`, data);
     } catch (error) {
-      console.error(`更新司机 ${id} 失败:`, error);
+      logger.error(`更新司机 ${id} 失败:`, error);
       throw error;
     }
   },
@@ -51,7 +51,7 @@ export const driverApi = {
     try {
       return await api.delete<ApiResponse<void>>(`/api/drivers/${id}`);
     } catch (error) {
-      console.error(`删除司机 ${id} 失败:`, error);
+      logger.error(`删除司机 ${id} 失败:`, error);
       throw error;
     }
   },

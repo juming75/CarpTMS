@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="vehicle-manage">
     <el-card>
       <!-- 工具栏 -->
@@ -472,7 +472,7 @@ const loadVehicles = async () => {
       total.value = directResponse.length || 0;
     }
   } catch (error) {
-    console.error('加载车辆列表失败:', error);
+    logger.error('加载车辆列表失败:', error);
     // 显示错误信息
     ElMessage.error('加载车辆列表失败');
   } finally {
@@ -483,7 +483,7 @@ const loadVehicles = async () => {
 // 搜索
 const handleSearch = () => {
   // 实现搜索逻辑
-  console.log('搜索:', searchKeyword.value);
+  logger.debug('搜索:', searchKeyword.value);
   currentPage.value = 1;
   loadVehicles();
 };

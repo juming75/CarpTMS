@@ -1,4 +1,4 @@
-import { createApp } from 'vue';
+﻿import { createApp } from 'vue';
 import { createPinia } from 'pinia';
 import ElementPlus from 'element-plus';
 import 'element-plus/dist/index.css';
@@ -67,7 +67,7 @@ initializeApp(app)
     initPerformanceMonitoring();
   })
   .catch((error) => {
-    console.error('应用初始化失败:', error);
+    logger.error('应用初始化失败:', error);
   });
 
 export { syncService };

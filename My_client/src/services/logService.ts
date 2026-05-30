@@ -1,4 +1,4 @@
-// 日志级别类型
+﻿// 日志级别类型
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error' | 'fatal';
 
 // 日志上下文类型
@@ -140,11 +140,11 @@ export class LogService {
         console.info(formattedMessage, context);
         break;
       case 'warn':
-        console.warn(formattedMessage, context);
+        logger.warn(formattedMessage, context);
         break;
       case 'error':
       case 'fatal':
-        console.error(formattedMessage, context);
+        logger.error(formattedMessage, context);
         break;
     }
   }
@@ -154,14 +154,14 @@ export class LogService {
     try {
       // 检查fetch是否可用
       if (typeof fetch === 'undefined') {
-        console.warn('fetch is not available, cannot send log to server');
+        logger.warn('fetch is not available, cannot send log to server');
         return;
       }
 
       // 模拟发送日志
-      console.log('发送日志到服务器:', logEntry);
+      logger.debug('发送日志到服务器:', logEntry);
     } catch (error) {
-      console.error('Error sending log to server:', error);
+      logger.error('Error sending log to server:', error);
     }
   }
 
@@ -181,10 +181,10 @@ export class LogService {
           this.sendToCustomPlatform(logEntry);
           break;
         default:
-          console.warn(`Unsupported observability platform: ${platform}`);
+          logger.warn(`Unsupported observability platform: ${platform}`);
       }
     } catch (error) {
-      console.error('Error sending log to observability platform:', error);
+      logger.error('Error sending log to observability platform:', error);
     }
   }
 
@@ -192,13 +192,13 @@ export class LogService {
   private sendToDatadog(logEntry: LogEntry): void {
     // 实现Datadog日志发送逻辑
     if (!this.observabilityConfig.apiKey || !this.observabilityConfig.endpoint) {
-      console.warn('Datadog API key or endpoint not configured');
+      logger.warn('Datadog API key or endpoint not configured');
       return;
     }
 
     // 检查fetch是否可用
     if (typeof fetch === 'undefined') {
-      console.warn('fetch is not available, cannot send log to Datadog');
+      logger.warn('fetch is not available, cannot send log to Datadog');
       return;
     }
 
@@ -211,20 +211,20 @@ export class LogService {
     };
 
     // 模拟发送到Datadog
-    console.log('发送日志到Datadog:', datadogLog);
+    logger.debug('发送日志到Datadog:', datadogLog);
   }
 
   // 发送到New Relic
   private sendToNewRelic(logEntry: LogEntry): void {
     // 实现New Relic日志发送逻辑
     if (!this.observabilityConfig.apiKey || !this.observabilityConfig.endpoint) {
-      console.warn('New Relic API key or endpoint not configured');
+      logger.warn('New Relic API key or endpoint not configured');
       return;
     }
 
     // 检查fetch是否可用
     if (typeof fetch === 'undefined') {
-      console.warn('fetch is not available, cannot send log to New Relic');
+      logger.warn('fetch is not available, cannot send log to New Relic');
       return;
     }
 
@@ -237,19 +237,19 @@ export class LogService {
     };
 
     // 模拟发送到New Relic
-    console.log('发送日志到New Relic:', newRelicLog);
+    logger.debug('发送日志到New Relic:', newRelicLog);
   }
 
   // 发送到自定义可观测性平台
   private sendToCustomPlatform(logEntry: LogEntry): void {
     // 实现自定义平台日志发送逻辑
     if (!this.observabilityConfig.endpoint) {
-      console.warn('Custom observability endpoint not configured');
+      logger.warn('Custom observability endpoint not configured');
       return;
     }
 
     // 模拟发送到自定义平台
-    console.log('发送日志到自定义平台:', logEntry);
+    logger.debug('发送日志到自定义平台:', logEntry);
   }
 
   // 快捷方法：debug级别日志

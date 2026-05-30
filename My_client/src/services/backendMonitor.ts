@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 后端状态监测服务
  *
  * 职责：
@@ -374,7 +374,7 @@ class BackendMonitorService {
       try {
         listener(status, previous, result);
       } catch (e) {
-        console.error('[BackendMonitor] Listener error:', e);
+        logger.error('[BackendMonitor] Listener error:', e);
       }
     }
   }

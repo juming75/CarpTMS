@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="disaster-recovery">
     <el-card class="status-card">
       <template #header>
@@ -127,18 +127,18 @@ const formatSize = (bytes: number): string => {
 
 const refreshStatus = async () => {
   try {
-    console.log('开始获取灾备状态');
+    logger.debug('开始获取灾备状态');
     const response: any = await api.get('/api/dr/status');
-    console.log('灾备状态响应:', response);
+    logger.debug('灾备状态响应:', response);
     const data = response.data || response;
     if (data) {
       drStatus.value = data;
     } else {
-      console.error('灾备状态响应为空');
+      logger.error('灾备状态响应为空');
       ElMessage.error('获取灾备状态失败：响应为空');
     }
   } catch (error) {
-    console.error('获取灾备状态失败:', error);
+    logger.error('获取灾备状态失败:', error);
     ElMessage.error('获取灾备状态失败');
   }
 };
@@ -146,18 +146,18 @@ const refreshStatus = async () => {
 const loadBackups = async () => {
   loading.value = true;
   try {
-    console.log('开始加载备份列表');
+    logger.debug('开始加载备份列表');
     const response: any = await api.get('/api/dr/backups');
-    console.log('备份列表响应:', response);
+    logger.debug('备份列表响应:', response);
     const data = response.data || response;
     if (data && data.backups) {
       backupList.value = data.backups;
     } else {
-      console.error('备份列表响应为空或没有backups字段');
+      logger.error('备份列表响应为空或没有backups字段');
       ElMessage.error('加载备份列表失败：响应格式不正确');
     }
   } catch (error) {
-    console.error('加载备份列表失败:', error);
+    logger.error('加载备份列表失败:', error);
     ElMessage.error('加载备份列表失败');
   } finally {
     loading.value = false;
@@ -177,7 +177,7 @@ const confirmCreateBackup = async () => {
     await refreshStatus();
     await loadBackups();
   } catch (error) {
-    console.error('创建备份失败:', error);
+    logger.error('创建备份失败:', error);
     ElMessage.error('创建备份失败');
   }
 };
@@ -195,7 +195,7 @@ const restoreBackup = async (backupId: string) => {
     await loadBackups();
   } catch (error) {
     if (error !== 'cancel') {
-      console.error('恢复备份失败:', error);
+      logger.error('恢复备份失败:', error);
       ElMessage.error('恢复备份失败');
     }
   }
@@ -214,7 +214,7 @@ const deleteBackup = async (backupId: string) => {
     await loadBackups();
   } catch (error) {
     if (error !== 'cancel') {
-      console.error('删除备份失败:', error);
+      logger.error('删除备份失败:', error);
       ElMessage.error('删除备份失败');
     }
   }

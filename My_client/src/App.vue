@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <el-config-provider :locale="zhCn">
     <div id="app">
       <router-view />
@@ -11,7 +11,7 @@ import { onMounted } from 'vue';
 import zhCn from 'element-plus/dist/locale/zh-cn.mjs';
 
 onMounted(() => {
-  console.log('CarpTMS Client started');
+  logger.debug('CarpTMS Client started');
 });
 </script>
 

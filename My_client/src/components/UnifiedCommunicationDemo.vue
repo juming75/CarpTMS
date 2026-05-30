@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="unified-communication-demo">
     <el-card>
       <template #header>
@@ -103,7 +103,7 @@ await newService.send({
 
 // 监听消息
 newService.on('message', (message) => {
-  console.log('收到消息:', message)
+  logger.debug('收到消息:', message)
 })
 
 // 切换协议
@@ -112,7 +112,7 @@ await newService.switchProtocol('websocket')`;
 // 消息处理器
 const messageHandler = (message: CommunicationMessage) => {
   addLog('info', `收到消息: ${message.command}`);
-  console.log('[统一通信服务] 收到消息:', message);
+  logger.debug('[统一通信服务] 收到消息:', message);
 };
 
 onMounted(() => {

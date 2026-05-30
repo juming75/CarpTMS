@@ -1,4 +1,4 @@
-import { api } from '@/services/apiClient';
+﻿import { api } from '@/services/apiClient';
 import type { 
   ApiResponse, 
   Vehicle, 
@@ -86,7 +86,7 @@ export const checkBackendHealth = async (): Promise<boolean> => {
     });
     return response.status === 200;
   } catch (error) {
-    console.error('后端服务健康检查失败', error);
+    logger.error('后端服务健康检查失败', error);
     return false;
   }
 };
@@ -99,7 +99,7 @@ export const vehicleApi = {
         { params }
       );
     } catch (error) {
-      console.error('获取车辆列表失败:', error);
+      logger.error('获取车辆列表失败:', error);
       throw error;
     }
   },
@@ -108,7 +108,7 @@ export const vehicleApi = {
     try {
       return await api.get<Vehicle>(`/api/vehicles/${id}`);
     } catch (error) {
-      console.error(`获取车辆 ${id} 失败:`, error);
+      logger.error(`获取车辆 ${id} 失败:`, error);
       throw error;
     }
   },
@@ -117,7 +117,7 @@ export const vehicleApi = {
     try {
       return await api.post<Vehicle>('/api/vehicles', data);
     } catch (error) {
-      console.error('创建车辆失败:', error);
+      logger.error('创建车辆失败:', error);
       throw error;
     }
   },
@@ -126,7 +126,7 @@ export const vehicleApi = {
     try {
       return await api.put<Vehicle>(`/api/vehicles/${id}`, data);
     } catch (error) {
-      console.error(`更新车辆 ${id} 失败:`, error);
+      logger.error(`更新车辆 ${id} 失败:`, error);
       throw error;
     }
   },
@@ -135,7 +135,7 @@ export const vehicleApi = {
     try {
       return await api.delete<void>(`/api/vehicles/${id}`);
     } catch (error) {
-      console.error(`删除车辆 ${id} 失败:`, error);
+      logger.error(`删除车辆 ${id} 失败:`, error);
       throw error;
     }
   },
@@ -186,7 +186,7 @@ export const orderApi = {
         { params }
       );
     } catch (error) {
-      console.error('获取订单列表失败:', error);
+      logger.error('获取订单列表失败:', error);
       throw error;
     }
   },
@@ -195,7 +195,7 @@ export const orderApi = {
     try {
       return await api.get<ApiResponse<Order>>(`/api/orders/${id}`);
     } catch (error) {
-      console.error(`获取订单 ${id} 失败:`, error);
+      logger.error(`获取订单 ${id} 失败:`, error);
       throw error;
     }
   },
@@ -204,7 +204,7 @@ export const orderApi = {
     try {
       return await api.post<ApiResponse<Order>>('/api/orders', data);
     } catch (error) {
-      console.error('创建订单失败:', error);
+      logger.error('创建订单失败:', error);
       throw error;
     }
   },
@@ -213,7 +213,7 @@ export const orderApi = {
     try {
       return await api.put<ApiResponse<Order>>(`/api/orders/${id}`, data);
     } catch (error) {
-      console.error(`更新订单 ${id} 失败:`, error);
+      logger.error(`更新订单 ${id} 失败:`, error);
       throw error;
     }
   },
@@ -222,7 +222,7 @@ export const orderApi = {
     try {
       return await api.delete<ApiResponse<void>>(`/api/orders/${id}`);
     } catch (error) {
-      console.error(`删除订单 ${id} 失败:`, error);
+      logger.error(`删除订单 ${id} 失败:`, error);
       throw error;
     }
   },
@@ -233,7 +233,7 @@ export const alarmApi = {
     try {
       return await api.get<ApiResponse<AlarmStats>>('/api/alerts/stats');
     } catch (error) {
-      console.error('获取报警统计数据失败:', error);
+      logger.error('获取报警统计数据失败:', error);
       throw error;
     }
   },
@@ -245,7 +245,7 @@ export const alarmApi = {
         { params }
       );
     } catch (error) {
-      console.error('获取报警列表失败:', error);
+      logger.error('获取报警列表失败:', error);
       throw error;
     }
   },
@@ -254,7 +254,7 @@ export const alarmApi = {
     try {
       return await api.get<ApiResponse<QuickProcessItem[]>>('/api/alerts/quick-process');
     } catch (error) {
-      console.error('获取快速处理项失败:', error);
+      logger.error('获取快速处理项失败:', error);
       throw error;
     }
   },
@@ -263,7 +263,7 @@ export const alarmApi = {
     try {
       return await api.get<ApiResponse<AlarmTrendItem[]>>('/api/alerts/trend');
     } catch (error) {
-      console.error('获取报警趋势失败:', error);
+      logger.error('获取报警趋势失败:', error);
       throw error;
     }
   },
@@ -272,7 +272,7 @@ export const alarmApi = {
     try {
       return await api.get<ApiResponse<AlarmTypeStats[]>>('/api/alerts/types');
     } catch (error) {
-      console.error('获取报警类型分布失败:', error);
+      logger.error('获取报警类型分布失败:', error);
       throw error;
     }
   },
@@ -281,7 +281,7 @@ export const alarmApi = {
     try {
       return await api.put<ApiResponse<Alarm>>(`/api/alerts/${id}/process`, data);
     } catch (error) {
-      console.error(`处理报警 ${id} 失败:`, error);
+      logger.error(`处理报警 ${id} 失败:`, error);
       throw error;
     }
   },
@@ -293,7 +293,7 @@ export const authApi = {
       const response = await api.post<ApiResponse<unknown>>('/api/auth/login', { username, password });
       return response;
     } catch (error) {
-      console.error('登录错误:', error);
+      logger.error('登录错误:', error);
       throw error;
     }
   },
@@ -313,7 +313,7 @@ export const authApi = {
       });
       return response;
     } catch (error) {
-      console.error('密码修改错误:', error);
+      logger.error('密码修改错误:', error);
       throw error;
     }
   },
@@ -327,7 +327,7 @@ export const driverApi = {
         { params }
       );
     } catch (error) {
-      console.error('获取司机列表失败:', error);
+      logger.error('获取司机列表失败:', error);
       throw error;
     }
   },
@@ -336,7 +336,7 @@ export const driverApi = {
     try {
       return await api.get<ApiResponse<Driver>>(`/api/drivers/${id}`);
     } catch (error) {
-      console.error(`获取司机 ${id} 失败:`, error);
+      logger.error(`获取司机 ${id} 失败:`, error);
       throw error;
     }
   },
@@ -345,7 +345,7 @@ export const driverApi = {
     try {
       return await api.post<ApiResponse<Driver>>('/api/drivers', data);
     } catch (error) {
-      console.error('创建司机失败:', error);
+      logger.error('创建司机失败:', error);
       throw error;
     }
   },
@@ -354,7 +354,7 @@ export const driverApi = {
     try {
       return await api.put<ApiResponse<Driver>>(`/api/drivers/${id}`, data);
     } catch (error) {
-      console.error(`更新司机 ${id} 失败:`, error);
+      logger.error(`更新司机 ${id} 失败:`, error);
       throw error;
     }
   },
@@ -363,7 +363,7 @@ export const driverApi = {
     try {
       return await api.delete<ApiResponse<void>>(`/api/drivers/${id}`);
     } catch (error) {
-      console.error(`删除司机 ${id} 失败:`, error);
+      logger.error(`删除司机 ${id} 失败:`, error);
       throw error;
     }
   },
@@ -374,7 +374,7 @@ export const settingsApi = {
     try {
       return await api.get<ApiResponse<SystemSettings>>('/api/settings');
     } catch (error) {
-      console.error('获取系统设置失败:', error);
+      logger.error('获取系统设置失败:', error);
       throw error;
     }
   },
@@ -383,7 +383,7 @@ export const settingsApi = {
     try {
       return await api.put<ApiResponse<SystemSettings>>('/api/settings', data);
     } catch (error) {
-      console.error('更新系统设置失败:', error);
+      logger.error('更新系统设置失败:', error);
       throw error;
     }
   },
@@ -392,7 +392,7 @@ export const settingsApi = {
     try {
       return await api.get<ApiResponse<SystemSettings['communication']>>('/api/settings/communication');
     } catch (error) {
-      console.error('获取通信设置失败:', error);
+      logger.error('获取通信设置失败:', error);
       throw error;
     }
   },
@@ -401,7 +401,7 @@ export const settingsApi = {
     try {
       return await api.put<ApiResponse<SystemSettings['communication']>>('/api/settings/communication', data);
     } catch (error) {
-      console.error('更新通信设置失败:', error);
+      logger.error('更新通信设置失败:', error);
       throw error;
     }
   },
@@ -410,7 +410,7 @@ export const settingsApi = {
     try {
       return await api.get<ApiResponse<ServiceStatus[]>>('/api/services/status');
     } catch (error) {
-      console.error('检查服务状态失败', error);
+      logger.error('检查服务状态失败', error);
       throw error;
     }
   },
@@ -419,7 +419,7 @@ export const settingsApi = {
     try {
       return await api.post<ApiResponse<ServiceStatus>>(`/api/services/${serviceName}/start`, {});
     } catch (error) {
-      console.error(`启动服务 ${serviceName} 失败:`, error);
+      logger.error(`启动服务 ${serviceName} 失败:`, error);
       throw error;
     }
   },
@@ -428,7 +428,7 @@ export const settingsApi = {
     try {
       return await api.post<ApiResponse<ServiceStatus>>(`/api/services/${serviceName}/stop`, {});
     } catch (error) {
-      console.error(`停止服务 ${serviceName} 失败:`, error);
+      logger.error(`停止服务 ${serviceName} 失败:`, error);
       throw error;
     }
   },
@@ -437,7 +437,7 @@ export const settingsApi = {
     try {
       return await api.post<ApiResponse<ServiceStatus>>(`/api/services/${serviceName}/restart`, {});
     } catch (error) {
-      console.error(`重启服务 ${serviceName} 失败:`, error);
+      logger.error(`重启服务 ${serviceName} 失败:`, error);
       throw error;
     }
   },
@@ -451,7 +451,7 @@ export const departmentApi = {
         { params }
       );
     } catch (error) {
-      console.error('获取部门列表失败:', error);
+      logger.error('获取部门列表失败:', error);
       throw error;
     }
   },
@@ -460,7 +460,7 @@ export const departmentApi = {
     try {
       return await api.get<ApiResponse<Department>>(`/api/departments/${id}`);
     } catch (error) {
-      console.error(`获取部门 ${id} 失败:`, error);
+      logger.error(`获取部门 ${id} 失败:`, error);
       throw error;
     }
   },
@@ -469,7 +469,7 @@ export const departmentApi = {
     try {
       return await api.post<ApiResponse<Department>>('/api/departments', data);
     } catch (error) {
-      console.error('创建部门失败:', error);
+      logger.error('创建部门失败:', error);
       throw error;
     }
   },
@@ -478,7 +478,7 @@ export const departmentApi = {
     try {
       return await api.put<ApiResponse<Department>>(`/api/departments/${id}`, data);
     } catch (error) {
-      console.error(`更新部门 ${id} 失败:`, error);
+      logger.error(`更新部门 ${id} 失败:`, error);
       throw error;
     }
   },
@@ -487,7 +487,7 @@ export const departmentApi = {
     try {
       return await api.delete<ApiResponse<void>>(`/api/departments/${id}`);
     } catch (error) {
-      console.error(`删除部门 ${id} 失败:`, error);
+      logger.error(`删除部门 ${id} 失败:`, error);
       throw error;
     }
   },
@@ -501,7 +501,7 @@ export const organizationApi = {
         { params }
       );
     } catch (error) {
-      console.error('获取组织单位列表失败:', error);
+      logger.error('获取组织单位列表失败:', error);
       throw error;
     }
   },
@@ -510,7 +510,7 @@ export const organizationApi = {
     try {
       return await api.get<ApiResponse<Organization>>(`/api/organizations/${id}`);
     } catch (error) {
-      console.error(`获取组织单位 ${id} 失败:`, error);
+      logger.error(`获取组织单位 ${id} 失败:`, error);
       throw error;
     }
   },
@@ -519,7 +519,7 @@ export const organizationApi = {
     try {
       return await api.post<ApiResponse<Organization>>('/api/organizations', data);
     } catch (error) {
-      console.error('创建组织单位失败:', error);
+      logger.error('创建组织单位失败:', error);
       throw error;
     }
   },
@@ -528,7 +528,7 @@ export const organizationApi = {
     try {
       return await api.put<ApiResponse<Organization>>(`/api/organizations/${id}`, data);
     } catch (error) {
-      console.error(`更新组织单位 ${id} 失败:`, error);
+      logger.error(`更新组织单位 ${id} 失败:`, error);
       throw error;
     }
   },
@@ -537,7 +537,7 @@ export const organizationApi = {
     try {
       return await api.delete<ApiResponse<void>>(`/api/organizations/${id}`);
     } catch (error) {
-      console.error(`删除组织单位 ${id} 失败:`, error);
+      logger.error(`删除组织单位 ${id} 失败:`, error);
       throw error;
     }
   },
@@ -546,7 +546,7 @@ export const organizationApi = {
     try {
       return await api.put<ApiResponse<Organization>>(`/api/organizations/${id}/status`, { status });
     } catch (error) {
-      console.error(`更新组织单位 ${id} 状态失败`, error);
+      logger.error(`更新组织单位 ${id} 状态失败`, error);
       throw error;
     }
   },
@@ -555,7 +555,7 @@ export const organizationApi = {
     try {
       return await api.get<ApiResponse<unknown>>(`/api/organizations/${organizationId}/settings/${settingKey}`);
     } catch (error) {
-      console.error(`获取组织 ${organizationId} 设置失败:`, error);
+      logger.error(`获取组织 ${organizationId} 设置失败:`, error);
       throw error;
     }
   },
@@ -571,7 +571,7 @@ export const organizationApi = {
         data
       );
     } catch (error) {
-      console.error(`更新组织 ${organizationId} 设置失败:`, error);
+      logger.error(`更新组织 ${organizationId} 设置失败:`, error);
       throw error;
     }
   },
@@ -585,7 +585,7 @@ export const vehicleTeamApi = {
         { params }
       );
     } catch (error) {
-      console.error('获取车队列表失败:', error);
+      logger.error('获取车队列表失败:', error);
       throw error;
     }
   },
@@ -594,7 +594,7 @@ export const vehicleTeamApi = {
     try {
       return await api.get<ApiResponse<VehicleGroup>>(`/api/vehicle-groups/${id}`);
     } catch (error) {
-      console.error(`获取车队 ${id} 失败:`, error);
+      logger.error(`获取车队 ${id} 失败:`, error);
       throw error;
     }
   },
@@ -603,7 +603,7 @@ export const vehicleTeamApi = {
     try {
       return await api.post<ApiResponse<VehicleGroup>>('/api/vehicle-groups', data);
     } catch (error) {
-      console.error('创建车队失败:', error);
+      logger.error('创建车队失败:', error);
       throw error;
     }
   },
@@ -612,7 +612,7 @@ export const vehicleTeamApi = {
     try {
       return await api.put<ApiResponse<VehicleGroup>>(`/api/vehicle-groups/${id}`, data);
     } catch (error) {
-      console.error(`更新车队 ${id} 失败:`, error);
+      logger.error(`更新车队 ${id} 失败:`, error);
       throw error;
     }
   },
@@ -621,7 +621,7 @@ export const vehicleTeamApi = {
     try {
       return await api.delete<ApiResponse<void>>(`/api/vehicle-groups/${id}`);
     } catch (error) {
-      console.error(`删除车队 ${id} 失败:`, error);
+      logger.error(`删除车队 ${id} 失败:`, error);
       throw error;
     }
   },
@@ -632,7 +632,7 @@ export const statisticsApi = {
     try {
       return await api.get<ApiResponse<VehicleStats>>('/api/statistics/vehicles');
     } catch (error) {
-      console.error('获取车辆统计信息失败:', error);
+      logger.error('获取车辆统计信息失败:', error);
       throw error;
     }
   },
@@ -641,7 +641,7 @@ export const statisticsApi = {
     try {
       return await api.get<ApiResponse<DeviceStats>>('/api/statistics/devices');
     } catch (error) {
-      console.error('获取设备统计信息失败:', error);
+      logger.error('获取设备统计信息失败:', error);
       throw error;
     }
   },
@@ -653,7 +653,7 @@ export const statisticsApi = {
         { params }
       );
     } catch (error) {
-      console.error('获取称重数据统计信息失败:', error);
+      logger.error('获取称重数据统计信息失败:', error);
       throw error;
     }
   },
@@ -662,7 +662,7 @@ export const statisticsApi = {
     try {
       return await api.get<ApiResponse<unknown>>('/api/statistics/safety-ranking');
     } catch (error) {
-      console.error('获取安全指数排行失败:', error);
+      logger.error('获取安全指数排行失败:', error);
       throw error;
     }
   },
@@ -673,7 +673,7 @@ export const nodeApi = {
     try {
       return await api.get<ApiResponse<PaginatedApiResponse<Node>>>('/api/nodes', { params });
     } catch (error) {
-      console.error('获取装卸节点列表失败:', error);
+      logger.error('获取装卸节点列表失败:', error);
       throw error;
     }
   },
@@ -682,7 +682,7 @@ export const nodeApi = {
     try {
       return await api.get<ApiResponse<Node>>(`/api/nodes/${id}`);
     } catch (error) {
-      console.error(`获取装卸节点 ${id} 失败:`, error);
+      logger.error(`获取装卸节点 ${id} 失败:`, error);
       throw error;
     }
   },
@@ -691,7 +691,7 @@ export const nodeApi = {
     try {
       return await api.post<ApiResponse<Node>>('/api/nodes', data);
     } catch (error) {
-      console.error('创建装卸节点失败:', error);
+      logger.error('创建装卸节点失败:', error);
       throw error;
     }
   },
@@ -700,7 +700,7 @@ export const nodeApi = {
     try {
       return await api.put<ApiResponse<Node>>(`/api/nodes/${id}`, data);
     } catch (error) {
-      console.error(`更新装卸节点 ${id} 失败:`, error);
+      logger.error(`更新装卸节点 ${id} 失败:`, error);
       throw error;
     }
   },
@@ -709,7 +709,7 @@ export const nodeApi = {
     try {
       return await api.delete<ApiResponse<void>>(`/api/nodes/${id}`);
     } catch (error) {
-      console.error(`删除装卸节点 ${id} 失败:`, error);
+      logger.error(`删除装卸节点 ${id} 失败:`, error);
       throw error;
     }
   },
@@ -720,7 +720,7 @@ export const dispatchApi = {
     try {
       return await api.get<ApiResponse<unknown[]>>('/api/dispatch/devices');
     } catch (error) {
-      console.error('获取调度设备列表失败:', error);
+      logger.error('获取调度设备列表失败:', error);
       throw error;
     }
   },
@@ -729,7 +729,7 @@ export const dispatchApi = {
     try {
       return await api.get<ApiResponse<unknown[]>>('/api/dispatch/groups');
     } catch (error) {
-      console.error('获取调度组列表失败', error);
+      logger.error('获取调度组列表失败', error);
       throw error;
     }
   },
@@ -738,7 +738,7 @@ export const dispatchApi = {
     try {
       return await api.post<ApiResponse<unknown>>('/api/dispatch/commands', data);
     } catch (error) {
-      console.error('发送调度指令失败', error);
+      logger.error('发送调度指令失败', error);
       throw error;
     }
   },
@@ -747,7 +747,7 @@ export const dispatchApi = {
     try {
       return await api.get<ApiResponse<unknown>>(`/api/dispatch/commands/${commandId}`);
     } catch (error) {
-      console.error('获取指令状态失败', error);
+      logger.error('获取指令状态失败', error);
       throw error;
     }
   },

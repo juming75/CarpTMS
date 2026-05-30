@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="user-manage">
     <el-card>
       <template #header>
@@ -176,7 +176,7 @@ const fetchRoles = async () => {
       role_name: role.role_name,
     }));
   } catch (error) {
-    console.error('获取角色列表失败:', error);
+    logger.error('获取角色列表失败:', error);
   }
 };
 
@@ -191,7 +191,7 @@ const fetchDepartments = async () => {
       }));
     }
   } catch (error) {
-    console.error('获取部门列表失败:', error);
+    logger.error('获取部门列表失败:', error);
   }
 };
 
@@ -264,7 +264,7 @@ const fetchUsers = async () => {
     }
     users.value = userList;
   } catch (error) {
-    console.error('获取用户列表失败:', error);
+    logger.error('获取用户列表失败:', error);
     ElMessage.error('获取用户列表失败');
   }
 };
@@ -318,7 +318,7 @@ const handleSave = async () => {
     await fetchUsers();
     showAddUserDialog.value = false;
   } catch (error) {
-    console.error('保存用户失败:', error);
+    logger.error('保存用户失败:', error);
     ElMessage.error('保存用户失败: ' + (error instanceof Error ? error.message : String(error)));
   }
 };
@@ -337,7 +337,7 @@ const handleDelete = async (user: UserItem) => {
         // 重新获取用户列表
         await fetchUsers();
       } catch (error) {
-        console.error('删除用户失败:', error);
+        logger.error('删除用户失败:', error);
         ElMessage.error('删除用户失败');
       }
     })
@@ -354,7 +354,7 @@ const toggleStatus = async (user: UserItem) => {
     user.status = newStatus;
     ElMessage.success(`用户已${newStatus === 1 ? '启用' : '禁用'}`);
   } catch (error) {
-    console.error('切换用户状态失败:', error);
+    logger.error('切换用户状态失败:', error);
     ElMessage.error('切换用户状态失败');
   }
 };

@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="order-management">
     <div class="order-header">
       <h2>订单管理</h2>
@@ -356,7 +356,7 @@ const fetchOrders = async () => {
       total.value = response.data.total || response.data.list.length || 0;
     }
   } catch (error) {
-    console.error('获取订单列表失败:', error);
+    logger.error('获取订单列表失败:', error);
     ElMessage.error('获取订单列表失败');
   } finally {
     loading.value = false;
@@ -427,7 +427,7 @@ const handleOrderEdit = async (row: Order) => {
       orderDialogVisible.value = true;
     }
   } catch (error) {
-    console.error('获取订单详情失败:', error);
+    logger.error('获取订单详情失败:', error);
     ElMessage.error('获取订单详情失败');
   }
 };
@@ -453,7 +453,7 @@ const handleOrderView = async (row: Order) => {
       orderDetailVisible.value = true;
     }
   } catch (error) {
-    console.error('获取订单详情失败:', error);
+    logger.error('获取订单详情失败:', error);
     ElMessage.error('获取订单详情失败');
   }
 };
@@ -465,7 +465,7 @@ const handleOrderDelete = async (row: Order) => {
     orderList.value = orderList.value.filter((item) => item.id !== row.id);
     ElMessage.success('订单删除成功');
   } catch (error) {
-    console.error('删除订单失败:', error);
+    logger.error('删除订单失败:', error);
     ElMessage.error('删除订单失败');
   }
 };
@@ -485,7 +485,7 @@ const handleOrderSave = async () => {
     orderDialogVisible.value = false;
     fetchOrders();
   } catch (error) {
-    console.error('保存订单失败:', error);
+    logger.error('保存订单失败:', error);
     ElMessage.error('保存订单失败');
   }
 };

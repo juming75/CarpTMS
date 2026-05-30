@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="system-settings">
     <!-- 基础配置 -->
     <el-card>
@@ -53,7 +53,7 @@ const load_settings = async () => {
       settings.autoSync = response.auto_sync ?? settings.autoSync;
     }
   } catch (error) {
-    console.error('加载系统设置失败:', error);
+    logger.error('加载系统设置失败:', error);
   }
 };
 
@@ -69,7 +69,7 @@ const handle_save = async () => {
     await api.put('/api/settings', payload);
     ElMessage.success('设置已保存');
   } catch (error) {
-    console.error('保存设置失败:', error);
+    logger.error('保存设置失败:', error);
     ElMessage.error('保存设置失败');
   } finally {
     loading.value = false;

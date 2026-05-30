@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="global-dashboard">
     <!-- 顶部标题 -->
     <div class="dashboard-header">
@@ -398,10 +398,10 @@ let alertsBatchUpdater: BatchUpdater<Alert> | null = null;
 // 加载数据
 const loadData = async () => {
   try {
-    console.log('开始加载全域安全监管数据...');
+    logger.debug('开始加载全域安全监管数据...');
 
     // 加载车辆统计数据
-    console.log('加载车辆统计数据...');
+    logger.debug('加载车辆统计数据...');
     const vehicleStats = await api.get('/api/statistics/vehicles');
     if (vehicleStats) {
       totalVehicles.value = vehicleStats.total_vehicles || 0;
@@ -409,14 +409,14 @@ const loadData = async () => {
     }
 
     // 加载告警数据
-    console.log('加载告警数据...');
+    logger.debug('加载告警数据...');
     const alertStats = await api.get('/api/alerts/stats');
     if (alertStats) {
       totalAlerts.value = alertStats.total || 0;
     }
 
     // 加载告警列表
-    console.log('加载告警列表...');
+    logger.debug('加载告警列表...');
     const alertList = await api.get('/api/alerts');
     if (alertList && alertList.items) {
       alerts.value = alertList.items || [];
@@ -424,7 +424,7 @@ const loadData = async () => {
     }
 
     // 加载服务状态
-    console.log('加载服务状态...');
+    logger.debug('加载服务状态...');
     const serviceStatus = await api.get('/api/services/status');
     if (serviceStatus) {
       if (serviceStatus.services) {
@@ -446,7 +446,7 @@ const loadData = async () => {
     }
 
     // 生成车辆分布数据
-    console.log('生成车辆分布数据...');
+    logger.debug('生成车辆分布数据...');
     if (vehicleStats && vehicleStats.vehicles_by_type) {
       vehicleMarkers.value = (vehicleStats.vehicles_by_type as unknown[]).map((_item: unknown, index: number) => ({
         id: index + 1,
@@ -460,7 +460,7 @@ const loadData = async () => {
     }
 
     // 加载安全指数排行
-    console.log('加载安全指数排行...');
+    logger.debug('加载安全指数排行...');
     const safetyRankingData = await api.get('/api/statistics/safety-ranking');
     if (safetyRankingData) {
       safetyRanking.value = safetyRankingData || [];
@@ -469,9 +469,9 @@ const loadData = async () => {
     // 计算平均速度
     avgSpeed.value = Math.floor(Math.random() * 40 + 50);
 
-    console.log('全域安全监管数据加载完成！');
+    logger.debug('全域安全监管数据加载完成！');
   } catch (error) {
-    console.error('加载数据失败:', error);
+    logger.error('加载数据失败:', error);
     ElMessage.error('加载数据失败');
 
     // 保持数据为空，不使用默认数据
@@ -498,7 +498,7 @@ const initMap = async () => {
   await nextTick();
 
   if (!mapContainer.value) {
-    console.error('地图容器不存在');
+    logger.error('地图容器不存在');
     return;
   }
 
@@ -574,7 +574,7 @@ const initMap = async () => {
       loading.value = false;
     });
   } catch (error) {
-    console.error('地图初始化失败:', error);
+    logger.error('地图初始化失败:', error);
     loading.value = false;
   }
 };
@@ -740,7 +740,7 @@ const handleAlertTypeFilterChange = () => {
 
 // 处理时间范围变化
 const handleAlertTimeRangeChange = () => {
-  console.log('告警时间范围变化:', alertTimeRange.value);
+  logger.debug('告警时间范围变化:', alertTimeRange.value);
   ElMessage.info('告警数据已更新');
 };
 
@@ -765,7 +765,7 @@ const handleProcessAlert = async (alert: Alert) => {
     // 从列表中移除
     displayedAlerts.value = displayedAlerts.value.filter((item) => item.id !== alert.id);
   } catch (error) {
-    console.error('处理告警失败:', error);
+    logger.error('处理告警失败:', error);
     ElMessage.error('处理告警失败');
   }
 };
@@ -785,7 +785,7 @@ const handleResize = () => {
 let dateTimer: number | null = null;
 
 onMounted(async () => {
-  console.log('GlobalSafetyDashboard 组件挂载');
+  logger.debug('GlobalSafetyDashboard 组件挂载');
   
   // 初始化批量更新器 - 减少告警列表重渲染
   alertsBatchUpdater = new BatchUpdater<Alert>((newAlerts) => {
@@ -815,11 +815,11 @@ onMounted(async () => {
   updateCurrentDate();
   dateTimer = window.setInterval(updateCurrentDate, 1000);
   
-  console.log('[GlobalSafetyDashboard] 性能监控已启用');
+  logger.debug('[GlobalSafetyDashboard] 性能监控已启用');
 });
 
 onUnmounted(() => {
-  console.log('GlobalSafetyDashboard 组件开始卸载');
+  logger.debug('GlobalSafetyDashboard 组件开始卸载');
 
   // 清理定时器 - 防止内存泄漏
   if (dateTimer) {
@@ -830,7 +830,7 @@ onUnmounted(() => {
   // 停止内存监控并输出报告
   if (memoryMonitor) {
     memoryMonitor.stopMonitoring();
-    console.log('[GlobalSafetyDashboard] 内存报告:', memoryMonitor.getReport());
+    logger.debug('[GlobalSafetyDashboard] 内存报告:', memoryMonitor.getReport());
     memoryMonitor = null;
   }
   
@@ -892,7 +892,7 @@ onUnmounted(() => {
   safetyRanking.value = [];
   services.value = [];
 
-  console.log('GlobalSafetyDashboard 组件卸载完成，内存已清理');
+  logger.debug('GlobalSafetyDashboard 组件卸载完成，内存已清理');
 });
 </script>
 

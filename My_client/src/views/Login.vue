@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="login-container">
     <!-- 背景装饰 -->
     <div class="bg-decoration">
@@ -450,9 +450,9 @@ const handleLogin = async () => {
 
       const sanitizedUsername = XssProtection.sanitizeText(loginForm.username);
       const sanitizedPassword = XssProtection.sanitizeText(loginForm.password);
-      console.log('开始登录，用户名:', sanitizedUsername);
+      logger.debug('开始登录，用户名:', sanitizedUsername);
       const response = await api.post('/api/auth/login', { username: sanitizedUsername, password: sanitizedPassword });
-      console.log('登录API响应:', response);
+      logger.debug('登录API响应:', response);
 
       // 标准化处理响应：支持标准格式 { code, message, data: {...} } 和直接返回 { access_token, ... }
       let loginData = response || {};
@@ -468,7 +468,7 @@ const handleLogin = async () => {
       const userInfo = loginData.user || loginData.userInfo;
       const passwordRequired = loginData.password_required === true;
 
-      console.log('登录数据处理结果:', { 
+      logger.debug('登录数据处理结果:', { 
         token: token ? '存在' : '不存在', 
         refreshToken: refreshToken ? '存在' : '不存在', 
         userInfo: userInfo ? '存在' : '不存在',
@@ -537,7 +537,7 @@ const handleLogin = async () => {
           router.replace('/map-window');
         }, 1000);
       } else {
-        console.error('登录成功但数据结构异常:', loginData);
+        logger.error('登录成功但数据结构异常:', loginData);
         ElMessage.error('登录成功但数据结构异常');
       }
     } catch (error: unknown) {
@@ -545,7 +545,7 @@ const handleLogin = async () => {
       let errorMessage = '登录失败，请检查用户名和密码';
 
       if (error instanceof Error) {
-        console.error('登录错误:', error);
+        logger.error('登录错误:', error);
         if (error.message.includes('401')) {
           errorMessage = '用户名或密码错误';
         } else if (error.message.includes('403')) {
@@ -614,7 +614,7 @@ const handlePasswordChange = async () => {
     } catch (error: unknown) {
       let errorMessage = '密码修改失败';
       if (error instanceof Error) {
-        console.error('密码修改错误:', error);
+        logger.error('密码修改错误:', error);
         errorMessage = error.message || '密码修改失败';
       }
       ElMessage({

@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="track-playback-container">
     <el-page-header @back="$router.back()" content="轨迹回放"></el-page-header>
 
@@ -444,7 +444,7 @@ const initMap = async () => {
     if (mapType.value === 'tianditu') {
       const tiandituKey = getTiandituKey();
       if (!tiandituKey) {
-        console.error('天地图 API 密钥未配置');
+        logger.error('天地图 API 密钥未配置');
       }
       layers = [
         new TileLayer({ source: new XYZ({ url: getTiandituVecUrl() }), zIndex: 1 }),
@@ -480,7 +480,7 @@ const initMap = async () => {
 
     map = new Map({ target: mapContainer, layers, view: new View({ center: fromLonLat([116.397428, 39.90923]), zoom: 12, minZoom: 2, maxZoom: 18 }) });
   } catch (error) {
-    console.error('地图初始化失败:', error);
+    logger.error('地图初始化失败:', error);
   }
 };
 
@@ -491,7 +491,7 @@ const loadVehicles = async () => {
     const data = response.data || response;
     vehicles.value = data.list || data.items || (Array.isArray(data) ? data : []);
   } catch (error) {
-    console.error('获取车辆列表失败:', error);
+    logger.error('获取车辆列表失败:', error);
   }
 };
 
@@ -499,7 +499,7 @@ const loadVehicles = async () => {
 const loadTrackData = async () => {
   try {
     if (!queryForm.startTime || !queryForm.endTime) {
-      console.warn('请选择起止时间');
+      logger.warn('请选择起止时间');
       return;
     }
     const startTime = new Date(queryForm.startTime).toISOString();
@@ -522,7 +522,7 @@ const loadTrackData = async () => {
 
     drawTrack(trackData.value);
   } catch (error) {
-    console.error('获取轨迹数据失败:', error);
+    logger.error('获取轨迹数据失败:', error);
   }
 };
 
@@ -638,7 +638,7 @@ const loadLoadData = async (startTime: string, endTime: string) => {
       location: item.site_id || ''
     }));
   } catch (error: any) {
-    console.warn('载重分析接口暂不可用:', error.message);
+    logger.warn('载重分析接口暂不可用:', error.message);
     loadData.value = [];
   } finally {
     loadLoading.value = false;
@@ -680,7 +680,7 @@ const loadLoadingData = async (startTime: string, endTime: string) => {
       }
     }
   } catch (error: any) {
-    console.warn('装载分析接口暂不可用:', error.message);
+    logger.warn('装载分析接口暂不可用:', error.message);
     loadingData.value = [];
   } finally {
     loadingLoading.value = false;
@@ -723,7 +723,7 @@ const loadTripsData = async (startTime: string, endTime: string) => {
     }
     tripsData.total = tripsData.list.length;
   } catch (error: any) {
-    console.error('装卸趟次加载失败:', error);
+    logger.error('装卸趟次加载失败:', error);
     tripsData.list = [];
     tripsData.total = 0;
   } finally {
@@ -761,7 +761,7 @@ const loadTransportData = async (startTime: string, endTime: string) => {
     transportSummary.maxSpeed = 72;
     transportSummary.jobCount = transportJobs.value.length;
   } catch (error: any) {
-    console.error('运输作业加载失败:', error);
+    logger.error('运输作业加载失败:', error);
     transportJobs.value = [];
   } finally {
     transportLoading.value = false;
@@ -797,7 +797,7 @@ const loadAlertsData = async (startTime: string, endTime: string) => {
     alertsData.info = alertsData.list.filter((a: any) => a.level === '提示').length;
     alertsData.resolved = alertsData.list.filter((a: any) => a.status === '已处理').length;
   } catch (error: any) {
-    console.error('告警分析加载失败:', error);
+    logger.error('告警分析加载失败:', error);
     if (error.response?.status === 404) {
       alertsData.list = [];
       alertsData.total = 0;
@@ -806,7 +806,7 @@ const loadAlertsData = async (startTime: string, endTime: string) => {
       alertsData.info = 0;
       alertsData.resolved = 0;
     } else {
-      console.warn('告警分析接口暂不可用');
+      logger.warn('告警分析接口暂不可用');
     }
   } finally {
     alertsLoading.value = false;

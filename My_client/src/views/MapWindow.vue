@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="map-window">
     <!-- 顶部标题栏 -->
     <div class="top-header">
@@ -391,7 +391,7 @@ function startChunkedMarkerRender(vehicles: MapVehicle[]) {
       markerRenderTimer = requestAnimationFrame(renderChunk);
     } else {
       markerRenderTimer = null;
-      console.log(`[MapWindow] 分片渲染完成: ${vehicles.length} 个标记`);
+      logger.debug(`[MapWindow] 分片渲染完成: ${vehicles.length} 个标记`);
     }
   };
   
@@ -511,7 +511,7 @@ async function updateAlarmStats() {
     unprocessedAlarmCount.value = response.data?.unprocessed || 0;
     processedAlarmCount.value = response.data?.processed || 0;
   } catch (error) {
-    console.error('获取报警统计数据失败:', error);
+    logger.error('获取报警统计数据失败:', error);
     // 降级处理，使用本地计算
     unprocessedAlarmCount.value = mapVehicles.value.filter((v) => v.hasAlarm).length;
     processedAlarmCount.value = 0;
@@ -521,13 +521,13 @@ async function updateAlarmStats() {
 async function buildVehicleTree() {
   try {
     // 从后端 API 获取车辆数据
-    console.log('从后端获取车辆数据...');
+    logger.debug('从后端获取车辆数据...');
     const response = await api.get('/api/vehicles');
-    console.log('获取到车辆数据:', response);
+    logger.debug('获取到车辆数据:', response);
 
     if (response && response.list) {
       const vehicles = response.list as BackendVehicle[];
-      console.log('获取到车辆数据:', vehicles);
+      logger.debug('获取到车辆数据:', vehicles);
 
       // 构建车辆树
       const company1: VehicleNode = {
@@ -596,20 +596,20 @@ async function buildVehicleTree() {
       }));
       
       // 使用分片渲染优化大量标记
-      console.log(`[MapWindow] 开始分片渲染 ${mapVehiclesData.length} 个车辆标记`);
+      logger.debug(`[MapWindow] 开始分片渲染 ${mapVehiclesData.length} 个车辆标记`);
       startChunkedMarkerRender(mapVehiclesData);
     } else {
-      console.warn('获取车辆数据失败，使用空数据');
+      logger.warn('获取车辆数据失败，使用空数据');
       vehicleTreeData.value = [];
       cleanupMarkerRender();
     }
   } catch (error) {
-    console.error('获取车辆数据失败:', error);
+    logger.error('获取车辆数据失败:', error);
     // 使用空数据作为 fallback
     vehicleTreeData.value = [];
     cleanupMarkerRender();
   }
-  console.log('buildVehicleTree 执行完成');
+  logger.debug('buildVehicleTree 执行完成');
 }
 
 function handleNodeClick(data: VehicleNode) {
@@ -663,7 +663,7 @@ function handleMapTypeChange(type: string) {
 function initTiandituMap() {
   // 检查DOM元素是否存在
   if (!mapRef.value) {
-    console.warn('地图容器DOM元素不存在，跳过初始化');
+    logger.warn('地图容器DOM元素不存在，跳过初始化');
     return;
   }
 
@@ -681,23 +681,23 @@ function initTiandituMap() {
   const width = mapContainer.clientWidth;
   const height = mapContainer.clientHeight;
 
-  console.log('地图容器初始尺寸:', width, 'x', height);
+  logger.debug('地图容器初始尺寸:', width, 'x', height);
 
   if (width > 0 && height > 0) {
     // 容器尺寸正常，初始化地图
     initializeMap(mapContainer);
   } else {
-    console.warn('地图容器宽度或高度为0，使用ResizeObserver监听尺寸变化');
+    logger.warn('地图容器宽度或高度为0，使用ResizeObserver监听尺寸变化');
     
     // 使用ResizeObserver监听容器尺寸变化
     const observer = new ResizeObserver((entries) => {
       const entry = entries[0];
       const { width, height } = entry.contentRect;
       
-      console.log('ResizeObserver捕获到尺寸变化:', width, 'x', height);
+      logger.debug('ResizeObserver捕获到尺寸变化:', width, 'x', height);
       
       if (width > 0 && height > 0) {
-        console.log('地图容器尺寸已更新，开始初始化地图:', width, 'x', height);
+        logger.debug('地图容器尺寸已更新，开始初始化地图:', width, 'x', height);
         // 先断开观察，避免无限循环
         observer.disconnect();
         // 使用setTimeout避免在ResizeObserver回调中直接修改DOM
@@ -720,17 +720,17 @@ function initTiandituMap() {
       const currentWidth = mapContainer.clientWidth;
       const currentHeight = mapContainer.clientHeight;
       
-      console.log(`重试初始化地图 (${retryCount}/${maxRetries}):`, currentWidth, 'x', currentHeight);
+      logger.debug(`重试初始化地图 (${retryCount}/${maxRetries}):`, currentWidth, 'x', currentHeight);
       
       if (currentWidth > 0 && currentHeight > 0) {
         clearInterval(retryTimer);
         observer.disconnect();
-        console.log('重试成功，使用当前尺寸初始化地图:', currentWidth, 'x', currentHeight);
+        logger.debug('重试成功，使用当前尺寸初始化地图:', currentWidth, 'x', currentHeight);
         initializeMap(mapContainer);
       } else if (retryCount >= maxRetries) {
         clearInterval(retryTimer);
         observer.disconnect();
-        console.error('地图容器尺寸一直为0，放弃初始化');
+        logger.error('地图容器尺寸一直为0，放弃初始化');
       }
     }, retryInterval);
   }
@@ -795,7 +795,7 @@ function initializeMap(mapContainer: HTMLElement) {
         else if (maxRange > 1) defaultZoom = 9;
         else defaultZoom = 11;
         
-        console.log(`根据 ${vehiclesWithCoords.length} 辆真实车辆位置自动适应地图: 中心=[${avgLng.toFixed(4)}, ${avgLat.toFixed(4)}], 缩放级别=${defaultZoom}`);
+        logger.debug(`根据 ${vehiclesWithCoords.length} 辆真实车辆位置自动适应地图: 中心=[${avgLng.toFixed(4)}, ${avgLat.toFixed(4)}], 缩放级别=${defaultZoom}`);
       }
     }
 
@@ -819,9 +819,9 @@ function initializeMap(mapContainer: HTMLElement) {
       updateVehicleMarkers();
     });
 
-    console.log(`地图初始化成功: 类型=${isLocal ? '本地' : '天地图'}, 中心点=[${defaultCenter[0]}, ${defaultCenter[1]}], 缩放级别=${defaultZoom}`);
+    logger.debug(`地图初始化成功: 类型=${isLocal ? '本地' : '天地图'}, 中心点=[${defaultCenter[0]}, ${defaultCenter[1]}], 缩放级别=${defaultZoom}`);
   } catch (error) {
-    console.error('天地图初始化失败:', error);
+    logger.error('天地图初始化失败:', error);
   }
 }
 
@@ -883,7 +883,7 @@ function updateVehicleMarkers() {
 
 async function loadLocalMap() {
   try {
-    console.log('加载本地地图...');
+    logger.debug('加载本地地图...');
     const resp = await api.get('/api/map/metadata');
     const data = resp?.data?.data;
     if (data) {
@@ -910,7 +910,7 @@ async function loadLocalMap() {
       ElMessage.success('已加载本地地图(内置元数据)');
     }
   } catch (error) {
-    console.error('加载本地地图失败:', error);
+    logger.error('加载本地地图失败:', error);
     ElMessage.warning('加载本地地图失败，使用默认视图');
   }
 }
@@ -918,7 +918,7 @@ async function loadLocalMap() {
 // 初始化本地地图（使用高德瓦片作为底图）
 function initLocalMap() {
   if (!localMapRef.value) {
-    console.warn('本地地图容器DOM元素不存在，跳过初始化');
+    logger.warn('本地地图容器DOM元素不存在，跳过初始化');
     return;
   }
 
@@ -984,7 +984,7 @@ function initLocalMap() {
   // 加载车辆数据
   loadVehicles();
 
-  console.log('本地地图初始化完成（使用高德瓦片）');
+  logger.debug('本地地图初始化完成（使用高德瓦片）');
 }
 
 // 防抖处理的刷新函数
@@ -994,7 +994,7 @@ const handleRefresh = debounce(async () => {
     await buildVehicleTree();
     ElMessage.success('数据已刷新');
   } catch (error) {
-    console.error('刷新数据失败:', error);
+    logger.error('刷新数据失败:', error);
     ElMessage.error('刷新数据失败');
   } finally {
     isRefreshing.value = false;
@@ -1004,7 +1004,7 @@ const handleRefresh = debounce(async () => {
 // 标签页切换函数
 function handleTabChange(tabName: string) {
   activeTab.value = tabName;
-  console.log('切换到标签页:', tabName);
+  logger.debug('切换到标签页:', tabName);
 }
 
 // 列宽调整功能
@@ -1077,7 +1077,7 @@ function stopResize() {
 function startResizeSidebar(event: MouseEvent) {
   event.preventDefault();
   // 侧边栏已拆分为独立组件，resize功能需要通过组件间通信实现
-  console.log('侧边栏resize功能已禁用，请通过组件属性调整宽度');
+  logger.debug('侧边栏resize功能已禁用，请通过组件属性调整宽度');
 }
 
 // 节流处理的侧边栏调整函数（由于侧边栏已拆分为独立组件，暂时禁用）
@@ -1114,43 +1114,43 @@ onUnmounted(() => {
 });
 
 onMounted(async () => {
-  console.log('MapWindow onMounted 开始执行');
+  logger.debug('MapWindow onMounted 开始执行');
   settingsStore.loadHomePageName();
   tiandituKey.value = getTiandituKey();
   gaodeKey.value = localStorage.getItem('gaodeKey') || '';
 
   try {
-    console.log('开始获取车辆数据...');
+    logger.debug('开始获取车辆数据...');
     await buildVehicleTree();
-    console.log('车辆数据获取完成');
+    logger.debug('车辆数据获取完成');
   } catch (error) {
-    console.error('初始化车辆数据失败:', error);
+    logger.error('初始化车辆数据失败:', error);
   }
 
   // 等待DOM更新完成后再初始化地图
-  console.log('等待DOM更新...');
+  logger.debug('等待DOM更新...');
   await nextTick();
-  console.log('DOM更新完成');
+  logger.debug('DOM更新完成');
 
-  console.log('开始初始化地图...');
-  console.log('mapRef.value:', mapRef.value);
-  console.log('localMapRef.value:', localMapRef.value);
-  console.log('mapType.value:', mapType.value);
+  logger.debug('开始初始化地图...');
+  logger.debug('mapRef.value:', mapRef.value);
+  logger.debug('localMapRef.value:', localMapRef.value);
+  logger.debug('mapType.value:', mapType.value);
 
   // 统一初始化地图
-  console.log('初始化地图...');
+  logger.debug('初始化地图...');
   handleMapTypeChange(mapType.value);
 
   // 初始化底部信息栏数据
-  console.log('初始化底部信息栏数据...');
+  logger.debug('初始化底部信息栏数据...');
   updateCurrentDate();
   await updateAlarmStats();
-  console.log('底部信息栏数据初始化完成');
+  logger.debug('底部信息栏数据初始化完成');
 
   // 每秒更新日期时间
-  console.log('设置日期时间更新定时器...');
+  logger.debug('设置日期时间更新定时器...');
   dateInterval = setInterval(updateCurrentDate, 1000);
-  console.log('MapWindow onMounted 执行完成');
+  logger.debug('MapWindow onMounted 执行完成');
 });
 </script>
 

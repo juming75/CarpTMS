@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 地图配置工具
  * 统一管理地图 API 密钥和其他配置
  */
@@ -21,7 +21,7 @@ export function getTiandituKey(): string {
   }
 
   // 3. 无可用密钥
-  console.warn('天地图 API 密钥未配置，请设置 VITE_TIANDITU_KEY 环境变量');
+  logger.warn('天地图 API 密钥未配置，请设置 VITE_TIANDITU_KEY 环境变量');
   return '';
 }
 

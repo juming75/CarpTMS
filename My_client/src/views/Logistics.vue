@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="logistics-tracking">
     <div class="logistics-header">
       <h2>物流跟踪</h2>
@@ -364,7 +364,7 @@ const loadVehicles = async () => {
       }));
     }
   } catch (error) {
-    console.error('Failed to load vehicles:', error);
+    logger.error('Failed to load vehicles:', error);
     ElMessage.error('加载车辆列表失败');
   }
 };
@@ -478,7 +478,7 @@ function initRealtimeMap() {
       }),
     });
   } catch (error) {
-    console.error('天地图初始化失败:', error);
+    logger.error('天地图初始化失败:', error);
     // 显示错误提示 - 使用安全的 DOM 操作
     if (mapContainer) {
       // 清空容器
@@ -588,7 +588,7 @@ const handleVehicleSelect = async () => {
       ElMessage.success('已获取车辆信息');
     }
   } catch (error) {
-    console.error('Failed to get vehicle data:', error);
+    logger.error('Failed to get vehicle data:', error);
     ElMessage.error('获取车辆信息失败');
   }
 };
@@ -695,7 +695,7 @@ const handleHistoryQuery = async () => {
     selectedHistoryVehicle.value = vehicleList.value.find((v) => v.id === Number(historyQueryForm.value.vehicleId));
     ElMessage.success('历史轨迹查询完成');
   } catch (error) {
-    console.error('Failed to get history track:', error);
+    logger.error('Failed to get history track:', error);
     ElMessage.error('获取历史轨迹失败');
   }
 };
@@ -721,7 +721,7 @@ const handleHistoryCurrentChange = (page: number) => {
 };
 
 onMounted(() => {
-  console.log('Logistics 初始化完成');
+  logger.debug('Logistics 初始化完成');
   loadVehicles();
 
   // 初始化天地图

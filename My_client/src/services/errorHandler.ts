@@ -3,6 +3,7 @@
  * 统一处理应用中的各种错误，提供友好的错误信息和恢复建议
  */
 
+import { logger } from '@/utils/logger';
 import { logService } from './logService';
 
 // 错误类型枚举
@@ -344,21 +345,18 @@ if (typeof window !== 'undefined') {
       return;
     }
     const error = ErrorHandler.handle(event.reason);
-    console.warn('[ErrorHandler] 未处理的 Promise rejection:', error);
+    logger.warn('未处理的 Promise rejection:', error);
 
-    // 阻止默认的控制台输出
     event.preventDefault();
   });
 
-  // 浏览器环境：未捕获的错误
   window.addEventListener('error', (event) => {
-    // 完全忽略 ResizeObserver 无害错误，不打印任何日志
     if (isResizeObserverLoopError(event.error || new Error(event.message))) {
       event.preventDefault();
       return;
     }
     const error = ErrorHandler.handle(event.error || new Error(event.message));
-    console.warn('[ErrorHandler] 未捕获的错误:', error);
+    logger.warn('未捕获的错误:', error);
   });
 }
 

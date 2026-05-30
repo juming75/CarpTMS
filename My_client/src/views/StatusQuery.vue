@@ -1,4 +1,4 @@
-/* global Blob */
+﻿/* global Blob */
 <template>
   <div class="status-query">
     <el-card>
@@ -347,7 +347,7 @@ const loadVehicleList = async () => {
     const response = await vehicleApi.getAll();
     vehicleList.value = response.items || [];
   } catch (error) {
-    console.error('加载车辆列表失败:', error);
+    logger.error('加载车辆列表失败:', error);
     ElMessage.error('加载车辆列表失败');
   }
 };
@@ -474,7 +474,7 @@ const searchData = async () => {
         break;
     }
   } catch (error) {
-    console.error('查询失败:', error);
+    logger.error('查询失败:', error);
     ElMessage.error('查询失败');
   }
 };
@@ -506,7 +506,7 @@ const exportData = async () => {
 
     ElMessage.success('导出成功');
   } catch (error) {
-    console.error('导出失败:', error);
+    logger.error('导出失败:', error);
     ElMessage.error('导出失败');
   }
 };

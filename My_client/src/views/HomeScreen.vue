@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="home-screen">
     <!-- 页面标题 -->
     <div class="screen-header">
@@ -282,8 +282,8 @@ import type { Vehicle } from '@/types';
 import { vehicleApi } from '@/api/vehicle';
 
 // 调试代码
-console.log('vehicleApi导入:', vehicleApi);
-console.log('vehicleApi.getAll:', typeof vehicleApi.getAll);
+logger.debug('vehicleApi导入:', vehicleApi);
+logger.debug('vehicleApi.getAll:', typeof vehicleApi.getAll);
 
 // 统计数据类型
 interface StatsData {
@@ -389,10 +389,10 @@ const updateCurrentTime = () => {
 // 获取车辆数据
 const fetchVehicles = async () => {
   try {
-    console.log('开始获取车辆数据...');
+    logger.debug('开始获取车辆数据...');
     // vehicleApi.getAll() 已由拦截器解包，返回 { items: [], total, page, page_size }
     const response = await vehicleApi.getAll() as any;
-    console.log('车辆数据API响应:', response);
+    logger.debug('车辆数据API响应:', response);
 
     let vehicleList: any[] = [];
     if (response && Array.isArray(response.list)) {
@@ -402,15 +402,15 @@ const fetchVehicles = async () => {
     } else if (response && Array.isArray(response)) {
       vehicleList = response;
     } else {
-      console.error('获取车辆数据失败: 响应格式错误', response);
+      logger.error('获取车辆数据失败: 响应格式错误', response);
       ElMessage.error('获取车辆数据失败: 响应格式错误');
       return;
     }
     vehicles.value = vehicleList;
     updateStatsData();
-    console.log('获取车辆数据成功，共', vehicles.value.length, '辆车辆');
+    logger.debug('获取车辆数据成功，共', vehicles.value.length, '辆车辆');
   } catch (error) {
-    console.error('获取车辆数据失败:', error);
+    logger.error('获取车辆数据失败:', error);
     let errorMsg = '网络连接失败';
     if (error instanceof Error) {
       errorMsg = error.message;
@@ -445,7 +445,7 @@ const handleRefresh = async () => {
     };
     ElMessage.success('数据已刷新');
   } catch (error) {
-    console.error('刷新数据失败:', error);
+    logger.error('刷新数据失败:', error);
     serverStatus.value = {
       text: '服务器连接失败',
       color: 'danger'

@@ -1,4 +1,4 @@
-/* global Event, MessageEvent, CloseEvent, WebSocket */
+﻿/* global Event, MessageEvent, CloseEvent, WebSocket */
 // 导入日志服务
 import { logService } from './logService';
 
@@ -122,7 +122,7 @@ export class WebSocketService {
       const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
       return `${protocol}://${window.location.host}/ws`;
     } catch (error) {
-      console.error('获取WebSocket URL失败:', error);
+      logger.error('获取WebSocket URL失败:', error);
       return 'ws://localhost:8082/ws';
     }
   }
@@ -454,7 +454,7 @@ export class WebSocketService {
         try {
           this.ws.close(1000, 'Manual disconnect');
         } catch (error) {
-          console.error('关闭WebSocket连接失败:', error);
+          logger.error('关闭WebSocket连接失败:', error);
         } finally {
           // 清理WebSocket实例
           this.ws.onopen = null;
@@ -547,7 +547,7 @@ export class WebSocketService {
   private setupNetworkListeners(): void {
     // 监听网络恢复事件
     window.addEventListener('online', () => {
-      console.log('网络已恢复，尝试重新连接WebSocket');
+      logger.debug('网络已恢复，尝试重新连接WebSocket');
 
       // 重置重连尝试次数
       this.reconnectAttempts = 0;
@@ -561,7 +561,7 @@ export class WebSocketService {
 
     // 监听网络断开事件
     window.addEventListener('offline', () => {
-      console.log('网络已断开，WebSocket连接将在网络恢复后自动重连');
+      logger.debug('网络已断开，WebSocket连接将在网络恢复后自动重连');
 
       // 如果连接已建立，断开连接
       const WebSocket_OPEN = 1;
@@ -569,7 +569,7 @@ export class WebSocketService {
         try {
           this.ws.close(1001, 'Network disconnected');
         } catch (error) {
-          console.error('关闭WebSocket连接失败:', error);
+          logger.error('关闭WebSocket连接失败:', error);
         }
       }
     });
@@ -888,7 +888,7 @@ export class WebSocketService {
     if (this.messageQueue.length >= this.config.messageQueueMaxSize) {
       // 移除最低优先级的消息
       this.removeLowestPriorityMessage();
-      console.warn('WebSocket消息队列已满，已移除最低优先级消息');
+      logger.warn('WebSocket消息队列已满，已移除最低优先级消息');
     }
 
     // 添加新消息到队列
@@ -912,13 +912,13 @@ export class WebSocketService {
     this.messageQueue = this.messageQueue.filter((item) => {
       const isExpired = now > item.expiry;
       if (isExpired) {
-        console.log('WebSocket消息已过期，已从队列中移除');
+        logger.debug('WebSocket消息已过期，已从队列中移除');
       }
       return !isExpired;
     });
 
     if (this.messageQueue.length < originalLength) {
-      console.log(`已清理 ${originalLength - this.messageQueue.length} 条过期消息`);
+      logger.debug(`已清理 ${originalLength - this.messageQueue.length} 条过期消息`);
     }
   }
 
@@ -1086,7 +1086,7 @@ export class WebSocketService {
       try {
         handler(data);
       } catch (error) {
-        console.error(`WebSocket事件处理器错误 (${eventType}):`, error);
+        logger.error(`WebSocket事件处理器错误 (${eventType}):`, error);
       }
     });
   }

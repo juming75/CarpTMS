@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="group-template-config">
     <div class="page-header">
       <h2>组织模板配置</h2>
@@ -256,7 +256,7 @@ const loadTemplates = async () => {
       templates.value = response.list;
     }
   } catch (error) {
-    console.error('获取模板列表失败:', error);
+    logger.error('获取模板列表失败:', error);
     ElMessage.error('获取模板列表失败');
   } finally {
     loading.value = false;
@@ -283,7 +283,7 @@ const loadOrganizations = async () => {
       }
     }
   } catch (error) {
-    console.error('获取组织列表失败:', error);
+    logger.error('获取组织列表失败:', error);
     ElMessage.error('获取组织列表失败');
   }
 };
@@ -327,7 +327,7 @@ const handleDeleteTemplate = async (template: GroupTemplate) => {
         ElMessage.success('删除成功');
         loadTemplates();
       } catch (error) {
-        console.error('删除模板失败:', error);
+        logger.error('删除模板失败:', error);
         ElMessage.error('删除模板失败');
       }
     })
@@ -354,7 +354,7 @@ const handleTemplateSubmit = async () => {
     templateDialogVisible.value = false;
     loadTemplates();
   } catch (error) {
-    console.error('保存模板失败:', error);
+    logger.error('保存模板失败:', error);
     ElMessage.error('保存模板失败');
   }
 };
@@ -377,7 +377,7 @@ const handleSaveConfig = async () => {
     await api.put(`/api/group-templates/${selectedTemplate.value.template_id}/config`, configData);
     ElMessage.success('配置保存成功');
   } catch (error) {
-    console.error('保存配置失败:', error);
+    logger.error('保存配置失败:', error);
     ElMessage.error('保存配置失败');
   }
 };
@@ -429,7 +429,7 @@ const handleApplyToOrgs = async () => {
     });
     ElMessage.success('应用成功');
   } catch (error) {
-    console.error('应用到组织失败:', error);
+    logger.error('应用到组织失败:', error);
     ElMessage.error('应用到组织失败');
   }
 };

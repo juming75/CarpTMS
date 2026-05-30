@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="file-record-report">
     <el-card>
       <template #header>
@@ -108,7 +108,7 @@ const loadFileRecordsData = async () => {
     fileRecordsData.value = response?.items || [];
     total.value = response?.total || 0;
   } catch (error) {
-    console.error('鍔犺浇鏂囦欢璁板綍鏁版嵁澶辫触:', error);
+    logger.error('鍔犺浇鏂囦欢璁板綍鏁版嵁澶辫触:', error);
     ElMessage.error('鍔犺浇鏂囦欢璁板綍鏁版嵁澶辫触');
   }
 };
@@ -159,21 +159,21 @@ const exportReport = async () => {
     
     ElMessage.success('瀵煎嚭鎶ヨ〃鎴愬姛');
   } catch (error) {
-    console.error('瀵煎嚭鎶ヨ〃澶辫触:', error);
+    logger.error('瀵煎嚭鎶ヨ〃澶辫触:', error);
     ElMessage.error('瀵煎嚭鎶ヨ〃澶辫触');
   }
 };
 
 // 鏌ョ湅鏂囦欢
 const viewFile = (row) => {
-  console.log('鏌ョ湅鏂囦欢:', row);
+  logger.debug('鏌ョ湅鏂囦欢:', row);
   // 杩欓噷鍙互瀹炵幇鏂囦欢棰勮鍔熻兘
   ElMessage.info('鏌ョ湅鏂囦欢鍔熻兘寮€鍙戜腑');
 };
 
 // 涓嬭浇鏂囦欢
 const downloadFile = (row) => {
-  console.log('涓嬭浇鏂囦欢:', row);
+  logger.debug('涓嬭浇鏂囦欢:', row);
   // 杩欓噷鍙互瀹炵幇鏂囦欢涓嬭浇鍔熻兘
   ElMessage.info('涓嬭浇鏂囦欢鍔熻兘寮€鍙戜腑');
 };

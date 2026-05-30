@@ -1,4 +1,4 @@
-// 性能监控和优化工具
+﻿// 性能监控和优化工具
 
 // 获取性能时间戳的兼容方法
 export function getPerformanceNow(): number {
@@ -13,7 +13,7 @@ export const measureComponentRender = (componentName: string, fn: () => void) =>
   const start = getPerformanceNow();
   fn();
   const end = getPerformanceNow();
-  console.log(`${componentName} rendered in ${end - start}ms`);
+  logger.debug(`${componentName} rendered in ${end - start}ms`);
 };
 
 // 数据处理性能监控
@@ -21,7 +21,7 @@ export const measureDataProcessing = (operationName: string, fn: () => void) => 
   const start = getPerformanceNow();
   fn();
   const end = getPerformanceNow();
-  console.log(`${operationName} processed in ${end - start}ms`);
+  logger.debug(`${operationName} processed in ${end - start}ms`);
 };
 
 // 防抖函数
@@ -82,7 +82,7 @@ export const performanceConfig = {
 // 记录性能指标
 export const recordPerformanceMetric = (name: string, value: number, metadata?: unknown) => {
   if (performanceConfig.logLevel === 'debug' || performanceConfig.logLevel === 'info') {
-    console.log(`Performance metric: ${name} = ${value}ms`, metadata);
+    logger.debug(`Performance metric: ${name} = ${value}ms`, metadata);
   }
 };
 

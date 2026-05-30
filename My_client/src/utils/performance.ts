@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 前端性能优化工具函数
  * 包含防抖、节流、虚拟滚动等性能优化工具
  */
@@ -249,7 +249,7 @@ export class MemoryMonitor {
       // 检测内存泄漏
       const trend = this.analyzeTrend();
       if (trend && trend.trend === 'increasing' && trend.avgGrowth > 5) {
-        console.warn(
+        logger.warn(
           `[MemoryMonitor] 潜在内存泄漏检测: 内存平均增长 ${trend.avgGrowth.toFixed(2)}MB/采样`
         );
       }

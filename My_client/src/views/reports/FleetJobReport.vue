@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="fleet-job-report">
     <el-card shadow="hover">
       <template #header>
@@ -118,7 +118,7 @@ const loadFleets = async () => {
     const data = await response.json();
     fleets.value = data?.items || [];
   } catch (error) {
-    console.error('鍔犺浇杞﹂槦鏁版嵁澶辫触:', error);
+    logger.error('鍔犺浇杞﹂槦鏁版嵁澶辫触:', error);
     ElMessage.error('鍔犺浇杞﹂槦鏁版嵁澶辫触');
   }
 };
@@ -154,7 +154,7 @@ const loadReportData = async () => {
     reportData.value = data?.items || [];
     ElMessage.success('鍔犺浇鎶ヨ〃鏁版嵁鎴愬姛');
   } catch (error) {
-    console.error('鍔犺浇鎶ヨ〃鏁版嵁澶辫触:', error);
+    logger.error('鍔犺浇鎶ヨ〃鏁版嵁澶辫触:', error);
     ElMessage.error('鍔犺浇鎶ヨ〃鏁版嵁澶辫触');
   } finally {
     loading.value = false;

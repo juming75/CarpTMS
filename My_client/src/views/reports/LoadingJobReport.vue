@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="loading-job-report">
     <el-card shadow="hover">
       <template #header>
@@ -129,7 +129,7 @@ const loadVehicles = async () => {
       vehicles.value = response.items || [];
     }
   } catch (error) {
-    console.error('���س�������ʧ��:', error);
+    logger.error('���س�������ʧ��:', error);
     ElMessage.error('���س�������ʧ��');
   }
 };
@@ -153,7 +153,7 @@ const loadLocations = async () => {
     const data = await response.json();
     locations.value = data?.items || [];
   } catch (error) {
-    console.error('���صص�����ʧ��:', error);
+    logger.error('���صص�����ʧ��:', error);
     ElMessage.error('���صص�����ʧ��');
   }
 };
@@ -192,7 +192,7 @@ const loadReportData = async () => {
     reportData.value = data?.items || [];
     ElMessage.success('���ر������ݳɹ�');
   } catch (error) {
-    console.error('���ر�������ʧ��:', error);
+    logger.error('���ر�������ʧ��:', error);
     ElMessage.error('���ر�������ʧ��');
   } finally {
     loading.value = false;

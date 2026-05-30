@@ -1,4 +1,4 @@
-import { api } from './config';
+﻿import { api } from './config';
 import type { ApiResponse, Order } from '@/types';
 
 // ====== 订单管理 API ======
@@ -11,7 +11,7 @@ export const orderApi = {
         { params }
       );
     } catch (error) {
-      console.error('获取订单列表失败:', error);
+      logger.error('获取订单列表失败:', error);
       throw error;
     }
   },
@@ -21,7 +21,7 @@ export const orderApi = {
     try {
       return await api.get<ApiResponse<Order>>(`/api/orders/${id}`);
     } catch (error) {
-      console.error(`获取订单 ${id} 失败:`, error);
+      logger.error(`获取订单 ${id} 失败:`, error);
       throw error;
     }
   },
@@ -31,7 +31,7 @@ export const orderApi = {
     try {
       return await api.post<ApiResponse<Order>>('/api/orders', data);
     } catch (error) {
-      console.error('创建订单失败:', error);
+      logger.error('创建订单失败:', error);
       throw error;
     }
   },
@@ -41,7 +41,7 @@ export const orderApi = {
     try {
       return await api.put<ApiResponse<Order>>(`/api/orders/${id}`, data);
     } catch (error) {
-      console.error(`更新订单 ${id} 失败:`, error);
+      logger.error(`更新订单 ${id} 失败:`, error);
       throw error;
     }
   },
@@ -51,7 +51,7 @@ export const orderApi = {
     try {
       return await api.delete<ApiResponse<void>>(`/api/orders/${id}`);
     } catch (error) {
-      console.error(`删除订单 ${id} 失败:`, error);
+      logger.error(`删除订单 ${id} 失败:`, error);
       throw error;
     }
   },

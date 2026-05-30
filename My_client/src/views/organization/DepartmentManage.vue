@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="department-manage">
     <el-card>
       <template #header>
@@ -159,7 +159,7 @@ const fetchDepartments = async () => {
       departmentTotal.value = apiResponse.total || 0;
     }
   } catch (error) {
-    console.error('获取部门列表失败:', error);
+    logger.error('获取部门列表失败:', error);
     ElMessage.error('获取部门列表失败');
   } finally {
     loading.value = false;
@@ -185,7 +185,7 @@ const handleDelete = async (department: Department) => {
         ElMessage.success('删除成功');
         fetchDepartments();
       } catch (error) {
-        console.error('删除部门失败:', error);
+        logger.error('删除部门失败:', error);
         ElMessage.error('删除部门失败');
       }
     })
@@ -209,7 +209,7 @@ const handleSave = async () => {
     showAddDepartmentDialog.value = false;
     fetchDepartments();
   } catch (error) {
-    console.error('保存部门失败:', error);
+    logger.error('保存部门失败:', error);
     ElMessage.error('保存部门失败');
   }
 };

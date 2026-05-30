@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="unloading-job-report">
     <el-card shadow="hover">
       <template #header>
@@ -129,7 +129,7 @@ const loadVehicles = async () => {
       vehicles.value = response.items || [];
     }
   } catch (error) {
-    console.error('加载车辆列表失败:', error);
+    logger.error('加载车辆列表失败:', error);
     ElMessage.error('加载车辆列表失败');
   }
 };
@@ -153,7 +153,7 @@ const loadLocations = async () => {
     const data = await response.json();
     locations.value = data?.items || [];
   } catch (error) {
-    console.error('加载地点列表失败:', error);
+    logger.error('加载地点列表失败:', error);
     ElMessage.error('加载地点列表失败');
   }
 };
@@ -192,7 +192,7 @@ const loadReportData = async () => {
     reportData.value = data?.items || [];
     ElMessage.success('加载报表数据成功');
   } catch (error) {
-    console.error('加载报表数据失败:', error);
+    logger.error('加载报表数据失败:', error);
     ElMessage.error('加载报表数据失败');
   } finally {
     loading.value = false;

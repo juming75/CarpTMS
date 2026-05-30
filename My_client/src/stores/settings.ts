@@ -1,4 +1,4 @@
-import { defineStore } from 'pinia';
+﻿import { defineStore } from 'pinia';
 import { ref } from 'vue';
 import api from '@/api';
 
@@ -17,7 +17,7 @@ export const useSettingsStore = defineStore('settings', () => {
       }
     } catch (err) {
       error.value = '加载设置失败';
-      console.error('加载设置失败:', err);
+      logger.error('加载设置失败:', err);
     } finally {
       loading.value = false;
     }
@@ -30,7 +30,7 @@ export const useSettingsStore = defineStore('settings', () => {
         home_page_name.value = response.home_page_name;
       }
     } catch (err) {
-      console.error('加载首页名称失败:', err);
+      logger.error('加载首页名称失败:', err);
     }
   }
 
@@ -42,7 +42,7 @@ export const useSettingsStore = defineStore('settings', () => {
       return true;
     } catch (err) {
       error.value = '保存设置失败';
-      console.error('保存设置失败:', err);
+      logger.error('保存设置失败:', err);
       return false;
     } finally {
       loading.value = false;

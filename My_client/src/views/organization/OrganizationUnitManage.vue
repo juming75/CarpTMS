@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="organization-unit-manage">
     <div class="page-header">
       <h2>组织单位管理</h2>
@@ -309,7 +309,7 @@ const loadOrganizationUnits = async () => {
     organizationUnits.value = response.list || [];
     pagination.total = response.total || 0;
   } catch (error) {
-    console.error('获取组织单位列表失败:', error);
+    logger.error('获取组织单位列表失败:', error);
     ElMessage.error('获取组织单位列表失败');
   } finally {
     loading.value = false;
@@ -366,7 +366,7 @@ const handleDelete = async (row: OrganizationUnit) => {
         ElMessage.success('删除成功');
         loadOrganizationUnits();
       } catch (error) {
-        console.error('删除组织单位失败:', error);
+        logger.error('删除组织单位失败:', error);
         ElMessage.error('删除组织单位失败');
       }
     })
@@ -381,7 +381,7 @@ const handleStatusChange = async (row: OrganizationUnit) => {
     await api.put(`/api/organizations/${row.unit_id}/status`, { status: row.status });
     ElMessage.success(`组织单位 ${row.name} 状态已更新为 ${row.status === 'active' ? '激活' : '禁用'}`);
   } catch (error) {
-    console.error('更新组织单位状态失败:', error);
+    logger.error('更新组织单位状态失败:', error);
     ElMessage.error('更新组织单位状态失败');
   }
 };
@@ -405,7 +405,7 @@ const handleSubmit = async () => {
         dialogVisible.value = false;
         loadOrganizationUnits();
       } catch (error) {
-        console.error('保存组织单位失败:', error);
+        logger.error('保存组织单位失败:', error);
         ElMessage.error('保存组织单位失败');
       }
     }
@@ -448,7 +448,7 @@ const handleSettingsSubmit = async () => {
         ElMessage.success('组织设置保存成功');
         settingsDialogVisible.value = false;
       } catch (error) {
-        console.error('保存组织设置失败:', error);
+        logger.error('保存组织设置失败:', error);
         ElMessage.error('保存组织设置失败');
       }
     }

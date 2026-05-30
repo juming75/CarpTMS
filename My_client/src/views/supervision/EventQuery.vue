@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="event-query">
     <el-breadcrumb separator="/" class="breadcrumb">
       <el-breadcrumb-item><span>�������</span></el-breadcrumb-item>
@@ -143,7 +143,7 @@ const loadVehicles = async () => {
         vehicles.value = response.items || [];
       }
   } catch (error) {
-    console.error('���س�������ʧ��:', error);
+    logger.error('���س�������ʧ��:', error);
     ElMessage.error('���س�������ʧ��');
   }
 };
@@ -170,7 +170,7 @@ const loadEventQueryData = async () => {
     total.value = response.data?.total || response.total || 0;
     ElMessage.success('�����¼���ѯ���ݳɹ�');
   } catch (error) {
-    console.error('�����¼���ѯ����ʧ��:', error);
+    logger.error('�����¼���ѯ����ʧ��:', error);
     ElMessage.error('�����¼���ѯ����ʧ��');
   } finally {
     loading.value = false;

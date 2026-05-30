@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <el-card style="margin-top: 20px">
     <template #header>
       <div class="card-header">
@@ -331,7 +331,7 @@ const generateOpenapiSpec = () => {
 
     ElMessage.success('OpenAPI规范文件生成成功');
   } catch (error) {
-    console.error('生成OpenAPI规范文件失败:', error);
+    logger.error('生成OpenAPI规范文件失败:', error);
     ElMessage.error('生成OpenAPI规范文件失败');
   }
 };

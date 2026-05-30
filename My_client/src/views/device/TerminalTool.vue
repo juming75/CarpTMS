@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="terminal-tool-container">
     <!-- 页面标题 -->
     <h1 class="page-title">终端工具管理</h1>
@@ -562,7 +562,7 @@ const loadVehicleData = async () => {
   loadingVehicleData.value = true;
   try {
     const response = await api.get('/api/vehicles') as ApiResponse<Vehicle>;
-    console.log('使用api获取车辆数据成功:', response);
+    logger.debug('使用api获取车辆数据成功:', response);
     vehicleList.value = response.items || response.data || [];
 
     // 计算终端状态数据
@@ -576,7 +576,7 @@ const loadVehicleData = async () => {
 
     ElMessage.success(`车辆数据加载成功，共 ${vehicleList.value.length} 辆`);
   } catch (error) {
-    console.error('加载车辆数据失败:', error);
+    logger.error('加载车辆数据失败:', error);
     ElMessage.error('加载车辆数据失败');
   } finally {
     loadingVehicleData.value = false;
@@ -644,7 +644,7 @@ const sendLEDText = async () => {
     resetLEDTextForm();
   } catch (error: any) {
     if (error !== 'cancel') {
-      console.error('LED文本发送失败:', error);
+      logger.error('LED文本发送失败:', error);
       ElMessage.error(error?.response?.data?.message || error?.message || 'LED文本发送失败');
     }
   } finally {
@@ -690,7 +690,7 @@ const sendLoadParams = async () => {
     ElMessage.success('载重参数下发成功！');
   } catch (error: any) {
     if (error !== 'cancel') {
-      console.error('载重参数下发失败:', error);
+      logger.error('载重参数下发失败:', error);
       ElMessage.error(error?.response?.data?.message || error?.message || '载重参数下发失败');
     }
   } finally {
@@ -720,7 +720,7 @@ const loadCurrentLoadParams = async () => {
     // TODO: 实现从设备读取参数的逻辑
     ElMessage.success('参数读取功能开发中...');
   } catch (error) {
-    console.error('读取参数失败:', error);
+    logger.error('读取参数失败:', error);
     ElMessage.error('读取参数失败');
   }
 };
@@ -759,7 +759,7 @@ const sendTerminalParams = async () => {
     ElMessage.success('终端参数下发成功！');
   } catch (error: any) {
     if (error !== 'cancel') {
-      console.error('终端参数下发失败:', error);
+      logger.error('终端参数下发失败:', error);
       ElMessage.error(error?.response?.data?.message || error?.message || '终端参数下发失败');
     }
   } finally {
@@ -808,7 +808,7 @@ const sendGPSParams = async () => {
     ElMessage.success('GPS参数下发成功！');
   } catch (error: any) {
     if (error !== 'cancel') {
-      console.error('GPS参数下发失败:', error);
+      logger.error('GPS参数下发失败:', error);
       ElMessage.error(error?.response?.data?.message || error?.message || 'GPS参数下发失败');
     }
   } finally {
@@ -866,7 +866,7 @@ const sendCommParams = async () => {
     ElMessage.success('通信参数下发成功！终端可能需要重新连接。');
   } catch (error: any) {
     if (error !== 'cancel') {
-      console.error('通信参数下发失败:', error);
+      logger.error('通信参数下发失败:', error);
       ElMessage.error(error?.response?.data?.message || error?.message || '通信参数下发失败');
     }
   } finally {

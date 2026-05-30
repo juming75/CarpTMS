@@ -1,4 +1,4 @@
-<template>
+﻿<template>
 
   <div class="vehicle-operation-report">
 
@@ -205,7 +205,7 @@ const loadVehicles = async () => {
 
   } catch (error) {
 
-    console.error('加载车辆列表失败:', error);
+    logger.error('加载车辆列表失败:', error);
 
     ElMessage.error('加载车辆列表失败');
 
@@ -269,7 +269,7 @@ const loadVehicleOperationData = async () => {
 
   } catch (error) {
 
-    console.error('加载车辆运行数据失败:', error);
+    logger.error('加载车辆运行数据失败:', error);
 
     ElMessage.error('加载车辆运行数据失败');
 
@@ -381,7 +381,7 @@ const exportReport = async () => {
 
   } catch (error) {
 
-    console.error('导出报表失败:', error);
+    logger.error('导出报表失败:', error);
 
     ElMessage.error('导出报表失败');
 
@@ -395,7 +395,7 @@ const exportReport = async () => {
 
 const viewDetail = (row) => {
 
-  console.log('查看车辆运行详情:', row);
+  logger.debug('查看车辆运行详情:', row);
 
   // 这里可以实现查看详情功能
 

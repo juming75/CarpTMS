@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="realtime-monitor">
     <!-- 头部工具栏 -->
     <div class="monitor-header">
@@ -214,7 +214,7 @@ interface BackendNode {
 const loadData = async () => {
   try {
     // 加载车辆数据
-    console.log('开始加载车辆数据...');
+    logger.debug('开始加载车辆数据...');
     const vehicleResponse = await api.get('/api/vehicles');
     if (vehicleResponse && vehicleResponse.items) {
       vehicles.value = vehicleResponse.items.map((vehicle: BackendVehicle) => ({
@@ -222,23 +222,23 @@ const loadData = async () => {
         licensePlate: vehicle.license_plate,
         status: vehicle.status || 1,
       }));
-      console.log('车辆数据加载完成:', vehicles.value.length, '辆');
+      logger.debug('车辆数据加载完成:', vehicles.value.length, '辆');
     }
 
     // 加载车辆统计数据
-    console.log('开始加载车辆统计数据...');
+    logger.debug('开始加载车辆统计数据...');
     const vehicleStatsResponse = await api.get('/api/statistics/vehicles');
-    console.log('车辆统计数据加载完成:', vehicleStatsResponse);
+    logger.debug('车辆统计数据加载完成:', vehicleStatsResponse);
 
     // 加载称重统计数据
-    console.log('开始加载称重统计数据...');
+    logger.debug('开始加载称重统计数据...');
     const weighingStatsResponse = await api.get('/api/statistics/weighing');
-    console.log('称重统计数据加载完成:', weighingStatsResponse);
+    logger.debug('称重统计数据加载完成:', weighingStatsResponse);
 
     // 加载装卸节点数据
-    console.log('开始加载装卸节点数据...');
+    logger.debug('开始加载装卸节点数据...');
     const nodesResponse = await api.get('/api/location/places');
-    console.log('装卸节点数据加载完成:', nodesResponse);
+    logger.debug('装卸节点数据加载完成:', nodesResponse);
 
     // 处理统计数据
     if (weighingStatsResponse) {
@@ -284,7 +284,7 @@ const loadData = async () => {
         }));
     }
   } catch (error) {
-    console.error('加载数据失败:', error);
+    logger.error('加载数据失败:', error);
     ElMessage.error('加载数据失败');
 
     // 保持数据为空，不使用默认数据
@@ -364,10 +364,10 @@ const initMap = async () => {
     if (!mapContainer.value) {
       mapRetryCount++;
       if (mapRetryCount > MAX_MAP_RETRIES) {
-        console.error(`地图容器重试超限(${MAX_MAP_RETRIES}次)，放弃初始化`);
+        logger.error(`地图容器重试超限(${MAX_MAP_RETRIES}次)，放弃初始化`);
         return;
       }
-      console.error(`地图容器不存在(${mapRetryCount}/${MAX_MAP_RETRIES})，100ms后重试...`);
+      logger.error(`地图容器不存在(${mapRetryCount}/${MAX_MAP_RETRIES})，100ms后重试...`);
       setTimeout(() => {
         initMap();
       }, 100);
@@ -377,7 +377,7 @@ const initMap = async () => {
     // 检查父容器尺寸
     const mapSection = mapContainer.value.parentElement;
     if (mapSection) {
-      console.log('地图容器父元素尺寸:', mapSection.getBoundingClientRect());
+      logger.debug('地图容器父元素尺寸:', mapSection.getBoundingClientRect());
       // 确保父容器有正确的尺寸
       mapSection.style.width = '100%';
       mapSection.style.height = '100%';
@@ -387,19 +387,19 @@ const initMap = async () => {
     const checkContainerSize = () => {
       if (!mapContainer.value) return false;
       const rect = mapContainer.value.getBoundingClientRect();
-      console.log('地图容器尺寸:', rect);
+      logger.debug('地图容器尺寸:', rect);
       return rect.width > 0 && rect.height > 0;
     };
 
     if (!checkContainerSize()) {
       mapRetryCount++;
       if (mapRetryCount > MAX_MAP_RETRIES) {
-        console.error(`地图容器尺寸重试超限(${MAX_MAP_RETRIES}次)，使用固定尺寸继续`);
+        logger.error(`地图容器尺寸重试超限(${MAX_MAP_RETRIES}次)，使用固定尺寸继续`);
         mapContainer.value.style.width = '800px';
         mapContainer.value.style.height = '600px';
         // 继续执行，不返回
       } else {
-        console.log(`地图容器尺寸为0(${mapRetryCount}/${MAX_MAP_RETRIES})，100ms后重试...`);
+        logger.debug(`地图容器尺寸为0(${mapRetryCount}/${MAX_MAP_RETRIES})，100ms后重试...`);
         mapContainer.value.style.width = '800px';
         mapContainer.value.style.height = '600px';
         setTimeout(() => {
@@ -472,7 +472,7 @@ const initMap = async () => {
       loading.value = false;
     });
   } catch (error) {
-    console.error('地图初始化失败:', error);
+    logger.error('地图初始化失败:', error);
     loading.value = false;
     // 发生错误后，1000ms后重试
     setTimeout(() => {
@@ -600,7 +600,7 @@ onUnmounted(() => {
   // 停止内存监控
   if (memoryMonitor) {
     memoryMonitor.stopMonitoring();
-    console.log('[RealTimeMonitor] 内存报告:', memoryMonitor.getReport());
+    logger.debug('[RealTimeMonitor] 内存报告:', memoryMonitor.getReport());
   }
   
   // 移除窗口 resize 监听
@@ -619,7 +619,7 @@ onUnmounted(() => {
       // 销毁地图实例
       mapInstance.value.dispose();
     } catch (e) {
-      console.warn('[RealTimeMonitor] 清理地图实例时出错:', e);
+      logger.warn('[RealTimeMonitor] 清理地图实例时出错:', e);
     }
     mapInstance.value = null;
   }

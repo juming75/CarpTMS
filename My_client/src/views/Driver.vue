@@ -573,7 +573,7 @@ const fetchDrivers = async () => {
       driverTotal.value = 0;
     }
   } catch (error) {
-    console.error('获取司机列表失败:', error);
+    logger.error('获取司机列表失败:', error);
     ElMessage.error('获取司机列表失败');
   } finally {
     driverLoading.value = false;
@@ -660,7 +660,7 @@ const handleDriverView = async (row: DriverItem) => {
       driverDetailVisible.value = true;
     }
   } catch (error) {
-    console.error('获取司机详情失败:', error);
+    logger.error('获取司机详情失败:', error);
     ElMessage.error('获取司机详情失败');
   }
 };
@@ -671,7 +671,7 @@ const handleDriverDelete = async (row: DriverItem) => {
     ElMessage.success('司机删除成功');
     fetchDrivers();
   } catch (error) {
-    console.error('删除司机失败:', error);
+    logger.error('删除司机失败:', error);
     ElMessage.error('删除司机失败');
   }
 };
@@ -704,7 +704,7 @@ const handleDriverSave = async () => {
     driverDialogVisible.value = false;
     fetchDrivers();
   } catch (error) {
-    console.error('保存司机失败:', error);
+    logger.error('保存司机失败:', error);
     ElMessage.error('保存司机失败');
   }
 };
@@ -769,7 +769,7 @@ const handleScheduleDelete = (row: ScheduleItem) => {
 };
 
 onMounted(() => {
-  console.log('Driver 初始化完成');
+  logger.debug('Driver 初始化完成');
   fetchDrivers();
 });
 </script>

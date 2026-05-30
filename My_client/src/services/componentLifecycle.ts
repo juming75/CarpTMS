@@ -1,4 +1,4 @@
-interface ComponentInfo {
+﻿interface ComponentInfo {
   name: string;
   instance: any;
   mountedAt: number;
@@ -36,7 +36,7 @@ export class ComponentLifecycleManager {
         try {
           fn();
         } catch (e) {
-          console.error('Cleanup error:', e);
+          logger.error('Cleanup error:', e);
         }
       });
       comp.isActive = false;

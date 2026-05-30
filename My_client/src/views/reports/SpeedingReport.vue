@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="speeding-report">
     <el-card shadow="hover">
       <template #header>
@@ -115,7 +115,7 @@ const loadVehicles = async () => {
       vehicles.value = response.items || [];
     }
   } catch (error) {
-    console.error('���س�������ʧ��:', error);
+    logger.error('���س�������ʧ��:', error);
     ElMessage.error('���س�������ʧ��');
   }
 };
@@ -154,7 +154,7 @@ const loadReportData = async () => {
     reportData.value = data?.items || [];
     ElMessage.success('���ر������ݳɹ�');
   } catch (error) {
-    console.error('���ر�������ʧ��:', error);
+    logger.error('���ر�������ʧ��:', error);
     ElMessage.error('���ر�������ʧ��');
   } finally {
     loading.value = false;

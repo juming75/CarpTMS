@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="location-management">
     <div class="location-header">
       <h2>位置管理</h2>
@@ -228,17 +228,17 @@ const fetchFences = async () => {
   loading.fence = true;
   try {
     const response = await api.get('/api/location/fences') as any;
-    console.log('获取围栏列表响应:', response);
+    logger.debug('获取围栏列表响应:', response);
     if (response && response.list) {
       fenceList.value = response.list;
     } else if (response && response.data && response.data.list) {
       fenceList.value = response.data.list;
     } else {
-      console.error('获取围栏列表响应格式错误:', response);
+      logger.error('获取围栏列表响应格式错误:', response);
       ElMessage.error('获取围栏列表响应格式错误');
     }
   } catch (error) {
-    console.error('获取围栏列表失败:', error);
+    logger.error('获取围栏列表失败:', error);
     ElMessage.error('获取围栏列表失败');
   } finally {
     loading.fence = false;
@@ -249,17 +249,17 @@ const fetchPositions = async () => {
   loading.position = true;
   try {
     const response = await api.get('/api/location/positions') as any;
-    console.log('获取位置列表响应:', response);
+    logger.debug('获取位置列表响应:', response);
     if (response && response.list) {
       positionList.value = response.list;
     } else if (response && response.data && response.data.list) {
       positionList.value = response.data.list;
     } else {
-      console.error('获取位置列表响应格式错误:', response);
+      logger.error('获取位置列表响应格式错误:', response);
       ElMessage.error('获取位置列表响应格式错误');
     }
   } catch (error) {
-    console.error('获取位置列表失败:', error);
+    logger.error('获取位置列表失败:', error);
     ElMessage.error('获取位置列表失败');
   } finally {
     loading.position = false;
@@ -270,17 +270,17 @@ const fetchPlaces = async () => {
   loading.place = true;
   try {
     const response = await api.get('/api/location/places') as any;
-    console.log('获取地点列表响应:', response);
+    logger.debug('获取地点列表响应:', response);
     if (response && response.list) {
       placeList.value = response.list;
     } else if (response && response.data && response.data.list) {
       placeList.value = response.data.list;
     } else {
-      console.error('获取地点列表响应格式错误:', response);
+      logger.error('获取地点列表响应格式错误:', response);
       ElMessage.error('获取地点列表响应格式错误');
     }
   } catch (error) {
-    console.error('获取地点列表失败:', error);
+    logger.error('获取地点列表失败:', error);
     ElMessage.error('获取地点列表失败');
   } finally {
     loading.place = false;
@@ -291,17 +291,17 @@ const fetchRoutes = async () => {
   loading.route = true;
   try {
     const response = await api.get('/api/location/routes') as any;
-    console.log('获取路线列表响应:', response);
+    logger.debug('获取路线列表响应:', response);
     if (response && response.list) {
       routeList.value = response.list;
     } else if (response && response.data && response.data.list) {
       routeList.value = response.data.list;
     } else {
-      console.error('获取路线列表响应格式错误:', response);
+      logger.error('获取路线列表响应格式错误:', response);
       ElMessage.error('获取路线列表响应格式错误');
     }
   } catch (error) {
-    console.error('获取路线列表失败:', error);
+    logger.error('获取路线列表失败:', error);
     ElMessage.error('获取路线列表失败');
   } finally {
     loading.route = false;
@@ -333,7 +333,7 @@ const handleFenceDelete = async (row: FenceItem) => {
         ElMessage.success('删除成功');
         fetchFences();
       } catch (error) {
-        console.error('删除围栏失败:', error);
+        logger.error('删除围栏失败:', error);
         ElMessage.error('删除围栏失败');
       }
     })
@@ -364,7 +364,7 @@ const handlePositionDelete = async (row: PositionItem) => {
         ElMessage.success('删除成功');
         fetchPositions();
       } catch (error) {
-        console.error('删除位置失败:', error);
+        logger.error('删除位置失败:', error);
         ElMessage.error('删除位置失败');
       }
     })
@@ -395,7 +395,7 @@ const handlePlaceDelete = async (row: PlaceItem) => {
         ElMessage.success('删除成功');
         fetchPlaces();
       } catch (error) {
-        console.error('删除地点失败:', error);
+        logger.error('删除地点失败:', error);
         ElMessage.error('删除地点失败');
       }
     })
@@ -426,7 +426,7 @@ const handleRouteDelete = async (row: RouteItem) => {
         ElMessage.success('删除成功');
         fetchRoutes();
       } catch (error) {
-        console.error('删除路线失败:', error);
+        logger.error('删除路线失败:', error);
         ElMessage.error('删除路线失败');
       }
     })
@@ -474,7 +474,7 @@ const handleDialogSave = async (type: string, data: any) => {
     }
     dialog.visible = false;
   } catch (error) {
-    console.error('保存失败:', error);
+    logger.error('保存失败:', error);
     ElMessage.error('保存失败');
   }
 };

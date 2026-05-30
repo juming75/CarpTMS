@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 统一认证服务
  * 
  * 认证策略：
@@ -43,7 +43,7 @@ export function isAuthenticated(): boolean {
   if (hasLocalToken) {
     // 添加调试日志（生产环境可移除）
     if (import.meta.env.DEV) {
-      console.warn('认证检查：localStorage 有 token 但 Cookie 未设置');
+      logger.warn('认证检查：localStorage 有 token 但 Cookie 未设置');
     }
     return true;
   }

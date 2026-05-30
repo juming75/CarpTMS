@@ -1,4 +1,4 @@
-interface BlacklistedToken {
+﻿interface BlacklistedToken {
   token: string;
   expiresAt: number;
   blacklistedAt: number;
@@ -28,7 +28,7 @@ export class JWTBlacklist {
         });
       }
     } catch (error) {
-      console.error('Failed to load JWT blacklist from storage:', error);
+      logger.error('Failed to load JWT blacklist from storage:', error);
     }
   }
 
@@ -37,7 +37,7 @@ export class JWTBlacklist {
       const tokens = Array.from(this.blacklist.values());
       localStorage.setItem(this.STORAGE_KEY, JSON.stringify(tokens));
     } catch (error) {
-      console.error('Failed to save JWT blacklist to storage:', error);
+      logger.error('Failed to save JWT blacklist to storage:', error);
     }
   }
 
@@ -71,7 +71,7 @@ export class JWTBlacklist {
       this.saveToStorage();
       return true;
     } catch (error) {
-      console.error('Failed to add token to blacklist:', error);
+      logger.error('Failed to add token to blacklist:', error);
       return false;
     }
   }

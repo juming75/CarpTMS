@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <!-- ====== 后端服务状态概览 ====== -->
   <el-card style="margin-bottom: 20px">
     <template #header>
@@ -453,7 +453,7 @@ const check_service_status = async () => {
       }
     }
     ElMessage.success('服务状态检查完成');
-  } catch (e) { console.error(e); ElMessage.error('检查服务状态失败'); }
+  } catch (e) { logger.error(e); ElMessage.error('检查服务状态失败'); }
   finally { loading.value = false; }
 };
 
@@ -462,21 +462,21 @@ const start_service = async (name: string) => {
     await api.post(`/api/services/${service_name_map[name] || name}/start`, {}) as any;
     services.value.find(s => s.name === name)!.status = 'running';
     ElMessage.success(`${name} 启动成功`);
-  } catch (e: any) { console.error(e); ElMessage.error(`启动服务 ${name} 失败`); }
+  } catch (e: any) { logger.error(e); ElMessage.error(`启动服务 ${name} 失败`); }
 };
 const stop_service = async (name: string) => {
   try {
     await api.post(`/api/services/${service_name_map[name] || name}/stop`, {}) as any;
     services.value.find(s => s.name === name)!.status = 'stopped';
     ElMessage.success(`${name} 停止成功`);
-  } catch (e: any) { console.error(e); ElMessage.error(`停止服务 ${name} 失败`); }
+  } catch (e: any) { logger.error(e); ElMessage.error(`停止服务 ${name} 失败`); }
 };
 const restart_service = async (name: string) => {
   try {
     await api.post(`/api/services/${service_name_map[name] || name}/restart`, {}) as any;
     services.value.find(s => s.name === name)!.status = 'running';
     ElMessage.success(`${name} 重启成功`);
-  } catch (e: any) { console.error(e); ElMessage.error(`重启服务 ${name} 失败`); }
+  } catch (e: any) { logger.error(e); ElMessage.error(`重启服务 ${name} 失败`); }
 };
 
 // ═══════ 生命周期 ═══════

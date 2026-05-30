@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="tracking-management">
     <div class="tracking-header">
       <h2>轨迹回放</h2>
@@ -571,7 +571,7 @@ const loadVehicles = async () => {
     const response = await api.get('/api/vehicles') as any;
     vehicles.value = response.items || [];
   } catch (error) {
-    console.error('获取车辆列表失败:', error);
+    logger.error('获取车辆列表失败:', error);
     ElMessage.error('获取车辆列表失败');
   }
 };
@@ -592,7 +592,7 @@ const loadLoadAnalysisData = async () => {
     }));
     ElMessage.success('获取数据成功');
   } catch (error) {
-    console.error('获取载重分析数据失败:', error);
+    logger.error('获取载重分析数据失败:', error);
     ElMessage.error('获取数据失败');
   } finally {
     loading.loadAnalysis = false;
@@ -619,7 +619,7 @@ const loadLoadingPositionData = async () => {
     }));
     ElMessage.success('获取数据成功');
   } catch (error) {
-    console.error('获取装卸位置数据失败:', error);
+    logger.error('获取装卸位置数据失败:', error);
     ElMessage.error('获取数据失败');
   } finally {
     loading.loadingPosition = false;
@@ -647,7 +647,7 @@ const loadLoadingTripsData = async () => {
     }));
     ElMessage.success('获取数据成功');
   } catch (error) {
-    console.error('获取装卸趟次数据失败:', error);
+    logger.error('获取装卸趟次数据失败:', error);
     ElMessage.error('获取数据失败');
   } finally {
     loading.loadingTrips = false;
@@ -674,7 +674,7 @@ const loadTrackDataNew = async () => {
     }));
     ElMessage.success('获取数据成功');
   } catch (error) {
-    console.error('获取轨迹数据失败:', error);
+    logger.error('获取轨迹数据失败:', error);
     ElMessage.error('获取数据失败');
   } finally {
     loading.trackData = false;
@@ -702,7 +702,7 @@ const loadTransportJobData = async () => {
     }));
     ElMessage.success('获取数据成功');
   } catch (error) {
-    console.error('获取运输作业数据失败:', error);
+    logger.error('获取运输作业数据失败:', error);
     ElMessage.error('获取数据失败');
   } finally {
     loading.transportJob = false;
@@ -731,7 +731,7 @@ const loadAlarmEventData = async () => {
     }));
     ElMessage.success('获取数据成功');
   } catch (error) {
-    console.error('获取告警事件数据失败:', error);
+    logger.error('获取告警事件数据失败:', error);
     ElMessage.error('获取数据失败');
   } finally {
     loading.alarmEvent = false;
@@ -780,7 +780,7 @@ const initPlaybackMap = () => {
 
     playbackMap.value = map;
   } catch (error) {
-    console.error('轨迹回放地图初始化失败:', error);
+    logger.error('轨迹回放地图初始化失败:', error);
     ElMessage.error('轨迹回放地图初始化失败');
   }
 };
@@ -811,7 +811,7 @@ const loadTrackData = async () => {
       ElMessage.info('未找到轨迹数据');
     }
   } catch (error) {
-    console.error('加载轨迹数据失败:', error);
+    logger.error('加载轨迹数据失败:', error);
     ElMessage.error('加载轨迹数据失败');
   } finally {
     loading.track = false;

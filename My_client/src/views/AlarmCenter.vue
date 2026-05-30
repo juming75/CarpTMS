@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="alarm-center">
     <!-- 顶部标题和统计 -->
     <div class="header-section">
@@ -532,7 +532,7 @@ const fetchAlarmData = async () => {
 
     ElMessage.success('报警数据加载成功');
   } catch (error) {
-    console.error('获取报警数据失败:', error);
+    logger.error('获取报警数据失败:', error);
     ElMessage.error('获取报警数据失败，请检查网络连接');
   }
 };
@@ -895,7 +895,7 @@ const handleRefresh = () => {
 // 搜索
 const handleSearch = () => {
   currentPage.value = 1;
-  console.log('搜索条件:', {
+  logger.debug('搜索条件:', {
     selectedAlarmType: selectedAlarmType.value,
     selectedAlarmLevel: selectedAlarmLevel.value,
     selectedStatus: selectedStatus.value,

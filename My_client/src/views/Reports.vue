@@ -1,4 +1,4 @@
-/* global Blob */
+﻿/* global Blob */
 <template>
   <div class="reports">
     <!-- 显示子路由内容 -->
@@ -436,7 +436,7 @@ const loadVehicleList = async () => {
       }));
     }
   } catch (error) {
-    console.error('加载车辆列表失败:', error);
+    logger.error('加载车辆列表失败:', error);
     ElMessage.error('加载车辆列表失败');
   }
 };
@@ -658,7 +658,7 @@ const generateReport = async () => {
       ElMessage.error('获取报表数据失败');
     }
   } catch (error) {
-    console.error('生成报表失败:', error);
+    logger.error('生成报表失败:', error);
     ElMessage.error('生成报表失败');
   }
 };
@@ -719,7 +719,7 @@ const exportReport = async (format: string) => {
       ElMessage.error(response.message || '导出报表失败');
     }
   } catch (error) {
-    console.error('导出报表失败:', error);
+    logger.error('导出报表失败:', error);
     ElMessage.error('导出报表失败');
   }
 };

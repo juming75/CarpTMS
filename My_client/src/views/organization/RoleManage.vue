@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="role-manage">
     <el-card>
       <template #header>
@@ -153,7 +153,7 @@ const fetchRoles = async () => {
       create_time: role.created_at || role.create_time || '',
     }));
   } catch (error) {
-    console.error('获取角色列表失败:', error);
+    logger.error('获取角色列表失败:', error);
     ElMessage.error('获取角色列表失败');
   }
 };
@@ -180,7 +180,7 @@ const handleSave = async () => {
     await fetchRoles();
     showAddRoleDialog.value = false;
   } catch (error) {
-    console.error('保存角色失败:', error);
+    logger.error('保存角色失败:', error);
     ElMessage.error('保存角色失败');
   }
 };
@@ -199,7 +199,7 @@ const handleDelete = async (role: Role) => {
         // 重新获取角色列表
         await fetchRoles();
       } catch (error) {
-        console.error('删除角色失败:', error);
+        logger.error('删除角色失败:', error);
         ElMessage.error('删除角色失败');
       }
     })

@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="calibration-container">
     <h2>标定管理</h2>
 
@@ -231,7 +231,7 @@ async function fetchData() {
     tableData.value = data?.list || [];
     pagination.total = data?.total || 0;
   } catch (error: any) {
-    console.error('获取标定数据失败:', error);
+    logger.error('获取标定数据失败:', error);
     if (error.response?.status === 401) {
       ElMessage.error('请先登录');
     } else {
@@ -326,7 +326,7 @@ async function handleDelete(row: Calibration) {
     fetchData();
   } catch (error: any) {
     if (error !== 'cancel') {
-      console.error('删除失败:', error);
+      logger.error('删除失败:', error);
       ElMessage.error('删除失败');
     }
   }

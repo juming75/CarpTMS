@@ -1,4 +1,4 @@
-// 监控服务
+﻿// 监控服务
 // 集成性能监控、错误监控和用户行为监控
 /* global PerformanceEntry, RequestInit, PerformanceNavigationTiming, PerformancePaintTiming, MouseEvent, SubmitEvent, HTMLFormElement */
 
@@ -437,7 +437,7 @@ class MonitoringService {
         }
       });
     } catch (error) {
-      console.warn('提取表单字段失败:', error);
+      logger.warn('提取表单字段失败:', error);
     }
 
     return fields;
@@ -526,7 +526,7 @@ class MonitoringService {
   private sendMonitoringData(data: MonitorData[]) {
     // 在开发环境中仅打印
     if (import.meta.env?.DEV) {
-      console.log('监控数据:', data);
+      logger.debug('监控数据:', data);
       return;
     }
 
@@ -534,7 +534,7 @@ class MonitoringService {
     // 这里可以集成第三方监控服务如 Sentry、New Relic 等
     try {
       // 模拟发送数据
-      console.log('发送监控数据到服务器:', data.length, '条');
+      logger.debug('发送监控数据到服务器:', data.length, '条');
 
       // 实际实现可以使用 fetch 或 axios
       /*
@@ -547,7 +547,7 @@ class MonitoringService {
       })
       */
     } catch (error) {
-      console.error('发送监控数据失败:', error);
+      logger.error('发送监控数据失败:', error);
     }
   }
 

@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="map-container">
     <div ref="mapContainer" class="map-wrapper"></div>
     <div v-if="loading" class="map-loading">
@@ -191,7 +191,7 @@ const cleanupMap = () => {
   // 停止内存监控并输出报告
   if (memoryMonitor) {
     memoryMonitor.stopMonitoring();
-    console.log('[MapMonitor] 内存报告:', memoryMonitor.getReport());
+    logger.debug('[MapMonitor] 内存报告:', memoryMonitor.getReport());
     memoryMonitor = null;
   }
   
@@ -243,10 +243,10 @@ onUnmounted(() => {
 
 // 初始化地图
 const initMap = () => {
-  console.log('开始初始化地图...');
+  logger.debug('开始初始化地图...');
 
   if (!mapContainer.value) {
-    console.error('地图容器不存在');
+    logger.error('地图容器不存在');
     loading.value = false;
     return;
   }
@@ -256,7 +256,7 @@ const initMap = () => {
     if (!mapContainer.value) return false;
 
     const rect = mapContainer.value.getBoundingClientRect();
-    console.log('Map container size:', rect.width, 'x', rect.height);
+    logger.debug('Map container size:', rect.width, 'x', rect.height);
 
     if (rect.width > 0 && rect.height > 0) {
       return true;
@@ -266,7 +266,7 @@ const initMap = () => {
 
   // 检查容器尺寸，如果尺寸为0，等待一段时间后重试
   if (!checkContainerSize()) {
-    console.warn('Map container has 0 size, waiting for resize...');
+    logger.warn('Map container has 0 size, waiting for resize...');
     setTimeout(() => {
       initMap();
     }, 100);
@@ -277,10 +277,10 @@ const initMap = () => {
     // 使用统一的地图配置获取天地图API Key
     const tiandituKey = getTiandituKey();
     if (!tiandituKey) {
-      console.error('天地图 API 密钥未配置，请在 .env.local 中设置 VITE_TIANDITU_KEY');
+      logger.error('天地图 API 密钥未配置，请在 .env.local 中设置 VITE_TIANDITU_KEY');
       return;
     }
-    console.log('使用天地图API Key:', tiandituKey);
+    logger.debug('使用天地图API Key:', tiandituKey);
 
     // 清空地图容器
     mapContainer.value.innerHTML = '';
@@ -305,10 +305,10 @@ const initMap = () => {
 
     // 计算地图中心点（中国中心位置）
     const centerPoint = fromLonLat([104.195, 35.861]);
-    console.log('地图中心点:', centerPoint);
+    logger.debug('地图中心点:', centerPoint);
 
     // 创建地图实例
-    console.log('创建地图实例...');
+    logger.debug('创建地图实例...');
     const map = new Map({
       target: mapContainer.value,
       layers: [vectorLayer, labelLayer],
@@ -320,18 +320,18 @@ const initMap = () => {
       }),
     });
 
-    console.log('地图实例创建成功');
+    logger.debug('地图实例创建成功');
     mapInstance.value = map;
 
     // 地图加载完成后添加节点
     map.on('rendercomplete', () => {
-      console.log('地图渲染完成');
+      logger.debug('地图渲染完成');
       drawNodes();
       loading.value = false;
       emit('mapReady');
     });
   } catch (error) {
-    console.error('天地图初始化失败:', error);
+    logger.error('天地图初始化失败:', error);
     // 显示错误提示
     if (mapContainer.value) {
       mapContainer.value.innerHTML = `
@@ -403,7 +403,7 @@ const createVehicleMarkers = () => {
       vectorSource.addFeature(markerPoint);
       markers.value.push(markerPoint);
     } catch (error) {
-      console.error('创建车辆标记失败:', error);
+      logger.error('创建车辆标记失败:', error);
     }
   });
 
@@ -461,7 +461,7 @@ const drawTracks = () => {
       // 这里可以添加轨迹绘制逻辑
       // 例如使用 LineString 来绘制轨迹
     } catch (error) {
-      console.error('绘制轨迹失败:', error);
+      logger.error('绘制轨迹失败:', error);
     }
   });
 
@@ -494,7 +494,7 @@ const drawZones = () => {
       // 这里可以添加区域绘制逻辑
       // 例如使用 Circle 来绘制区域
     } catch (error) {
-      console.error('绘制区域失败:', error);
+      logger.error('绘制区域失败:', error);
     }
   });
 
@@ -545,7 +545,7 @@ const drawNodes = () => {
       markerPoint.setStyle(markerStyle);
       vectorSource.addFeature(markerPoint);
     } catch (error) {
-      console.error('绘制发货节点失败:', error);
+      logger.error('绘制发货节点失败:', error);
     }
   });
 
@@ -575,7 +575,7 @@ const drawNodes = () => {
       markerPoint.setStyle(markerStyle);
       vectorSource.addFeature(markerPoint);
     } catch (error) {
-      console.error('绘制卸货节点失败:', error);
+      logger.error('绘制卸货节点失败:', error);
     }
   });
 
@@ -605,7 +605,7 @@ const drawNodes = () => {
       markerPoint.setStyle(markerStyle);
       vectorSource.addFeature(markerPoint);
     } catch (error) {
-      console.error('绘制其他装卸位置失败:', error);
+      logger.error('绘制其他装卸位置失败:', error);
     }
   });
 

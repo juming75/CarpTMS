@@ -1,4 +1,4 @@
-import { defineStore } from 'pinia';
+﻿import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
 import { jwtBlacklist } from '../services/jwtBlacklist';
 
@@ -27,7 +27,7 @@ export const useAuthStore = defineStore('auth', () => {
       const { authApi } = await import('../api/index');
       await authApi.logout();
     } catch (error) {
-      console.error('Logout error:', error);
+      logger.error('Logout error:', error);
     }
     user.value = null;
     localStorage.removeItem('user');

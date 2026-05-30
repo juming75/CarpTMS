@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="dashboard">
     <!-- 页面标题 -->
     <div class="dashboard-header">
@@ -219,16 +219,16 @@ const fetchDashboardData = async () => {
       pendingTasks.value = Array.isArray(tasksResponse) ? tasksResponse : [];
     }
 
-    console.log('仪表盘数据加载成功');
+    logger.debug('仪表盘数据加载成功');
   } catch (error) {
-    console.error('获取仪表盘数据失败:', error);
+    logger.error('获取仪表盘数据失败:', error);
   }
 };
 
 onMounted(() => {
   // 初始化数据
   fetchDashboardData();
-  console.log('Dashboard 初始化完成');
+  logger.debug('Dashboard 初始化完成');
 });
 </script>
 

@@ -617,7 +617,7 @@ const fetchCosts = async () => {
       }));
     }
   } catch (error) {
-    console.error('获取费用列表失败:', error);
+    logger.error('获取费用列表失败:', error);
     ElMessage.error('获取费用列表失败');
   } finally {
     costLoading.value = false;
@@ -644,7 +644,7 @@ const fetchInvoices = async () => {
       }));
     }
   } catch (error) {
-    console.error('获取发票列表失败:', error);
+    logger.error('获取发票列表失败:', error);
     ElMessage.error('获取发票列表失败');
   } finally {
     invoiceLoading.value = false;
@@ -667,7 +667,7 @@ const fetchStats = async () => {
       statsDetailList.value = [];
     }
   } catch (error) {
-    console.error('获取统计数据失败:', error);
+    logger.error('获取统计数据失败:', error);
     ElMessage.error('获取统计数据失败');
   }
 };
@@ -713,7 +713,7 @@ const handleCostDelete = async (row: CostItem) => {
     costList.value = costList.value.filter((item) => item.id !== row.id);
     ElMessage.success('费用删除成功');
   } catch (error) {
-    console.error('删除费用失败:', error);
+    logger.error('删除费用失败:', error);
     ElMessage.error('删除费用失败');
   }
 };
@@ -732,7 +732,7 @@ const handleCostSave = async () => {
     costDialogVisible.value = false;
     fetchCosts();
   } catch (error) {
-    console.error('保存费用失败:', error);
+    logger.error('保存费用失败:', error);
     ElMessage.error('保存费用失败');
   }
 };
@@ -782,7 +782,7 @@ const handleInvoiceView = async (row: InvoiceItem) => {
       ElMessage.info('查看发票详情');
     }
   } catch (error) {
-    console.error('获取发票详情失败:', error);
+    logger.error('获取发票详情失败:', error);
     ElMessage.error('获取发票详情失败');
   }
 };
@@ -793,7 +793,7 @@ const handleInvoiceDelete = async (row: InvoiceItem) => {
     invoiceList.value = invoiceList.value.filter((item) => item.id !== row.id);
     ElMessage.success('发票删除成功');
   } catch (error) {
-    console.error('删除发票失败:', error);
+    logger.error('删除发票失败:', error);
     ElMessage.error('删除发票失败');
   }
 };
@@ -812,7 +812,7 @@ const handleInvoiceSave = async () => {
     invoiceDialogVisible.value = false;
     fetchInvoices();
   } catch (error) {
-    console.error('保存发票失败:', error);
+    logger.error('保存发票失败:', error);
     ElMessage.error('保存发票失败');
   }
 };
@@ -840,7 +840,7 @@ const handleStatsExport = async () => {
     URL.revokeObjectURL(url);
     ElMessage.success('报表导出成功');
   } catch (error) {
-    console.error('导出报表失败:', error);
+    logger.error('导出报表失败:', error);
     ElMessage.error('导出报表失败');
   }
 };

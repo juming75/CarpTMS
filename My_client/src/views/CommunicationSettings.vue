@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="communication-settings">
     <el-card>
       <template #header>
@@ -79,7 +79,7 @@ const loadCommunicationSettings = async () => {
       Object.assign(communicationSettings, response);
     }
   } catch (error) {
-    console.error('加载通信设置失败:', error);
+    logger.error('加载通信设置失败:', error);
   }
 };
 
@@ -96,7 +96,7 @@ const handleSave = async () => {
 
     ElMessage.success('通信设置已保存');
   } catch (error) {
-    console.error('保存通信设置失败:', error);
+    logger.error('保存通信设置失败:', error);
     ElMessage.error('保存通信设置失败');
   }
 };

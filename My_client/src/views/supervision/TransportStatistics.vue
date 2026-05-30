@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="transport-statistics">
     <el-breadcrumb separator="/" class="breadcrumb">
       <el-breadcrumb-item><span>�������</span></el-breadcrumb-item>
@@ -169,7 +169,7 @@ const loadVehicles = async () => {
       vehicles.value = response.items || [];
     }
   } catch (error) {
-    console.error('���س�������ʧ��:', error);
+    logger.error('���س�������ʧ��:', error);
     ElMessage.error('���س�������ʧ��');
   }
 };
@@ -192,7 +192,7 @@ const loadTransportStatisticsData = async () => {
     transportStatisticsData.value = response.data?.items || response.items || [];
     ElMessage.success('��������ͳ�����ݳɹ�');
   } catch (error) {
-    console.error('��������ͳ������ʧ��:', error);
+    logger.error('��������ͳ������ʧ��:', error);
     ElMessage.error('��������ͳ������ʧ��');
   } finally {
     loading.value = false;

@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="vehicle-team-manage">
     <el-card>
       <template #header>
@@ -140,7 +140,7 @@ const loadVehicleTeams = async () => {
       teamTotal.value = response.total || 0;
     }
   } catch (error) {
-    console.error('获取车队列表失败:', error);
+    logger.error('获取车队列表失败:', error);
     ElMessage.error('获取车队列表失败');
   } finally {
     loading.value = false;
@@ -166,7 +166,7 @@ const handleDelete = async (team: VehicleTeam) => {
         ElMessage.success('删除成功');
         loadVehicleTeams();
       } catch (error) {
-        console.error('删除车队失败:', error);
+        logger.error('删除车队失败:', error);
         ElMessage.error('删除车队失败');
       }
     })
@@ -197,7 +197,7 @@ const handleSave = async () => {
     showAddTeamDialog.value = false;
     loadVehicleTeams();
   } catch (error) {
-    console.error('保存车队失败:', error);
+    logger.error('保存车队失败:', error);
     ElMessage.error('保存车队失败');
   }
 };

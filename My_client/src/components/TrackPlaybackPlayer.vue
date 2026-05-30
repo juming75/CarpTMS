@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="track-playback-player">
     <!-- 控制面板 -->
     <div class="control-panel">
@@ -270,7 +270,7 @@ const loadVehicles = async () => {
     const response = await api.get('/api/vehicles');
     vehicles.value = response.data || [];
   } catch (error) {
-    console.error('加载车辆列表失败:', error);
+    logger.error('加载车辆列表失败:', error);
   }
 };
 
@@ -305,7 +305,7 @@ const handleQuery = async () => {
     
     ElMessage.success(`查询成功，共 ${trackData.value.length} 个点位`);
   } catch (error) {
-    console.error('查询轨迹失败:', error);
+    logger.error('查询轨迹失败:', error);
     ElMessage.error('查询轨迹失败');
   }
 };
