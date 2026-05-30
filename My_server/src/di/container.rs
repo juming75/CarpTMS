@@ -290,9 +290,7 @@ struct GlobalContainer {
     container: Option<Arc<Container>>,
 }
 
-lazy_static::lazy_static! {
-    static ref GLOBAL_CONTAINER: Mutex<GlobalContainer> = Mutex::new(GlobalContainer::default());
-}
+static GLOBAL_CONTAINER: std::sync::LazyLock<Mutex<GlobalContainer>> = std::sync::LazyLock::new(|| Mutex::new(GlobalContainer::default()));
 
 /// 初始化全局容器
 pub fn init_global_container(container: Arc<Container>) {

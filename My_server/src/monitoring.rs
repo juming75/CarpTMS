@@ -5,7 +5,7 @@ use prometheus::{Counter, Histogram, Gauge, Registry, IntGauge};
 use prometheus::Encoder;
 use std::sync::Arc;
 use actix_web::web;
-use lazy_static::lazy_static;
+use std::sync::LazyLock;
 
 /// 监控指标
 pub struct Metrics {
@@ -123,10 +123,8 @@ impl Metrics {
     }
 }
 
-lazy_static! {
-    /// 全局监控指标
-    pub static ref METRICS: Arc<Metrics> = Arc::new(Metrics::new());
-}
+/// 全局监控指标
+pub static METRICS: LazyLock<Arc<Metrics>> = LazyLock::new(|| Arc::new(Metrics::new()));
 
 /// 告警规则
 pub struct AlertRules;

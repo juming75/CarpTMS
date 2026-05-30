@@ -711,7 +711,7 @@ impl UnifiedConfig {
 /// 配置管理模块
 pub mod manager {
     use super::*;
-    use once_cell::sync::Lazy;
+    use std::sync::LazyLock as Lazy;
     use std::sync::{
         atomic::{AtomicBool, Ordering},
         RwLock,

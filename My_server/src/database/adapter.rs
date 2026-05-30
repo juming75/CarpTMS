@@ -338,8 +338,8 @@ impl SqlAdapter {
 }
 
 /// 全局读写分离池（懒加载）
-static READ_WRITE_POOL: once_cell::sync::Lazy<Arc<ReadWritePool>> =
-    once_cell::sync::Lazy::new(|| {
+static READ_WRITE_POOL: std::sync::LazyLock<Arc<ReadWritePool>> =
+    std::sync::LazyLock::new(|| {
         let db_type = DatabaseType::from_env();
 
         let (read_url, write_url) = match db_type {

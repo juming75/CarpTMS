@@ -428,7 +428,7 @@ impl ErrorAlertManager {
     async fn check_rate_limit(rule_id: String, config: &AlertConfig) -> bool {
         // Simple rate limiting implementation
         // In a real system, you'd use Redis or similar for distributed rate limiting
-        use once_cell::sync::Lazy;
+        use std::sync::LazyLock as Lazy;
         use std::sync::Mutex;
 
         static RATE_LIMITER: Lazy<Mutex<std::collections::HashMap<String, (u32, SystemTime)>>> = 

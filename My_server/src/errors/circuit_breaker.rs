@@ -386,8 +386,8 @@ impl Default for CircuitBreakerManager {
     }
 }
 
-pub static GLOBAL_CIRCUIT_BREAKER_MANAGER: once_cell::sync::OnceCell<Arc<CircuitBreakerManager>> =
-    once_cell::sync::OnceCell::new();
+pub static GLOBAL_CIRCUIT_BREAKER_MANAGER: std::sync::OnceLock<Arc<CircuitBreakerManager>> =
+    std::sync::OnceLock::new();
 
 pub fn init_circuit_breaker_manager() -> Result<(), String> {
     GLOBAL_CIRCUIT_BREAKER_MANAGER

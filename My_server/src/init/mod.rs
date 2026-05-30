@@ -22,7 +22,7 @@ use crate::init::database::AppConfig;
 /// - `Err(std::io::Error)` - 初始化失败
 pub async fn init_all() -> std::io::Result<(AppConfig, Arc<Client>)> {
     // 加载环境变量
-    dotenv::dotenv().ok();
+    dotenvy::dotenv().ok();
 
     // 初始化监控和追踪
     monitoring::init_monitoring();

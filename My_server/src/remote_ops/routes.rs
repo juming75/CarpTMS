@@ -21,9 +21,7 @@ fn current_org_id() -> Uuid {
     Uuid::nil()
 }
 
-lazy_static::lazy_static! {
-    static ref SSH_MANAGER: SshConnectionManager = SshConnectionManager::new();
-}
+static SSH_MANAGER: std::sync::LazyLock<SshConnectionManager> = std::sync::LazyLock::new(SshConnectionManager::new);
 
 fn ok_json<T: Serialize>(data: T) -> HttpResponse {
     HttpResponse::Ok().json(serde_json::json!({ "code": 200, "message": "success", "data": data }))

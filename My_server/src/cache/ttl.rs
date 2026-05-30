@@ -161,9 +161,7 @@ pub fn load_ttl_config_from_env() -> CacheTtlConfig {
 }
 
 // 全局TTL配置实例
-lazy_static::lazy_static! {
-    pub static ref GLOBAL_TTL_CONFIG: CacheTtlConfig = load_ttl_config_from_env();
-}
+pub static GLOBAL_TTL_CONFIG: std::sync::LazyLock<CacheTtlConfig> = std::sync::LazyLock::new(load_ttl_config_from_env);
 
 // 获取默认TTL配置
 pub fn get_default_ttl_config() -> &'static CacheTtlConfig {

@@ -468,8 +468,8 @@ impl Default for EnhancedHealthChecker {
     }
 }
 
-static ENHANCED_HEALTH_CHECKER: once_cell::sync::Lazy<EnhancedHealthChecker> =
-    once_cell::sync::Lazy::new(EnhancedHealthChecker::new);
+static ENHANCED_HEALTH_CHECKER: std::sync::LazyLock<EnhancedHealthChecker> =
+    std::sync::LazyLock::new(EnhancedHealthChecker::new);
 
 pub fn get_enhanced_health_checker() -> &'static EnhancedHealthChecker {
     &ENHANCED_HEALTH_CHECKER

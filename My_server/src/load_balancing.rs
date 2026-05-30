@@ -1,10 +1,9 @@
 //! / 负载均衡模块
 
-use lazy_static::lazy_static;
 use log::{info, warn};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 use tokio::sync::RwLock;
 
 /// 服务实例信息
@@ -194,23 +193,19 @@ impl Default for ScalingManager {
 }
 
 // 全局服务注册表
-lazy_static! {
-    pub static ref SERVICE_REGISTRY: ServiceRegistry = {
-        ServiceRegistry {
-            instances: std::sync::Arc::new(tokio::sync::RwLock::new(
-                std::collections::HashMap::new(),
-            )),
-            heartbeats: std::sync::Arc::new(tokio::sync::RwLock::new(
-                std::collections::HashMap::new(),
-            )),
-        }
-    };
-}
+pub static SERVICE_REGISTRY: LazyLock<ServiceRegistry> = LazyLock::new(|| {
+    ServiceRegistry {
+        instances: std::sync::Arc::new(tokio::sync::RwLock::new(
+            std::collections::HashMap::new(),
+        )),
+        heartbeats: std::sync::Arc::new(tokio::sync::RwLock::new(
+            std::collections::HashMap::new(),
+        )),
+    }
+});
 
 // 全局扩缩容管理器
-lazy_static! {
-    pub static ref SCALING_MANAGER: ScalingManager = ScalingManager::new();
-}
+pub static SCALING_MANAGER: LazyLock<ScalingManager> = LazyLock::new(ScalingManager::new);
 
 /// 配置服务发现路由
 pub fn configure_service_discovery_routes(cfg: &mut actix_web::web::ServiceConfig) {

@@ -102,12 +102,9 @@ impl DIContainer {
 }
 
 /// 全局依赖注入容器(兼容旧版本)
-use lazy_static::lazy_static;
-use std::sync::Mutex;
+use std::sync::{Mutex, LazyLock};
 
-lazy_static! {
-    static ref GLOBAL_DI_CONTAINER: Mutex<Option<DIContainer>> = Mutex::new(None);
-}
+static GLOBAL_DI_CONTAINER: LazyLock<Mutex<Option<DIContainer>>> = LazyLock::new(|| Mutex::new(None));
 
 /// 初始化全局依赖注入容器(兼容旧版本)
 pub fn init_di_container(db_pool: Arc<PgPool>) {

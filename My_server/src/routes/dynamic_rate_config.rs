@@ -7,10 +7,8 @@ use crate::middleware::dynamic_config::{DynamicRateLimiterConfig, RateLimitUpdat
 use crate::middleware::rate_limiter::{LimitKeyType, RateLimiterConfig, StorageMode};
 
 // 动态配置管理器(全局单例)
-lazy_static::lazy_static! {
-    static ref GLOBAL_RATE_LIMITER_CONFIG: Arc<DynamicRateLimiterConfig> =
-        Arc::new(DynamicRateLimiterConfig::new(RateLimiterConfig::default()));
-}
+static GLOBAL_RATE_LIMITER_CONFIG: std::sync::LazyLock<Arc<DynamicRateLimiterConfig>> =
+    std::sync::LazyLock::new(|| Arc::new(DynamicRateLimiterConfig::new(RateLimiterConfig::default())));
 
 // 获取全局配置
 pub fn get_global_config() -> Arc<DynamicRateLimiterConfig> {

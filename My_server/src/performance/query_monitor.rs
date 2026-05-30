@@ -219,9 +219,7 @@ where
     }
 }
 
-lazy_static::lazy_static! {
-    pub static ref GLOBAL_QUERY_MONITOR: QueryMonitor = QueryMonitor::new();
-}
+pub static GLOBAL_QUERY_MONITOR: std::sync::LazyLock<QueryMonitor> = std::sync::LazyLock::new(QueryMonitor::new);
 
 #[cfg(test)]
 mod tests {

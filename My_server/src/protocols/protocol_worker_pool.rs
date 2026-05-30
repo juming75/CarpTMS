@@ -147,7 +147,7 @@ impl ProtocolWorkerPool {
 }
 
 /// 全局协议线程池
-static PROTOCOL_WORKER_POOL: once_cell::sync::Lazy<ProtocolWorkerPool> = once_cell::sync::Lazy::new(|| {
+static PROTOCOL_WORKER_POOL: std::sync::LazyLock<ProtocolWorkerPool> = std::sync::LazyLock::new(|| {
     let num_workers = std::env::var("PROTOCOL_WORKERS")
         .ok()
         .and_then(|s| s.parse::<usize>().ok())

@@ -126,8 +126,8 @@ impl Default for ProtocolManager {
 }
 
 // 全局协议管理器实例
-pub static PROTOCOL_MANAGER: once_cell::sync::Lazy<ProtocolManager> =
-    once_cell::sync::Lazy::new(ProtocolManager::default);
+pub static PROTOCOL_MANAGER: std::sync::LazyLock<ProtocolManager> =
+    std::sync::LazyLock::new(ProtocolManager::default);
 
 // 获取支持的协议版本
 pub async fn get_supported_versions() -> HttpResponse {

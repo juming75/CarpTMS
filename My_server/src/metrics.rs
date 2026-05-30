@@ -1,5 +1,5 @@
 //! / 监控指标模块
-use once_cell::sync::Lazy;
+use std::sync::LazyLock as Lazy;
 use prometheus::{
     register_gauge, register_histogram_vec, Gauge, GaugeVec, HistogramVec, IntCounterVec,
 };

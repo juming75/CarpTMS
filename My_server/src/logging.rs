@@ -248,8 +248,8 @@ impl LogManager {
 }
 
 /// 全局日志管理器实例
-pub static GLOBAL_LOG_MANAGER: once_cell::sync::OnceCell<Arc<LogManager>> =
-    once_cell::sync::OnceCell::new();
+pub static GLOBAL_LOG_MANAGER: std::sync::OnceLock<Arc<LogManager>> =
+    std::sync::OnceLock::new();
 
 /// 初始化日志管理器
 pub fn init_log_manager(max_logs: usize) -> Result<(), String> {

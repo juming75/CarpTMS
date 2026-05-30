@@ -253,9 +253,7 @@ pub async fn blacklist_jwt(token: &str, exp: usize) -> Result<(), String> {
 }
 
 /// 速率限制计数器
-lazy_static::lazy_static! {
-    static ref RATE_LIMIT_COUNTER: std::sync::Mutex<HashMap<String, Vec<u64>>> = std::sync::Mutex::new(HashMap::new());
-}
+static RATE_LIMIT_COUNTER: std::sync::LazyLock<std::sync::Mutex<HashMap<String, Vec<u64>>>> = std::sync::LazyLock::new(|| std::sync::Mutex::new(HashMap::new()));
 
 /// 检查速率限制
 pub fn check_rate_limit(key: &str, limit: u32) -> Result<(), String> {

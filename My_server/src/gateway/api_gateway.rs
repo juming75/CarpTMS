@@ -49,6 +49,7 @@ impl ApiGateway {
                 .app_data(web::Data::new(server_state.video_service.clone()));
             #[cfg(feature = "ai")]
             let app = app.app_data(web::Data::new(server_state.ai_service_state.clone()));
+            #[allow(clippy::let_and_return)]
             let app = app
                 .app_data(web::Data::new(server_state.datasource_manager.clone()))
                 .app_data(web::Data::new(server_state.driver_service.clone()))

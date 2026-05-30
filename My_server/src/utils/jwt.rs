@@ -1,7 +1,7 @@
 use actix_web::{dev::Payload, FromRequest, HttpRequest};
 use chrono::{Duration, Utc};
 use jsonwebtoken::{decode, encode, Algorithm, DecodingKey, EncodingKey, Header, Validation};
-use once_cell::sync::Lazy;
+use std::sync::LazyLock as Lazy;
 use serde::{Deserialize, Serialize};
 use std::env;
 use std::fs;

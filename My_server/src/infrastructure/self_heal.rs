@@ -227,8 +227,8 @@ pub struct HealerStats {
 // ═══════════════════════════════════════════════════════════════
 
 /// 全局自愈引擎实例
-static HEALER_INSTANCE: once_cell::sync::OnceCell<Arc<SelfHealEngine>> =
-    once_cell::sync::OnceCell::new();
+static HEALER_INSTANCE: std::sync::OnceLock<Arc<SelfHealEngine>> =
+    std::sync::OnceLock::new();
 
 /// 自愈引擎
 pub struct SelfHealEngine {

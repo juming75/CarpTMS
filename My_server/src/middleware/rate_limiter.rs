@@ -43,7 +43,7 @@ struct TokenBucket {
 }
 
 // 令牌桶状态存储(内存模式)
-use once_cell::sync::Lazy;
+use std::sync::LazyLock as Lazy;
 
 static BUCKET_STORE: Lazy<Arc<RwLock<HashMap<String, TokenBucket>>>> =
     Lazy::new(|| Arc::new(RwLock::new(HashMap::new())));

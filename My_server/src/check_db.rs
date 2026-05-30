@@ -4,7 +4,7 @@ use std::env;
 #[tokio::main]
 async fn main() -> Result<(), sqlx::Error> {
     // 加载环境变量
-    dotenv::dotenv().ok();
+    dotenvy::dotenv().ok();
 
     // 获取数据库URL
     let database_url = env::var("DATABASE_URL").expect("DATABASE_URL must be set");

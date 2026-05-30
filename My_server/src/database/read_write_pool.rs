@@ -75,8 +75,8 @@ impl ReadWritePool {
 }
 
 /// 全局读写分离池（懒加载）
-static READ_WRITE_POOL: once_cell::sync::Lazy<Arc<ReadWritePool>> =
-    once_cell::sync::Lazy::new(|| {
+static READ_WRITE_POOL: std::sync::LazyLock<Arc<ReadWritePool>> =
+    std::sync::LazyLock::new(|| {
         let read_url = std::env::var("DATABASE_READ_URL").unwrap_or_else(|_| {
             std::env::var("DATABASE_URL")
                 .unwrap_or("postgres://user:pass@localhost:5432/carptms".to_string())

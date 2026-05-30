@@ -664,6 +664,6 @@ mod tests {
 
         // 根据实际磁盘空间状态返回
         info!("Disk space check result: {}", has_space);
-        assert!(has_space || !has_space); // 总是通过的测试
+        let _ = has_space;
     }
 }

@@ -2,7 +2,7 @@
 //! 
 //! 用于处理资源密集型操作,避免阻塞主服务线程
 
-use log::{info, error}; use std::sync::Arc; use tokio::sync::{mpsc, oneshot}; use tokio::task::{JoinHandle, spawn}; use std::time::Duration; use crate::performance::thread_pool_manager::ThreadPoolManagerConfig; use once_cell;
+use log::{info, error}; use std::sync::Arc; use tokio::sync::{mpsc, oneshot}; use tokio::task::{JoinHandle, spawn}; use std::time::Duration; use crate::performance::thread_pool_manager::ThreadPoolManagerConfig;
 
 /// 后台任务类型
 pub enum BackgroundTask {
@@ -195,7 +195,7 @@ pub struct BackgroundTaskManagerSingleton {
 impl BackgroundTaskManagerSingleton {
     /// 获取单例实例
     pub fn get() -> Arc<BackgroundTaskManager> {
-        static INSTANCE: once_cell::sync::OnceCell<BackgroundTaskManagerSingleton> = once_cell::sync::OnceCell::new();
+        static INSTANCE: std::sync::OnceLock<BackgroundTaskManagerSingleton> = std::sync::OnceLock::new();
         
         INSTANCE.get_or_init(|| {
             let config = ThreadPoolManagerConfig::default();
