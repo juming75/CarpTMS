@@ -164,9 +164,6 @@ mod tests {
 
                 // 执行测试:记录审计事件
                 log_audit_event(&pool, log_record).await;
-
-                // 验证:函数应该成功执行,没有 panic
-                assert!(true);
             }
             Err(_) => {
                 // 数据库未运行,跳过测试

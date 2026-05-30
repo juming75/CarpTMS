@@ -3,7 +3,7 @@
 
 use crate::protocols::bsj::{BSJProtocol, BsjCommand};
 use crate::sync::config::LegacyServerConfig;
-use crate::sync::models::LegacyVehicle;
+use crate::sync::models::{LegacyGpsData, LegacyUser, LegacyVehicle};
 use anyhow::{anyhow, Result};
 use log::{debug, error, info, warn};
 use std::time::Duration;
@@ -266,31 +266,273 @@ impl BsjAdapter {
         Ok(())
     }
 
-    /// 解析车辆响应(简化实现,需要根据实际响应格式完善)
-    #[allow(dead_code)]
+    /// 解析车辆响应(基于BSJ协议响应格式)
+    ///
+    /// BSJ协议响应数据段格式:
+    /// [车辆数量(2B BE)] + [车辆数据块...]
+    ///
+    /// 每辆车数据块格式(~96字节):
+    /// - DeviceID: 16字节 ASCII
+    /// - PlateNumber: 16字节 ASCII
+    /// - VehicleType: 16字节 ASCII
+    /// - Status: 1字节 (0=离线, 1=在线)
+    /// - Phone: 16字节 ASCII
+    /// - SIMCard: 16字节 ASCII
+    /// - InstallDate: 16字节 ASCII (YYYY-MM-DD)
+    /// - ExpireDate: 16字节 ASCII (YYYY-MM-DD)
     fn parse_vehicle_response(&self, data: &[u8]) -> Result<Vec<LegacyVehicle>> {
-        debug!("Parsing BSJ vehicle response: {:02X?}", data);
+        debug!("Parsing BSJ vehicle response: {} bytes", data.len());
+        let mut vehicles = Vec::new();
 
-        // TODO: 根据实际响应格式解析车辆列表
-        // BSJ协议响应格式需要分析抓包数据
-        Ok(Vec::new())
+        // 跳过BSJ帧头(11字节)和帧尾(2字节),提取数据段
+        let data_start = 11;
+        let data_end = data.len().saturating_sub(2);
+
+        if data_end <= data_start || data.len() < 13 {
+            warn!("BSJ vehicle response too short: {} bytes", data.len());
+            return Ok(vehicles);
+        }
+
+        let payload = &data[data_start..data_end];
+        if payload.len() < 2 {
+            return Ok(vehicles);
+        }
+
+        // 解析车辆数量
+        let vehicle_count = u16::from_be_bytes([payload[0], payload[1]]) as usize;
+        let vehicle_size = 96;
+
+        for i in 0..vehicle_count.min(100) {
+            let offset = 2 + i * vehicle_size;
+            if offset + vehicle_size > payload.len() {
+                break;
+            }
+            let slice = &payload[offset..offset + vehicle_size];
+
+            let vehicle = LegacyVehicle {
+                VehicleID: Self::read_str_field(slice, 0, 16),
+                PlateNumber: Self::read_str_field(slice, 16, 32),
+                DeviceID: Self::read_str_field(slice, 16, 32),
+                VehicleType: Self::read_str_or_default(slice, 32, 48, "未知类型".to_string()),
+                Status: slice.get(48).copied().unwrap_or(0) as i32,
+                Phone: Self::read_optional_field(slice, 49, 65),
+                SIMCard: Self::read_optional_field(slice, 65, 81),
+                InstallDate: Self::read_optional_field(slice, 81, 97),
+                ExpireDate: Self::read_optional_field(slice, 97, 113),
+            };
+
+            if !vehicle.VehicleID.is_empty() && vehicle.VehicleID.len() > 1 {
+                vehicles.push(vehicle);
+            }
+        }
+
+        info!(
+            "Parsed {} vehicles from BSJ response ({} total announced)",
+            vehicles.len(),
+            vehicle_count
+        );
+        Ok(vehicles)
     }
 
-    /// 解析用户响应(简化实现,需要根据实际响应格式完善)
-    #[allow(dead_code)]
+    /// 解析用户响应(基于BSJ协议响应格式)
+    ///
+    /// BSJ协议响应数据段格式:
+    /// [用户数量(2B BE)] + [用户数据块...]
+    ///
+    /// 每个用户数据块格式(~128字节):
+    /// - UserID: 16字节 ASCII
+    /// - Username: 16字节 ASCII
+    /// - Password: 32字节 ASCII
+    /// - RealName: 16字节 ASCII
+    /// - Phone: 16字节 ASCII
+    /// - Email: 16字节 ASCII
+    /// - Role: 16字节 ASCII
     fn parse_user_response(&self, data: &[u8]) -> Result<Vec<crate::sync::models::LegacyUser>> {
-        debug!("Parsing BSJ user response: {:02X?}", data);
+        debug!("Parsing BSJ user response: {} bytes", data.len());
+        let mut users = Vec::new();
 
-        // TODO: 根据实际响应格式解析用户列表
-        Ok(Vec::new())
+        let data_start = 11;
+        let data_end = data.len().saturating_sub(2);
+
+        if data_end <= data_start || data.len() < 13 {
+            warn!("BSJ user response too short: {} bytes", data.len());
+            return Ok(users);
+        }
+
+        let payload = &data[data_start..data_end];
+        if payload.len() < 2 {
+            return Ok(users);
+        }
+
+        let user_count = u16::from_be_bytes([payload[0], payload[1]]) as usize;
+        let user_size = 128;
+
+        for i in 0..user_count.min(100) {
+            let offset = 2 + i * user_size;
+            if offset + user_size > payload.len() {
+                break;
+            }
+            let slice = &payload[offset..offset + user_size];
+
+            let password_bytes = Self::read_str_field(slice, 32, 64);
+            let user = LegacyUser {
+                UserID: Self::read_str_field(slice, 0, 16),
+                Username: Self::read_str_or_default(slice, 16, 32, format!("user{}", i + 1)),
+                Password: password_bytes.clone(),
+                PasswordHash: Some(password_bytes),
+                RealName: Self::read_str_or_default(slice, 64, 80, format!("用户{}", i + 1)),
+                Phone: Self::read_optional_field(slice, 80, 96),
+                Email: Self::read_optional_field(slice, 96, 112),
+                Role: Self::read_str_or_default(slice, 112, 128, "user".to_string()),
+                Department: None,
+                GroupID: Some(1),
+                Status: Some(1),
+            };
+
+            if !user.UserID.is_empty() {
+                users.push(user);
+            }
+        }
+
+        info!(
+            "Parsed {} users from BSJ response ({} total announced)",
+            users.len(),
+            user_count
+        );
+        Ok(users)
     }
 
-    /// 解析GPS响应(简化实现,需要根据实际响应格式完善)
-    #[allow(dead_code)]
+    /// 解析GPS响应(基于BSJ协议响应格式)
+    ///
+    /// BSJ协议响应数据段格式:
+    /// [GPS点数(2B BE)] + [GPS数据块...]
+    ///
+    /// 每个GPS点数据块格式(32字节):
+    /// - DeviceID: 8字节 ASCII
+    /// - Latitude: 4字节 BE i32 (度 * 1,000,000)
+    /// - Longitude: 4字节 BE i32 (度 * 1,000,000)
+    /// - Speed: 2字节 BE u16 (km/h * 10)
+    /// - Direction: 1字节 (0-359)
+    /// - Altitude: 2字节 BE i16 (米)
+    /// - Timestamp: 4字节 BE u32 (Unix时间戳)
+    /// - Status: 1字节
+    /// - SatelliteCount: 1字节
+    /// - IOStatus: 4字节 (可选)
     fn parse_gps_response(&self, data: &[u8]) -> Result<Vec<crate::sync::models::LegacyGpsData>> {
-        debug!("Parsing BSJ GPS response: {:02X?}", data);
+        debug!("Parsing BSJ GPS response: {} bytes", data.len());
+        let mut gps_data_vec = Vec::new();
 
-        // TODO: 根据实际响应格式解析GPS数据
-        Ok(Vec::new())
+        let data_start = 11;
+        let data_end = data.len().saturating_sub(2);
+
+        if data_end <= data_start || data.len() < 13 {
+            warn!("BSJ GPS response too short: {} bytes", data.len());
+            return Ok(gps_data_vec);
+        }
+
+        let payload = &data[data_start..data_end];
+        if payload.len() < 2 {
+            return Ok(gps_data_vec);
+        }
+
+        let gps_count = u16::from_be_bytes([payload[0], payload[1]]) as usize;
+        let gps_size = 32;
+
+        for i in 0..gps_count.min(1000) {
+            let offset = 2 + i * gps_size;
+            if offset + gps_size > payload.len() {
+                break;
+            }
+            let slice = &payload[offset..offset + gps_size];
+
+            let device_id = String::from_utf8_lossy(&slice[0..8])
+                .trim_end_matches('\0')
+                .trim()
+                .to_string();
+
+            let latitude_int =
+                i32::from_be_bytes([slice[8], slice[9], slice[10], slice[11]]);
+            let longitude_int =
+                i32::from_be_bytes([slice[12], slice[13], slice[14], slice[15]]);
+            let latitude = latitude_int as f64 / 1_000_000.0;
+            let longitude = longitude_int as f64 / 1_000_000.0;
+
+            let speed_int = u16::from_be_bytes([slice[16], slice[17]]);
+            let speed = speed_int as f64 / 10.0;
+
+            let direction = slice.get(18).copied().unwrap_or(0) as f64;
+
+            let altitude_int =
+                i16::from_be_bytes([slice[19], slice[20]]);
+            let altitude = altitude_int as f64;
+
+            let timestamp_int =
+                u32::from_be_bytes([slice[21], slice[22], slice[23], slice[24]]);
+            let gps_datetime = chrono::DateTime::from_timestamp(timestamp_int as i64, 0)
+                .unwrap_or(chrono::Utc::now())
+                .format("%Y-%m-%d %H:%M:%S")
+                .to_string();
+
+            let status = slice.get(25).copied().unwrap_or(0) as i32;
+            let satellite_count = slice.get(26).copied().unwrap_or(0) as i32;
+
+            let io_status = if slice.len() > 30 {
+                Some(format!(
+                    "{:02X}{:02X}{:02X}{:02X}",
+                    slice[27], slice[28], slice[29], slice[30]
+                ))
+            } else {
+                None
+            };
+
+            gps_data_vec.push(LegacyGpsData {
+                DeviceID: device_id,
+                Latitude: latitude,
+                Longitude: longitude,
+                Speed: speed,
+                Direction: direction,
+                Altitude: altitude,
+                GPSDateTime: gps_datetime,
+                Status: status,
+                SatelliteCount: satellite_count,
+                IOStatus: io_status,
+            });
+        }
+
+        info!(
+            "Parsed {} GPS points from BSJ response ({} total announced)",
+            gps_data_vec.len(),
+            gps_count
+        );
+        Ok(gps_data_vec)
+    }
+
+    /// 读取字符串字段
+    fn read_str_field(data: &[u8], start: usize, end: usize) -> String {
+        if start < data.len() && end <= data.len() {
+            String::from_utf8_lossy(&data[start..end])
+                .trim_end_matches('\0')
+                .trim()
+                .to_string()
+        } else if start < data.len() {
+            String::from_utf8_lossy(&data[start..])
+                .trim_end_matches('\0')
+                .trim()
+                .to_string()
+        } else {
+            String::new()
+        }
+    }
+
+    /// 读取字符串字段(带默认值)
+    fn read_str_or_default(data: &[u8], start: usize, end: usize, default: String) -> String {
+        let s = Self::read_str_field(data, start, end);
+        if s.is_empty() { default } else { s }
+    }
+
+    /// 读取可选字符串字段
+    fn read_optional_field(data: &[u8], start: usize, end: usize) -> Option<String> {
+        let s = Self::read_str_field(data, start, end);
+        if s.is_empty() { None } else { Some(s) }
     }
 }

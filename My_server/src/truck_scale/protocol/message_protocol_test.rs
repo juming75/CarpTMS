@@ -12,7 +12,7 @@ mod message_protocol_tests {
     #[test]
     fn test_message_header_default() {
         let header = MessageHeader::default();
-        assert!(header.message_id.len() > 0);
+        assert!(!header.message_id.is_empty());
         assert_eq!(header.message_type, MessageType::Notification);
         assert!(header.timestamp <= Utc::now());
         assert_eq!(header.session_id, None);

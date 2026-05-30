@@ -151,9 +151,11 @@ mod tests {
 
     #[test]
     fn test_vehicle_update_entity() {
-        let mut vehicle_update = VehicleUpdate::default();
-        vehicle_update.vehicle_name = Some("更新车辆名".to_string());
-        vehicle_update.status = Some(2);
+        let vehicle_update = VehicleUpdate {
+            vehicle_name: Some("更新车辆名".to_string()),
+            status: Some(2),
+            ..Default::default()
+        };
 
         assert_eq!(vehicle_update.vehicle_name, Some("更新车辆名".to_string()));
         assert_eq!(vehicle_update.status, Some(2));

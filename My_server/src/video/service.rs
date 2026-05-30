@@ -3,8 +3,8 @@
 
 use super::{
     config::VideoConfig, gb28181_stream::Gb28181StreamHandler, jt1078_stream::Jt1078StreamHandler,
-    recording::RecordingManager, video_manager::VideoStreamManager, StreamType, VideoFrame,
-    VideoFrameType,
+    recording::RecordingManager, sip_server::Gb28181SipServer, video_manager::VideoStreamManager,
+    StreamType, VideoFrame, VideoFrameType,
 };
 use crate::protocols::jt1078::VideoDataType;
 use log::{error, info, warn};
@@ -55,6 +55,8 @@ pub struct VideoService {
     pub jt1078_handler: Arc<Jt1078StreamHandler>,
     /// GB28181流处理器
     pub gb28181_handler: Arc<Gb28181StreamHandler>,
+    /// GB28181 SIP服务器
+    pub sip_server: Arc<Gb28181SipServer>,
     /// 录像管理器
     pub recording_manager: Arc<RecordingManager>,
     /// 服务运行状态
@@ -103,6 +105,9 @@ impl VideoService {
             config.gb28181.rtp_port_end,
         ));
 
+        // 创建GB28181 SIP服务器
+        let sip_server = Arc::new(Gb28181SipServer::new(config.gb28181.clone()));
+
         // 创建录像管理器
         let recording_config = super::recording::RecordingConfig {
             storage_root: config.storage_path.clone(),
@@ -115,6 +120,7 @@ impl VideoService {
             stream_manager,
             jt1078_handler,
             gb28181_handler,
+            sip_server,
             recording_manager,
             running: Arc::new(RwLock::new(false)),
         })
@@ -199,6 +205,9 @@ impl VideoService {
         }
 
         info!("Stopping video streaming service...");
+
+        // 停止GB28181 SIP服务器
+        self.sip_server.stop().await;
 
         // 停止所有视频流
         self.stream_manager.stop_all_streams().await;
@@ -332,13 +341,29 @@ impl VideoService {
     /// 启动GB28181 SIP服务器
     async fn start_gb28181_server(&self) -> Result<(), String> {
         let port = self.config.gb28181.sip_port;
-        info!("Starting GB28181 SIP server on port {}", port);
+        let server_id = &self.config.gb28181.server_id;
+        info!(
+            "Starting GB28181 SIP server on port {} (server_id={})",
+            port, server_id
+        );
 
-        // TODO: 实现GB28181 SIP服务器
-        // 这里需要实现完整的SIP协议栈
-        // 包括REGISTER、INVITE、ACK、BYE等消息处理
+        let sip_server = self.sip_server.clone();
 
-        warn!("GB28181 SIP server not yet implemented (requires full SIP stack)");
+        tokio::spawn(async move {
+            match sip_server.start("0.0.0.0").await {
+                Ok(()) => {
+                    info!("GB28181 SIP server stopped normally");
+                }
+                Err(e) => {
+                    error!("GB28181 SIP server error: {}", e);
+                }
+            }
+        });
+
+        info!(
+            "GB28181 SIP server spawned successfully on port {}",
+            port
+        );
 
         Ok(())
     }

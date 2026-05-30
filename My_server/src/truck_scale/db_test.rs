@@ -1,12 +1,11 @@
 #[cfg(test)]
-mod tests {
+mod db_tests {
     use crate::truck_scale::handlers::vehicle_handler::VehicleInfo;
     use crate::truck_scale::handlers::user_handler::UserInfo;
 
     #[test]
     fn test_placeholder() {
         // 占位测试,避免空测试模块警告
-        assert!(true);
     }
 
     #[test]

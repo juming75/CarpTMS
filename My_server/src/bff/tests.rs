@@ -150,7 +150,6 @@ mod integration_tests {
         // 5. 生成报表
 
         // 这是一个集成测试框架,需要实际的数据库连接
-        assert!(true);
     }
 
     /// 测试报表生成完整流程
@@ -162,8 +161,6 @@ mod integration_tests {
         // 3. 生成报警分析报表
         // 4. 导出Excel
         // 5. 导出PDF
-
-        assert!(true);
     }
 }
 

@@ -237,7 +237,7 @@ mod tests {
         assert!(parsed.is_some());
         let parsed = parsed.unwrap();
         assert_eq!(parsed.version, 2);
-        assert_eq!(parsed.marker, true);
+        assert!(parsed.marker);
         assert_eq!(parsed.payload_type, 96);
         assert_eq!(parsed.sequence, 1000);
         assert_eq!(parsed.ssrc, 0x12345678);

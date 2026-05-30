@@ -551,7 +551,7 @@ impl QueryOptimizer {
             })
             .collect();
 
-        queries.sort_by(|a, b| b.1.cmp(&a.1));
+        queries.sort_by_key(|b| std::cmp::Reverse(b.1));
         queries.into_iter().take(limit).collect()
     }
 
@@ -698,6 +698,8 @@ pub async fn create_query_optimizer_with_config(
     QueryOptimizer::new(database_url, config).await
 }
 
+pub use sqlx::FromRow;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -720,6 +722,3 @@ mod tests {
         assert_eq!(total_pages, 10);
     }
 }
-
-// Re-export for convenience
-pub use sqlx::FromRow;

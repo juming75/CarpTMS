@@ -427,7 +427,7 @@ mod message_transformer_tests {
 
     #[test]
     fn test_message_transformer_default() {
-        let _transformer = MessageTransformer::default();
+        let _transformer = MessageTransformer;
         let _ = MessageTransformer::new();
         // 测试默认构造函数不 panic
     }

@@ -409,7 +409,7 @@ impl RecordingManager {
             .collect();
 
         // 按开始时间降序排序
-        recordings.sort_by(|a, b| b.start_time.cmp(&a.start_time));
+        recordings.sort_by_key(|b| std::cmp::Reverse(b.start_time));
 
         // 应用限制
         if let Some(limit) = limit {

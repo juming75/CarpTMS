@@ -1,5 +1,5 @@
 #[cfg(test)]
-mod tests {
+mod video_tests {
     use crate::video::{StreamType, VideoCodec, AudioCodec, VideoFrameType, VideoFrame, VideoStreamInfo};
 
     #[test]
@@ -100,7 +100,7 @@ mod tests {
         assert_eq!(info.stream_id, "stream_001");
         assert_eq!(info.stream_type, StreamType::JT1078);
         assert_eq!(info.video_codec, VideoCodec::H264);
-        assert_eq!(info.online, true);
+        assert!(info.online);
         assert_eq!(info.client_count, 5);
     }
 
