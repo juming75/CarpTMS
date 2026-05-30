@@ -48,6 +48,7 @@ use crate::infrastructure::repositories::user_repository::PgUserRepository;
 use crate::infrastructure::repositories::vehicle_group_repository::PgVehicleGroupRepository;
 use crate::infrastructure::repositories::vehicle_repository::PgVehicleRepository;
 use crate::init::AppConfig;
+use crate::truck_scale::{TruckScaleConfig, TruckScaleServer};
 use ::redis::Client as RedisClient;
 
 /// 服务器运行时状态
@@ -117,6 +118,9 @@ pub async fn finalize_setup(
 
     // 启动 Client API 服务器 (Port 9808)
     start_client_api_server();
+
+    // 启动 Truck Scale 服务器 (Port 9809)
+    start_truck_scale_server(pool.clone());
 
     // 初始化 Redis(供 BFF 缓存层使用)
     if let Err(e) = crate::redis::init_redis().await {
@@ -392,6 +396,32 @@ fn start_client_api_server() {
         }
     });
     info!("Client API server started successfully on 0.0.0.0:9808");
+}
+
+/// 启动 Truck Scale 服务器
+fn start_truck_scale_server(pool: sqlx::PgPool) {
+    info!("Starting Truck Scale server on 0.0.0.0:9809...");
+    std::thread::spawn(move || {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build();
+        match rt {
+            Ok(runtime) => runtime.block_on(async {
+                let config = TruckScaleConfig::from_env().unwrap_or_default();
+                let pool = Arc::new(pool);
+                let mut server = TruckScaleServer::new(config, pool);
+                if let Err(e) = server.start().await {
+                    log::error!("Truck Scale server failed to start: {:?}", e);
+                    return;
+                }
+                info!("Truck Scale server running");
+            }),
+            Err(e) => {
+                log::error!("Failed to build tokio runtime for Truck Scale: {:?}", e);
+            }
+        }
+    });
+    info!("Truck Scale server started successfully on 0.0.0.0:9809");
 }
 
 /// 初始化内存监控服务
