@@ -75,7 +75,13 @@ where
                 if attempt < policy.max_attempts - 1 {
                     // 记录重试
                     // 记录重试到监控系统
-                    // TODO: 实现重试监控
+                    log::warn!(
+                        target: "retry_monitor",
+                        "[RETRY] attempt={} max_attempts={} error={}",
+                        attempt + 1,
+                        policy.max_attempts,
+                        last_error.as_ref().map(|e| e.to_string()).unwrap_or_default()
+                    );
 
                     let delay = policy.get_delay(attempt + 1);
                     tokio::time::sleep(delay).await;

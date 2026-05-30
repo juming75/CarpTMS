@@ -25,7 +25,17 @@ pub fn log_error(error: &AppError, context: &str) {
     }
 
     // 记录错误到监控系统
-    // TODO: 实现错误监控
+    // 使用 log crate 记录结构化错误日志，供外部监控系统（如 Loki、Prometheus）收集
+    // 错误格式: [ERROR] {context} error_code={code} error_type={type} message={message}
+    log::error!(
+        target: "error_monitor",
+        "[ERROR] {} error_code={:?} error_type={:?} message={} cause={:?}",
+        context,
+        error.error_code,
+        error.error_type,
+        error.message,
+        error.cause
+    );
 }
 
 // 错误转换工具

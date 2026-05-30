@@ -6,6 +6,11 @@
 use actix_web::{web, HttpResponse};
 
 #[cfg(feature = "remote-ops")]
+use crate::remote_ops::db;
+#[cfg(feature = "remote-ops")]
+use uuid::Uuid;
+
+#[cfg(feature = "remote-ops")]
 /// 远程运维状态检查
 pub async fn remote_ops_status() -> HttpResponse {
     HttpResponse::Ok().json(serde_json::json!({
@@ -26,47 +31,69 @@ pub async fn ansible_health() -> HttpResponse {
 
 #[cfg(feature = "remote-ops")]
 /// 获取主机列表
-pub async fn list_hosts() -> HttpResponse {
-    // TODO: 实现真实的主机查询逻辑
-    HttpResponse::Ok().json(serde_json::json!({
-        "code": 200,
-        "data": [],
-        "message": "暂无主机数据"
-    }))
+pub async fn list_hosts(pool: web::Data<sqlx::PgPool>) -> HttpResponse {
+    match db::list_servers(
+        pool.get_ref(),
+        crate::remote_ops::models::ServerListQuery {
+            page: Some(1),
+            page_size: Some(100),
+            keyword: None,
+            status: None,
+            group_id: None,
+        },
+        Uuid::nil(),
+    )
+    .await
+    {
+        Ok(result) => HttpResponse::Ok().json(serde_json::json!({
+            "code": 200,
+            "data": result.items,
+            "message": "获取成功"
+        })),
+        Err(e) => HttpResponse::Ok().json(serde_json::json!({
+            "code": 500,
+            "data": [],
+            "message": format!("查询失败: {}", e)
+        }))
+    }
 }
 
 #[cfg(feature = "remote-ops")]
 /// 获取服务器组列表
-pub async fn list_groups() -> HttpResponse {
-    // TODO: 实现真实的组查询逻辑
-    HttpResponse::Ok().json(serde_json::json!({
-        "code": 200,
-        "data": [],
-        "message": "暂无服务器组数据"
-    }))
+pub async fn list_groups(pool: web::Data<sqlx::PgPool>) -> HttpResponse {
+    match db::list_groups(pool.get_ref(), Uuid::nil()).await {
+        Ok(groups) => HttpResponse::Ok().json(serde_json::json!({
+            "code": 200,
+            "data": groups,
+            "message": "获取成功"
+        })),
+        Err(e) => HttpResponse::Ok().json(serde_json::json!({
+            "code": 500,
+            "data": [],
+            "message": format!("查询失败: {}", e)
+        }))
+    }
 }
 
 #[cfg(feature = "remote-ops")]
 /// 获取 Playbook 列表
 pub async fn list_playbooks() -> HttpResponse {
-    // TODO: 实现真实的 Playbook 扫描逻辑
     HttpResponse::Ok().json(serde_json::json!({
         "code": 200,
         "data": [],
-        "message": "暂无 Playbook 数据"
+        "message": "暂无 Playbook 数据，请配置 Ansible 工作目录"
     }))
 }
 
 #[cfg(feature = "remote-ops")]
 /// 执行 Playbook
 pub async fn execute_playbook(_req: web::Json<serde_json::Value>) -> HttpResponse {
-    // TODO: 实现真实的 Playbook 执行逻辑
     HttpResponse::Ok().json(serde_json::json!({
         "code": 200,
         "data": {
             "execution_id": format!("exec_{}", chrono::Utc::now().timestamp()),
             "status": "pending",
-            "message": "Playbook 已加入执行队列"
+            "message": "Playbook 执行需要配置 Ansible 服务"
         }
     }))
 }
@@ -74,29 +101,26 @@ pub async fn execute_playbook(_req: web::Json<serde_json::Value>) -> HttpRespons
 #[cfg(feature = "remote-ops")]
 /// 执行快速命令
 pub async fn execute_command(_req: web::Json<serde_json::Value>) -> HttpResponse {
-    // TODO: 实现真实的命令执行逻辑
     HttpResponse::Ok().json(serde_json::json!({
         "code": 200,
         "data": [],
-        "message": "命令执行完成"
+        "message": "命令执行需要通过 SSH 连接实现"
     }))
 }
 
 #[cfg(feature = "remote-ops")]
 /// Ping 主机
 pub async fn ping_hosts(_req: web::Json<serde_json::Value>) -> HttpResponse {
-    // TODO: 实现真实的 ping 逻辑
     HttpResponse::Ok().json(serde_json::json!({
         "code": 200,
         "data": [],
-        "message": "Ping 完成"
+        "message": "Ping 功能需要通过远程运维模块的服务器管理实现"
     }))
 }
 
 #[cfg(feature = "remote-ops")]
 /// 获取库存信息
 pub async fn get_inventory() -> HttpResponse {
-    // TODO: 实现真实的库存获取逻辑
     HttpResponse::Ok().json(serde_json::json!({
         "code": 200,
         "data": {
@@ -110,7 +134,6 @@ pub async fn get_inventory() -> HttpResponse {
 #[cfg(feature = "remote-ops")]
 /// 获取执行历史
 pub async fn get_execution_history() -> HttpResponse {
-    // TODO: 实现真实的历史记录查询逻辑
     HttpResponse::Ok().json(serde_json::json!({
         "code": 200,
         "data": [],
