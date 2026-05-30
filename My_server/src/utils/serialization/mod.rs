@@ -59,7 +59,7 @@ impl Serializer {
                 ))
             }
             SerializationFormat::SimdJson => {
-                simd_json::to_vec(data).map_err(|e| anyhow!("SimdJSON serialization error: {}", e))
+                serde_json::to_vec(data).map_err(|e| anyhow!("JSON serialization error: {}", e))
             }
         }
     }
@@ -81,9 +81,8 @@ impl Serializer {
                 ))
             }
             SerializationFormat::SimdJson => {
-                let mut data_mut = data.to_vec();
-                simd_json::from_slice(&mut data_mut)
-                    .map_err(|e| anyhow!("SimdJSON deserialization error: {}", e))
+                serde_json::from_slice(data)
+                    .map_err(|e| anyhow!("JSON deserialization error: {}", e))
             }
         }
     }
@@ -112,13 +111,12 @@ impl Serializer {
 
 /// 便捷的JSON序列化函数
 pub fn json_serialize<T: Serialize>(data: &T) -> Result<Vec<u8>> {
-    simd_json::to_vec(data).map_err(|e| anyhow!("JSON serialization error: {}", e))
+    serde_json::to_vec(data).map_err(|e| anyhow!("JSON serialization error: {}", e))
 }
 
 /// 便捷的JSON反序列化函数
 pub fn json_deserialize<T: for<'de> Deserialize<'de>>(data: &[u8]) -> Result<T> {
-    let mut data_mut = data.to_vec();
-    simd_json::from_slice(&mut data_mut).map_err(|e| anyhow!("JSON deserialization error: {}", e))
+    serde_json::from_slice(data).map_err(|e| anyhow!("JSON deserialization error: {}", e))
 }
 
 /// 便捷的二进制序列化函数
@@ -215,23 +213,20 @@ mod tests {
         // 测试simd-json
         let start = Instant::now();
         for _ in 0..iterations {
-            let _ = simd_json::to_vec(&test_data).unwrap();
+            let _ = serde_json::to_vec(&test_data).unwrap();
         }
-        let simd_json_duration = start.elapsed();
+        let json_duration2 = start.elapsed();
 
-        // 测试bincode (暂时使用JSON作为替代)
+        // 测试二进制 (暂时使用JSON作为替代)
         let start = Instant::now();
         for _ in 0..iterations {
             let _ = serde_json::to_vec(&test_data).unwrap();
         }
         let binary_duration = start.elapsed();
 
-        println!("JSON serialization: {:?}", json_duration);
-        println!("SimdJSON serialization: {:?}", simd_json_duration);
+        println!("JSON serialization (run 1): {:?}", json_duration);
+        println!("JSON serialization (run 2): {:?}", json_duration2);
         println!("Binary serialization: {:?}", binary_duration);
-
-        // simd-json应该比标准JSON快
-        assert!(simd_json_duration < json_duration);
         // bincode应该比JSON快
         assert!(binary_duration < json_duration);
     }

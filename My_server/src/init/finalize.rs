@@ -4,10 +4,13 @@
 
 use log::{info, warn};
 use std::sync::Arc;
+#[cfg(feature = "ai")]
 use std::sync::Mutex;
 use std::time::Duration;
 
+#[cfg(feature = "ai")]
 use crate::ai::qwen3_5::gguf_loader::Qwen3_5GGufLoader;
+#[cfg(feature = "ai")]
 use crate::ai::qwen3_5::pipeline::Qwen3_5Pipeline;
 use crate::application::services::alert_service::AlertApplicationService;
 use crate::application::services::device_service::DeviceServiceImpl;
@@ -57,6 +60,7 @@ pub struct ServerState {
     pub report_service: Arc<crate::bff::reports::ReportService>,
     pub template_engine: Arc<crate::bff::templates::ReportTemplateEngine>,
     pub video_service: Arc<crate::video::VideoService>,
+    #[cfg(feature = "ai")]
     pub ai_service_state: Arc<crate::ai::routes::AiServiceState>,
     pub ws_app_state: Arc<crate::gateway::websocket_server::WsAppState>,
     pub driver_service: Arc<DriverUseCases>,
@@ -171,11 +175,11 @@ pub async fn finalize_setup(
     // 初始化WebSocket应用状态
     let ws_app_state = Arc::new(crate::gateway::websocket_server::WsAppState::new());
 
-    // 注册 Qwen3.5 GatedDeltaNet 架构
-    Qwen3_5GGufLoader::register();
-
-    // 初始化AI服务（Qwen3.5纯本地推理）
-    let ai_service_state = init_ai_service();
+        #[cfg(feature = "ai")]
+    let ai_service_state = {
+        Qwen3_5GGufLoader::register();
+        init_ai_service()
+    };
 
     // 初始化司机服务
     let driver_repository: Arc<dyn DriverRepository + Send + Sync> =
@@ -330,6 +334,7 @@ pub async fn finalize_setup(
         report_service,
         template_engine,
         video_service,
+        #[cfg(feature = "ai")]
         ai_service_state,
         ws_app_state,
         driver_service,
@@ -424,6 +429,7 @@ async fn init_resource_alert() {
 }
 
 /// 初始化 AI 服务（Qwen3.5 Candle 纯本地推理）
+#[cfg(feature = "ai")]
 fn init_ai_service() -> Arc<crate::ai::routes::AiServiceState> {
     let pipeline = Qwen3_5Pipeline::new();
     Arc::new(crate::ai::routes::AiServiceState {

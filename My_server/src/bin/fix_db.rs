@@ -1,12 +1,11 @@
 use dotenv::dotenv;
 use sqlx::postgres::PgPoolOptions;
+use std::path::Path;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // 加载 .env 文件
     dotenv().ok();
 
-    // 强制使用正确的数据库连接
     let database_url = "postgres://postgres:123@localhost:5432/CarpTMS_db".to_string();
 
     tracing::info!(database = %database_url, "数据库连接");
@@ -19,22 +18,26 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     tracing::info!("数据库连接成功");
 
-    // 执行数据库修复脚本
-    let drivers_sql = include_str!("../../migrations/20260101000034_fix_drivers_table.sql");
-    let comprehensive_sql =
-        include_str!("../../migrations/20260101000035_comprehensive_db_fix.sql");
-    let group_templates_sql =
-        include_str!("../../migrations/20260101000036_create_group_templates.sql");
+    let migrations_dir = Path::new("migrations");
+    let scripts = [
+        ("修复 drivers 表", "20260101000034_fix_drivers_table.sql"),
+        ("修复综合数据库表", "20260101000035_comprehensive_db_fix.sql"),
+        ("创建组织模板表", "20260101000036_create_group_templates.sql"),
+    ];
 
     tracing::info!("开始执行数据库修复脚本...");
-    tracing::info!("=== 修复 drivers 表 ===");
-    execute_sql_batch(drivers_sql, &pool).await;
-
-    tracing::info!("=== 修复综合数据库表 ===");
-    execute_sql_batch(comprehensive_sql, &pool).await;
-
-    tracing::info!("=== 创建组织模板表 ===");
-    execute_sql_batch(group_templates_sql, &pool).await;
+    for (label, filename) in &scripts {
+        let path = migrations_dir.join(filename);
+        match tokio::fs::read_to_string(&path).await {
+            Ok(sql) => {
+                tracing::info!("=== {} ===", label);
+                execute_sql_batch(&sql, &pool).await;
+            }
+            Err(e) => {
+                tracing::warn!("跳过 {}: 文件 {} 不存在 ({})", label, path.display(), e);
+            }
+        }
+    }
 
     tracing::info!("数据库修复脚本执行完成");
 
@@ -43,7 +46,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 async fn execute_sql_batch(sql: &str, pool: &sqlx::PgPool) {
-    // 分割SQL语句并逐条执行
     let statements: Vec<&str> = sql.split(';').collect();
     let mut executed = 0;
     let mut errors = 0;
@@ -59,7 +61,6 @@ async fn execute_sql_batch(sql: &str, pool: &sqlx::PgPool) {
                 executed += 1;
             }
             Err(e) => {
-                // 忽略"已存在"的错误
                 if e.to_string().contains("already exists")
                     || e.to_string().contains("duplicate key")
                     || (e.to_string().contains("column") && e.to_string().contains("exists"))

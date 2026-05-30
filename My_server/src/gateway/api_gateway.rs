@@ -39,15 +39,17 @@ impl ApiGateway {
             let circuit_breaker = config.circuit_breaker.clone();
             let server_state = config.server_state.clone();
 
-            App::new()
+            let app = App::new()
                 // Add data to the app
                 .app_data(web::Data::new(server_state.pool.clone()))
                 .app_data(web::Data::new(server_state.ws_app_state.clone()))
                 .app_data(web::Data::new(server_state.vehicle_aggregator.clone()))
                 .app_data(web::Data::new(server_state.report_service.clone()))
                 .app_data(web::Data::new(server_state.template_engine.clone()))
-                .app_data(web::Data::new(server_state.video_service.clone()))
-                .app_data(web::Data::new(server_state.ai_service_state.clone()))
+                .app_data(web::Data::new(server_state.video_service.clone()));
+            #[cfg(feature = "ai")]
+            let app = app.app_data(web::Data::new(server_state.ai_service_state.clone()));
+            let app = app
                 .app_data(web::Data::new(server_state.datasource_manager.clone()))
                 .app_data(web::Data::new(server_state.driver_service.clone()))
                 .app_data(web::Data::new(server_state.department_service.clone()))
@@ -86,7 +88,8 @@ impl ApiGateway {
                 .wrap(crate::middleware::metrics::MetricsMiddleware::new())
                 .wrap(actix_web::middleware::Logger::default())  // Logger放在最后，避免干扰WebSocket
                 // Configure all routes
-                .configure(configure_routes)
+                .configure(configure_routes);
+            app
         })
         .bind(&config.address)?
         .run()

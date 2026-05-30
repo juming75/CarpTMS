@@ -12,6 +12,7 @@ use actix_web_httpauth::middleware::HttpAuthentication;
 // 导出子路由模块
 pub mod adapter;
 pub mod alerts;
+pub mod api_response;
 pub mod audit;
 pub mod auth;
 pub mod clean_vehicles;

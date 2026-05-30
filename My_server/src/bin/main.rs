@@ -134,14 +134,18 @@ async fn main() -> std::io::Result<()> {
             .allow_any_header()
             .max_age(3600);
 
-        App::new()
+        let app = App::new()
             .app_data(web::Data::new(server_state.pool.clone()))
             .app_data(web::Data::new(server_state.ws_app_state.clone()))
             .app_data(web::Data::new(server_state.vehicle_aggregator.clone()))
             .app_data(web::Data::new(server_state.report_service.clone()))
             .app_data(web::Data::new(server_state.template_engine.clone()))
-            .app_data(web::Data::new(server_state.video_service.clone()))
-            .app_data(web::Data::new(server_state.ai_service_state.clone()))
+            .app_data(web::Data::new(server_state.video_service.clone()));
+
+        #[cfg(feature = "ai")]
+        let app = app.app_data(web::Data::new(server_state.ai_service_state.clone()));
+
+        let app = app
             .app_data(web::Data::new(server_state.datasource_manager.clone()))
             .app_data(web::Data::new(server_state.driver_service.clone()))
             .app_data(web::Data::new(server_state.department_service.clone()))
@@ -169,7 +173,8 @@ async fn main() -> std::io::Result<()> {
             .app_data(web::PayloadConfig::new(32 * 1024 * 1024))
             .wrap(cors)
             .wrap(middleware::Logger::default())
-            .configure(carptms::routes::configure_routes)
+            .configure(carptms::routes::configure_routes);
+        app
     })
     .bind(&bind_addr)
     {

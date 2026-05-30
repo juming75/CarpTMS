@@ -1,4 +1,4 @@
-﻿import { defineConfig, loadEnv } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import { resolve } from 'path';
 
@@ -88,9 +88,7 @@ export default defineConfig(({ mode }) => {
             ui: ['element-plus', '@element-plus/icons-vue'],
             charts: ['echarts'],
             map: ['ol'],
-            network: ['axios', 'dayjs'],
-            video: ['flv.js'],
-            terminal: ['@xterm/xterm', '@xterm/addon-fit', '@xterm/addon-web-links'],
+            network: ['axios'],
           },
         },
       },
@@ -109,7 +107,6 @@ export default defineConfig(({ mode }) => {
         'echarts',
         'ol',
         'axios',
-        'dayjs',
         'dompurify',
       ],
       exclude: ['AMap'],
