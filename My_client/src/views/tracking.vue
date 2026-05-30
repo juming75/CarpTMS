@@ -585,11 +585,10 @@ const loadLoadAnalysisData = async () => {
   
   loading.loadAnalysis = true;
   try {
-    // 模拟数据
-    loadAnalysisData.value = Array.from({ length: 24 }, (_, i) => ({
-      time: `${i}:00`,
-      weight: Math.random() * 5 + 10,
-    }));
+    const res = await api.get('/api/tracking/load-analysis', {
+      params: { dateRange: loadAnalysisForm.dateRange, vehicleId: loadAnalysisForm.vehicleId },
+    });
+    loadAnalysisData.value = res.data?.data || [];
     ElMessage.success('获取数据成功');
   } catch (error) {
     logger.error('获取载重分析数据失败:', error);
@@ -608,15 +607,10 @@ const loadLoadingPositionData = async () => {
   
   loading.loadingPosition = true;
   try {
-    // 模拟数据
-    loadingPositionList.value = Array.from({ length: 10 }, (_, i) => ({
-      id: i + 1,
-      vehicle_id: loadingPositionForm.vehicleId,
-      license_plate: vehicles.value.find(v => v.vehicle_id === loadingPositionForm.vehicleId)?.license_plate || '',
-      type: i % 2 === 0 ? 'loading' : 'unloading',
-      location: `位置${i + 1}`,
-      time: new Date().toISOString(),
-    }));
+    const res = await api.get('/api/tracking/loading-positions', {
+      params: { dateRange: loadingPositionForm.dateRange, vehicleId: loadingPositionForm.vehicleId },
+    });
+    loadingPositionList.value = res.data?.data || [];
     ElMessage.success('获取数据成功');
   } catch (error) {
     logger.error('获取装卸位置数据失败:', error);
@@ -635,16 +629,10 @@ const loadLoadingTripsData = async () => {
   
   loading.loadingTrips = true;
   try {
-    // 模拟数据
-    loadingTripsList.value = Array.from({ length: 5 }, (_, i) => ({
-      trip_id: i + 1,
-      vehicle_id: loadingTripsForm.vehicleId,
-      license_plate: vehicles.value.find(v => v.vehicle_id === loadingTripsForm.vehicleId)?.license_plate || '',
-      start_time: new Date().toISOString(),
-      end_time: new Date().toISOString(),
-      loading_count: Math.floor(Math.random() * 3) + 1,
-      unloading_count: Math.floor(Math.random() * 3) + 1,
-    }));
+    const res = await api.get('/api/tracking/loading-trips', {
+      params: { dateRange: loadingTripsForm.dateRange, vehicleId: loadingTripsForm.vehicleId },
+    });
+    loadingTripsList.value = res.data?.data || [];
     ElMessage.success('获取数据成功');
   } catch (error) {
     logger.error('获取装卸趟次数据失败:', error);
@@ -663,15 +651,10 @@ const loadTrackDataNew = async () => {
   
   loading.trackData = true;
   try {
-    // 模拟数据
-    trackDataList.value = Array.from({ length: 20 }, (_, i) => ({
-      id: i + 1,
-      vehicle_id: trackDataForm.vehicleId,
-      latitude: 39.9 + Math.random() * 0.1,
-      longitude: 116.4 + Math.random() * 0.1,
-      speed: Math.random() * 60,
-      timestamp: new Date().toISOString(),
-    }));
+    const res = await api.get('/api/tracking/track-data', {
+      params: { dateRange: trackDataForm.dateRange, vehicleId: trackDataForm.vehicleId },
+    });
+    trackDataList.value = res.data?.data || [];
     ElMessage.success('获取数据成功');
   } catch (error) {
     logger.error('获取轨迹数据失败:', error);
@@ -690,16 +673,10 @@ const loadTransportJobData = async () => {
   
   loading.transportJob = true;
   try {
-    // 模拟数据
-    transportJobList.value = Array.from({ length: 8 }, (_, i) => ({
-      job_id: i + 1,
-      vehicle_id: transportJobForm.vehicleId,
-      license_plate: vehicles.value.find(v => v.vehicle_id === transportJobForm.vehicleId)?.license_plate || '',
-      start_location: `起点${i + 1}`,
-      end_location: `终点${i + 1}`,
-      start_time: new Date().toISOString(),
-      end_time: new Date().toISOString(),
-    }));
+    const res = await api.get('/api/tracking/transport-jobs', {
+      params: { dateRange: transportJobForm.dateRange, vehicleId: transportJobForm.vehicleId },
+    });
+    transportJobList.value = res.data?.data || [];
     ElMessage.success('获取数据成功');
   } catch (error) {
     logger.error('获取运输作业数据失败:', error);
@@ -718,17 +695,10 @@ const loadAlarmEventData = async () => {
   
   loading.alarmEvent = true;
   try {
-    // 模拟数据
-    const alarmTypes = ['speeding', 'overload', 'deviation'];
-    alarmEventList.value = Array.from({ length: 12 }, (_, i) => ({
-      alarm_id: i + 1,
-      vehicle_id: alarmEventForm.vehicleId,
-      license_plate: vehicles.value.find(v => v.vehicle_id === alarmEventForm.vehicleId)?.license_plate || '',
-      alarm_type: alarmTypes[i % 3],
-      alarm_message: `告警信息${i + 1}`,
-      alarm_time: new Date().toISOString(),
-      status: i % 2 === 0 ? 'resolved' : 'unresolved',
-    }));
+    const res = await api.get('/api/tracking/alarm-events', {
+      params: { dateRange: alarmEventForm.dateRange, vehicleId: alarmEventForm.vehicleId },
+    });
+    alarmEventList.value = res.data?.data || [];
     ElMessage.success('获取数据成功');
   } catch (error) {
     logger.error('获取告警事件数据失败:', error);
@@ -793,16 +763,14 @@ const loadTrackData = async () => {
 
   loading.track = true;
   try {
-    // 模拟数据
-    playbackData.value = Array.from({ length: 50 }, (_, i) => ({
-      time: new Date(Date.now() - (50 - i) * 60000).toISOString(),
-      latitude: 39.9 + Math.random() * 0.1,
-      longitude: 116.4 + Math.random() * 0.1,
-      speed: Math.random() * 60,
-      direction: Math.random() * 360,
-      address: `地址${i + 1}`,
-      license_plate: vehicles.value.find(v => v.vehicle_id === playbackForm.vehicleId)?.license_plate || '',
-    }));
+    const res = await api.get('/api/tracking/playback', {
+      params: {
+        vehicleId: playbackForm.vehicleId,
+        startTime: playbackForm.startTime,
+        endTime: playbackForm.endTime,
+      },
+    });
+    playbackData.value = res.data?.data || [];
 
     if (playbackData.value.length > 0) {
       drawTrack();

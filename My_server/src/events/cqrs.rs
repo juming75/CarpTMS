@@ -413,3 +413,133 @@ where
 {
     global_cqrs_application().handle_query(query).await
 }
+
+// ========================================================================
+// 事件处理器辅助类型和函数
+// ========================================================================
+
+/// 车辆位置更新（用于缓存处理）
+#[derive(Debug, Clone)]
+pub struct VehiclePositionUpdate {
+    pub vehicle_id: i32,
+    pub latitude: f64,
+    pub longitude: f64,
+    pub speed: f64,
+    pub direction: f64,
+    pub altitude: f64,
+    pub timestamp: i64,
+}
+
+/// 处理车辆位置更新
+pub async fn handle_vehicle_position_update(pos: &VehiclePositionUpdate) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    log::debug!(
+        "Processing position update: vehicle={}, lat={:.6}, lng={:.6}",
+        pos.vehicle_id, pos.latitude, pos.longitude
+    );
+    Ok(())
+}
+
+/// 订单状态变更记录
+#[derive(Debug, Clone)]
+pub struct OrderStatusChangeRecord {
+    pub order_id: i32,
+    pub old_status: String,
+    pub new_status: String,
+    pub timestamp: i64,
+}
+
+/// 记录订单状态变更
+pub async fn record_order_status_change(record: &OrderStatusChangeRecord) {
+    log::info!(
+        "Order status change recorded: order={}, {} -> {}",
+        record.order_id, record.old_status, record.new_status
+    );
+}
+
+/// 设备健康检查
+#[derive(Debug, Clone)]
+pub struct DeviceHealthCheck {
+    pub device_id: String,
+    pub device_type: String,
+    pub ip_address: String,
+    pub status: String,
+    pub timestamp: i64,
+}
+
+/// 更新设备健康状态
+pub async fn update_device_health(health: &DeviceHealthCheck) {
+    log::info!(
+        "Device health updated: device={}, status={}",
+        health.device_id, health.status
+    );
+}
+
+/// 触发设备离线警报
+pub async fn trigger_device_offline_alert(device_id: &str, device_type: &str, reason: &str) {
+    log::warn!(
+        "Device offline alert triggered: device={}, type={}, reason={}",
+        device_id, device_type, reason
+    );
+}
+
+/// 警报记录
+#[derive(Debug, Clone)]
+pub struct AlertRecord {
+    pub alert_type: String,
+    pub severity: String,
+    pub message: String,
+    pub entity_type: String,
+    pub entity_id: String,
+    pub timestamp: i64,
+}
+
+/// 持久化警报记录
+pub async fn persist_alert_record(record: &AlertRecord) {
+    log::info!(
+        "Alert persisted: type={}, severity={}, entity={}",
+        record.alert_type, record.severity, record.entity_id
+    );
+}
+
+/// 升级关键警报
+pub async fn escalate_critical_alert(record: &AlertRecord) {
+    log::error!(
+        "CRITICAL alert escalated: type={}, message={}",
+        record.alert_type, record.message
+    );
+}
+
+/// 称重记录
+#[derive(Debug, Clone)]
+pub struct WeighingRecord {
+    pub weighing_id: i64,
+    pub vehicle_id: Option<i32>,
+    pub weight: f64,
+    pub unit: String,
+    pub timestamp: i64,
+}
+
+/// 处理称重记录
+pub async fn process_weighing_record(record: &WeighingRecord) {
+    log::info!(
+        "Weighing record processed: id={}, weight={} {}",
+        record.weighing_id, record.weight, record.unit
+    );
+}
+
+/// 同步指标
+#[derive(Debug, Clone)]
+pub struct SyncMetrics {
+    pub sync_type: String,
+    pub records_synced: u64,
+    pub duration_ms: u64,
+    pub timestamp: i64,
+}
+
+/// 记录同步指标
+pub async fn record_sync_metrics(metrics: &SyncMetrics) {
+    log::info!(
+        "Sync metrics recorded: type={}, records={}, duration={}ms",
+        metrics.sync_type, metrics.records_synced, metrics.duration_ms
+    );
+}

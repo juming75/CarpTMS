@@ -4,7 +4,7 @@ use serde_json::json;
 use sqlx::Row;
 
 use crate::errors::{success_response, AppResult};
-use crate::models::ReportTemplate;
+use crate::domain::entities::extras::ReportTemplate;
 use crate::schemas::ReportGenerateRequest;
 
 #[derive(Debug, Deserialize)]

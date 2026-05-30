@@ -54,3 +54,6 @@ pub mod openapi_platform;
 
 // 审计日志实体
 pub mod audit_log;
+
+// 补充实体（从 models.rs 迁移）
+pub mod extras;

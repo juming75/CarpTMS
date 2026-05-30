@@ -516,7 +516,7 @@ impl DataManager {
                             .await?;
 
                         // 3. 更新Redis缓存
-                        let location = crate::models::VehicleRealtimeLocation {
+                        let location = crate::domain::entities::extras::VehicleRealtimeLocation {
                             id: 0,
                             vehicle_id,
                             latitude,

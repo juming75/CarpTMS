@@ -3,7 +3,7 @@ use log::error;
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 
-use crate::models::AuditLog;
+use crate::domain::entities::audit_log::AuditLog;
 
 // 分页参数结构体
 #[derive(Debug, Serialize, Deserialize)]

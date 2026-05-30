@@ -2,7 +2,8 @@
 // 提供车辆相关数据的高性能缓存
 
 use crate::cache::{CacheKey, CacheManager};
-use crate::models::{Vehicle, VehicleRealtimeLocation};
+use crate::models::Vehicle;
+use crate::domain::entities::extras::VehicleRealtimeLocation;
 use anyhow::{anyhow, Result};
 use futures::future::join_all;
 use std::time::Duration;
