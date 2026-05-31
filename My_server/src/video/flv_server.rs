@@ -30,7 +30,7 @@ enum FlvTagType {
 /// 管理所有活跃的FLV流订阅者
 pub struct FlvStreamManager {
     /// 流订阅者 (stream_id -> 订阅者列表)
-    subscribers: Arc<RwLock<HashMap<String, Vec<mpsc::UnboundedSender<FlvData>>>>>,
+    subscribers: Arc<RwLock<HashMap<String, Vec<mpsc::Sender<FlvData>>>>>,
     /// 流统计信息
     stats: Arc<RwLock<FlvStreamStats>>,
 }
@@ -68,8 +68,8 @@ impl FlvStreamManager {
 
     /// 订阅FLV流
     /// 返回接收器用于接收FLV数据
-    pub async fn subscribe(&self, stream_id: &str) -> mpsc::UnboundedReceiver<FlvData> {
-        let (tx, rx) = mpsc::unbounded_channel();
+    pub async fn subscribe(&self, stream_id: &str) -> mpsc::Receiver<FlvData> {
+        let (tx, rx) = mpsc::channel(512);
 
         let mut subs = self.subscribers.write().await;
         subs.entry(stream_id.to_string())
@@ -92,7 +92,7 @@ impl FlvStreamManager {
     }
 
     /// 取消订阅
-    pub async fn unsubscribe(&self, stream_id: &str, sender: &mpsc::UnboundedSender<FlvData>) {
+    pub async fn unsubscribe(&self, stream_id: &str, sender: &mpsc::Sender<FlvData>) {
         let mut subs = self.subscribers.write().await;
         if let Some(subscribers) = subs.get_mut(stream_id) {
             // 使用指针比较来找到要移除的 sender
@@ -125,7 +125,7 @@ impl FlvStreamManager {
 
             let mut removed = Vec::new();
             for (i, subscriber) in subscribers.iter().enumerate() {
-                if subscriber.send(flv_data.clone()).is_err() {
+                if subscriber.send(flv_data.clone()).await.is_err() {
                     removed.push(i);
                 }
             }
@@ -236,7 +236,7 @@ impl Default for FlvStreamManager {
 
 /// FLV流响应
 struct FlvStreamResponse {
-    receiver: mpsc::UnboundedReceiver<FlvData>,
+    receiver: mpsc::Receiver<FlvData>,
     first_frame_sent: bool,
 }
 

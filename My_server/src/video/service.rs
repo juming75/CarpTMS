@@ -7,7 +7,7 @@ use super::{
     StreamType, VideoFrame, VideoFrameType,
 };
 use crate::protocols::jt1078::VideoDataType;
-use log::{error, info, warn};
+use tracing::{error, info, warn};
 use std::sync::Arc;
 use tokio::sync::RwLock;
 

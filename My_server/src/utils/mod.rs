@@ -6,6 +6,7 @@ pub mod key_rotation;
 pub mod log;
 pub mod password;
 pub mod permissions;
+pub mod safe_query_builder;
 pub mod secret_manager;
 pub mod serialization;
 pub mod validation;

@@ -35,6 +35,12 @@ app.config.errorHandler = (err, instance, info) => {
   logger.error('Error Info:', info);
 };
 
+app.config.warnHandler = (msg, instance, trace) => {
+  if (import.meta.env.DEV) {
+    console.warn('[Vue Warn]', msg, trace);
+  }
+};
+
 window.addEventListener('unhandledrejection', (event) => {
   if (isResizeObserverLoopError(event.reason)) {
     event.preventDefault();

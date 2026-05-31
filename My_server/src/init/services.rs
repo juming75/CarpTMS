@@ -171,8 +171,7 @@ pub async fn start_data_sync_service(pool: &PgPool) {
 ///
 /// # 返回值
 /// - `Arc<crate::video::VideoService>` - 视频服务
-pub async fn start_video_service() -> Arc<crate::video::VideoService> {
-    // 仅在需要时启动视频服务
+pub async fn start_video_service() -> Result<Arc<crate::video::VideoService>, Box<dyn std::error::Error>> {
     let video_enabled = std::env::var("VIDEO_SERVICE_ENABLED")
         .ok()
         .and_then(|s| s.parse::<bool>().ok())
@@ -197,47 +196,40 @@ pub async fn start_video_service() -> Arc<crate::video::VideoService> {
                 });
 
                 info!("Video service initialized successfully");
-                service
+                Ok(service)
             }
             Err(e) => {
                 warn!(
                     "Failed to initialize video service: {}. Video features will be disabled.",
                     e
                 );
-                // 创建一个禁用的视频服务
                 match crate::video::VideoService::new(crate::video::VideoConfig {
                     enabled: false,
                     ..Default::default()
                 }) {
-                    Ok(service) => Arc::new(service),
+                    Ok(service) => Ok(Arc::new(service)),
                     Err(create_err) => {
                         error!(
-                            "Failed to create disabled video service: {}. Using minimal fallback.",
+                            "Failed to create disabled video service: {}. Video service unavailable.",
                             create_err
                         );
-                        // 使用expect替代unwrap，提供更清晰的错误信息
-                        Arc::new(crate::video::VideoService::new(crate::video::VideoConfig::default()).unwrap_or_else(|fallback_err| {
-                            panic!("Video service creation failed completely: {}. Check video config and dependencies.", fallback_err)
-                        }))
+                        Err(format!("Video service creation failed: {}", create_err).into())
                     }
                 }
             }
         }
     } else {
-        // 创建一个禁用的视频服务
         match crate::video::VideoService::new(crate::video::VideoConfig {
             enabled: false,
             ..Default::default()
         }) {
-            Ok(service) => Arc::new(service),
+            Ok(service) => Ok(Arc::new(service)),
             Err(create_err) => {
                 error!(
-                    "Failed to create disabled video service: {}. Using minimal fallback.",
+                    "Failed to create disabled video service: {}. Video service unavailable.",
                     create_err
                 );
-                Arc::new(crate::video::VideoService::new(crate::video::VideoConfig::default()).unwrap_or_else(|fallback_err| {
-                    panic!("Video service creation failed completely: {}. Check video config and dependencies.", fallback_err)
-                }))
+                Err(format!("Video service creation failed: {}", create_err).into())
             }
         }
     }

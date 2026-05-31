@@ -213,8 +213,4 @@ impl RecycleHandler {
     }
 }
 
-impl Default for RecycleHandler {
-    fn default() -> Self {
-        panic!("RecycleHandler requires a database connection")
-    }
-}
+

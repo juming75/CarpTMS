@@ -2,7 +2,7 @@
 // 通过多种渠道推送报警消息
 
 use actix::prelude::*;
-use log::{debug, error, info, warn};
+use tracing::{debug, error, info, warn};
 use serde::{Deserialize, Serialize};
 
 use super::service::AlarmRecord;

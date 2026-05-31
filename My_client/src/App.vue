@@ -1,7 +1,9 @@
 <template>
   <el-config-provider :locale="zhCn">
     <div id="app">
-      <router-view />
+      <ErrorBoundary>
+        <router-view />
+      </ErrorBoundary>
     </div>
   </el-config-provider>
 </template>
@@ -9,6 +11,7 @@
 <script setup lang="ts">
 import { onMounted } from 'vue';
 import zhCn from 'element-plus/dist/locale/zh-cn.mjs';
+import ErrorBoundary from './components/ErrorBoundary.vue';
 
 onMounted(() => {
   logger.debug('CarpTMS Client started');

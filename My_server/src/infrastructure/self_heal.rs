@@ -11,7 +11,7 @@
 //! 4. **进程守护**: 写入心跳文件供外部看门狗检测，支持优雅关闭
 //! 5. **状态报告**: 提供结构化健康数据给 /api/health/enhanced
 
-use log::{info, warn, trace};
+use tracing::{info, warn, trace};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;

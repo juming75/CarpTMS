@@ -171,14 +171,16 @@ impl QueryOptimizer {
         let effective_page_size = page_size.min(self.config.max_page_size).max(1);
         let offset = (page.saturating_sub(1)) * effective_page_size;
 
-        // Get total count
         let count_query = format!("SELECT COUNT(*) FROM ({}) AS count_query", query);
-        let total_count: i64 = sqlx::query_scalar(&count_query)
+        let mut count_sqlx_query = sqlx::query_scalar::<_, i64>(&count_query);
+        for param in parameters {
+            count_sqlx_query = count_sqlx_query.bind(param);
+        }
+        let total_count: i64 = count_sqlx_query
             .fetch_one(&self.pool)
             .await
             .map_err(QueryOptimizationError::DatabaseError)?;
 
-        // Get paginated data
         let paginated_query = format!("{} LIMIT {} OFFSET {}", query, effective_page_size, offset);
 
         let data = self
@@ -208,6 +210,19 @@ impl QueryOptimizer {
     ) -> Result<u64, QueryOptimizationError> {
         if values.is_empty() {
             return Ok(0);
+        }
+
+        if !is_safe_identifier(table_name) {
+            return Err(QueryOptimizationError::InvalidIdentifier(format!(
+                "Invalid table name: {}", table_name
+            )));
+        }
+        for col in columns {
+            if !is_safe_identifier(col) {
+                return Err(QueryOptimizationError::InvalidIdentifier(format!(
+                    "Invalid column name: {}", col
+                )));
+            }
         }
 
         let mut total_inserted = 0u64;
@@ -684,6 +699,13 @@ pub enum QueryOptimizationError {
 
     #[error("Cache error: {0}")]
     CacheError(String),
+
+    #[error("Invalid SQL identifier: {0}")]
+    InvalidIdentifier(String),
+}
+
+fn is_safe_identifier(name: &str) -> bool {
+    !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
 // Convenience functions

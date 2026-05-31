@@ -230,7 +230,21 @@ impl SystemMonitor {
                 "finance_invoices",
             ];
 
+            const ALLOWED_TABLES: &[&str] = &[
+                "vehicles",
+                "drivers",
+                "weighing_records",
+                "users",
+                "orders",
+                "finance_costs",
+                "finance_invoices",
+            ];
+
             for table in tables {
+                if !ALLOWED_TABLES.contains(&table) || !table.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+                    tracing::warn!("System monitor: skipping unvalidated table name: {}", table);
+                    continue;
+                }
                 let count_query = format!("SELECT COUNT(*) FROM {}", table);
                 if let Ok(count) = sqlx::query_scalar::<_, i64>(&count_query)
                     .fetch_one(&pool)

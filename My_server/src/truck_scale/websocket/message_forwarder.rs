@@ -17,7 +17,7 @@ struct WebSocketConnection {
     /// 设备ID
     device_id: Option<String>,
     /// 发送通道
-    sender: mpsc::UnboundedSender<UnifiedMessage>,
+    sender: mpsc::Sender<UnifiedMessage>,
 }
 
 /// WebSocket 消息转发器
@@ -25,23 +25,23 @@ pub struct WebSocketMessageForwarder {
     /// 所有连接
     connections: Arc<RwLock<HashMap<String, WebSocketConnection>>>,
     /// 消息广播通道
-    broadcast_tx: mpsc::UnboundedSender<UnifiedMessage>,
+    broadcast_tx: mpsc::Sender<UnifiedMessage>,
 }
 
 impl WebSocketMessageForwarder {
     /// 创建新的 WebSocket 消息转发器
     pub fn new() -> Self {
-        let (broadcast_tx, mut broadcast_rx) = mpsc::unbounded_channel::<UnifiedMessage>();
+        let (broadcast_tx, mut broadcast_rx) = mpsc::channel::<UnifiedMessage>(512);
         let connections = Arc::new(RwLock::new(HashMap::<String, WebSocketConnection>::new()));
 
-        // 启动广播任务
         let connections_clone = connections.clone();
         tokio::spawn(async move {
             while let Some(message) = broadcast_rx.recv().await {
-                // 广播消息到所有连接
                 let connections = connections_clone.read().await;
                 for conn in connections.values() {
-                    let _ = conn.sender.send(message.clone());
+                    if let Err(e) = conn.sender.send(message.clone()).await {
+                        log::warn!("Failed to send message to connection {}: {}", conn.session_id, e);
+                    }
                 }
             }
         });
@@ -59,8 +59,8 @@ impl WebSocketMessageForwarder {
         session_id: String,
         user_id: Option<String>,
         device_id: Option<String>,
-    ) -> mpsc::UnboundedReceiver<UnifiedMessage> {
-        let (sender, receiver) = mpsc::unbounded_channel::<UnifiedMessage>();
+    ) -> mpsc::Receiver<UnifiedMessage> {
+        let (sender, receiver) = mpsc::channel::<UnifiedMessage>(512);
 
         let connection = WebSocketConnection {
             session_id,
@@ -84,7 +84,7 @@ impl WebSocketMessageForwarder {
 
     /// 广播消息到所有连接
     pub async fn broadcast(&self, message: UnifiedMessage) -> Result<()> {
-        self.broadcast_tx.send(message)?;
+        self.broadcast_tx.send(message).await.map_err(|e| anyhow::anyhow!("Broadcast channel send failed: {}", e))?;
         Ok(())
     }
 
@@ -94,7 +94,7 @@ impl WebSocketMessageForwarder {
 
         for conn in connections.values() {
             if conn.session_id == session_id {
-                conn.sender.send(message)?;
+                conn.sender.send(message).await.map_err(|e| anyhow::anyhow!("Failed to send to session {}: {}", session_id, e))?;
                 return Ok(());
             }
         }
@@ -109,7 +109,9 @@ impl WebSocketMessageForwarder {
         for conn in connections.values() {
             if let Some(uid) = &conn.user_id {
                 if uid == user_id {
-                    let _ = conn.sender.send(message.clone());
+                    if let Err(e) = conn.sender.send(message.clone()).await {
+                        log::warn!("Failed to send message to user {}: {}", user_id, e);
+                    }
                 }
             }
         }
@@ -124,7 +126,7 @@ impl WebSocketMessageForwarder {
         for conn in connections.values() {
             if let Some(did) = &conn.device_id {
                 if did == device_id {
-                    conn.sender.send(message)?;
+                    conn.sender.send(message).await.map_err(|e| anyhow::anyhow!("Failed to send to device {}: {}", device_id, e))?;
                     return Ok(());
                 }
             }

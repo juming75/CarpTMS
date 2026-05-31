@@ -65,6 +65,11 @@ async fn main() -> std::io::Result<()> {
 
     tracing::info!("Starting CarpTMS server...");
 
+    if let Err(e) = carptms::config::secret_manager::validate_production_config() {
+        tracing::error!("{}", e);
+        return Err(std::io::Error::other(e));
+    }
+
     // 2. 加载配置并初始化
     let (app_config, redis_client) = init::init_all()
         .await

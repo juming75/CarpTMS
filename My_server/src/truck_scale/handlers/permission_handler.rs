@@ -194,8 +194,4 @@ impl PermissionHandler {
     }
 }
 
-impl Default for PermissionHandler {
-    fn default() -> Self {
-        panic!("PermissionHandler requires a database connection")
-    }
-}
+

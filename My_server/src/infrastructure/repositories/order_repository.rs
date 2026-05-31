@@ -8,6 +8,7 @@ use crate::domain::entities::order::{
     Order, OrderCreate, OrderItem, OrderItemCreate, OrderItemUpdate, OrderQuery, OrderUpdate,
 };
 use crate::domain::use_cases::order::OrderRepository;
+use crate::utils::safe_query_builder::{SafeQueryBuilder, SafeParam};
 
 /// 订单仓库PostgreSQL实现
 pub struct PgOrderRepository {
@@ -25,96 +26,76 @@ impl PgOrderRepository {
 impl OrderRepository for PgOrderRepository {
     /// 获取订单列表
     async fn get_orders(&self, query: OrderQuery) -> Result<(Vec<Order>, i64), anyhow::Error> {
-        // 处理分页参数
         let page = query.page.unwrap_or(1);
         let page_size = query.page_size.unwrap_or(20);
         let offset = (page - 1) * page_size;
 
-        // 构建动态查询条件
-        let mut where_clauses = Vec::new();
-        let mut params = Vec::new();
-        let mut param_index = 1;
+        let mut builder = SafeQueryBuilder::new("orders")
+            .with_allowed_columns(vec![
+                "order_no", "vehicle_id", "customer_name",
+                "order_status", "origin", "destination",
+            ]);
 
         if let Some(order_no) = &query.order_no {
             if !order_no.is_empty() {
-                where_clauses.push(format!("order_no LIKE ${}", param_index));
-                params.push(format!("%{}%", order_no));
-                param_index += 1;
+                builder.add_where("order_no", "LIKE", format!("%{}%", order_no));
             }
         }
 
         if let Some(vehicle_id) = query.vehicle_id {
-            where_clauses.push(format!("vehicle_id = ${}", param_index));
-            params.push(vehicle_id.to_string());
-            param_index += 1;
+            builder.add_where("vehicle_id", "=", vehicle_id);
         }
 
         if let Some(customer_name) = &query.customer_name {
             if !customer_name.is_empty() {
-                where_clauses.push(format!("customer_name LIKE ${}", param_index));
-                params.push(format!("%{}%", customer_name));
-                param_index += 1;
+                builder.add_where("customer_name", "LIKE", format!("%{}%", customer_name));
             }
         }
 
         if let Some(order_status) = query.order_status {
-            where_clauses.push(format!("order_status = ${}", param_index));
-            params.push(order_status.to_string());
-            param_index += 1;
+            builder.add_where("order_status", "=", order_status);
         }
 
         if let Some(origin) = &query.origin {
             if !origin.is_empty() {
-                where_clauses.push(format!("origin LIKE ${}", param_index));
-                params.push(format!("%{}%", origin));
-                param_index += 1;
+                builder.add_where("origin", "LIKE", format!("%{}%", origin));
             }
         }
 
         if let Some(destination) = &query.destination {
             if !destination.is_empty() {
-                where_clauses.push(format!("destination LIKE ${}", param_index));
-                params.push(format!("%{}%", destination));
-                param_index += 1;
+                builder.add_where("destination", "LIKE", format!("%{}%", destination));
             }
         }
 
-        // 构建完整查询
-        let where_sql = if where_clauses.is_empty() {
-            "".to_string()
-        } else {
-            format!("WHERE {}", where_clauses.join(" AND "))
-        };
+        builder.order_by("order_id", "DESC");
+        builder.limit(page_size as u32);
+        builder.offset(offset as u32);
 
-        // 查询总记录数
-        let count_query = format!("SELECT COUNT(*) FROM orders {}", where_sql);
-        let mut count_sqlx_query = sqlx::query_scalar::<_, i64>(&count_query);
-
-        // 绑定参数
-        for param in &params {
-            count_sqlx_query = count_sqlx_query.bind(param);
+        let (count_sql, count_params) = builder.build_count();
+        let mut count_sqlx_query = sqlx::query_scalar::<_, i64>(&count_sql);
+        for param in &count_params {
+            count_sqlx_query = match param {
+                SafeParam::String(s) => count_sqlx_query.bind(s.clone()),
+                SafeParam::I32(n) => count_sqlx_query.bind(*n),
+                SafeParam::I64(n) => count_sqlx_query.bind(*n),
+                SafeParam::Bool(b) => count_sqlx_query.bind(*b),
+                SafeParam::F64(f) => count_sqlx_query.bind(*f),
+            };
         }
-
         let total_count = count_sqlx_query.fetch_one(&*self.pool).await?;
 
-        // 查询分页数据
-        let data_query = format!(
-            "SELECT * FROM orders {}
-             ORDER BY order_id DESC
-             LIMIT ${} OFFSET ${}",
-            where_sql,
-            param_index,
-            param_index + 1
-        );
-
-        // 使用query方法执行动态查询
-        let mut sqlx_query = sqlx::query(&data_query);
-
-        // 绑定参数
-        for param in params {
-            sqlx_query = sqlx_query.bind(param);
+        let (data_sql, data_params) = builder.build_select(&[]);
+        let mut sqlx_query = sqlx::query(&data_sql);
+        for param in &data_params {
+            sqlx_query = match param {
+                SafeParam::String(s) => sqlx_query.bind(s.clone()),
+                SafeParam::I32(n) => sqlx_query.bind(*n),
+                SafeParam::I64(n) => sqlx_query.bind(*n),
+                SafeParam::Bool(b) => sqlx_query.bind(*b),
+                SafeParam::F64(f) => sqlx_query.bind(*f),
+            };
         }
-        sqlx_query = sqlx_query.bind(page_size).bind(offset);
 
         let orders = sqlx_query
             .fetch_all(&*self.pool)

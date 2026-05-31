@@ -1,5 +1,5 @@
 <template>
-  <div class="login-debug">
+  <div v-if="isDev" class="login-debug">
     <el-dialog
       v-model="visible"
       title="登录状态调试"
@@ -126,11 +126,12 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, onMounted, watch, defineAsyncComponent } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Setting } from '@element-plus/icons-vue'
 
+const isDev = import.meta.env.DEV
 const route = useRoute()
 const visible = ref(false)
 const logs = ref<any[]>([])

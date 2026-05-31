@@ -145,13 +145,10 @@ impl ApplicationState {
                     Ok(service) => Ok(Arc::new(service)),
                     Err(create_err) => {
                         log::error!(
-                            "Failed to create disabled video service: {}. Using minimal fallback.",
+                            "Failed to create disabled video service: {}. Video service unavailable.",
                             create_err
                         );
-                        // 使用unwrap_or_else替代unwrap，提供更清晰的错误信息
-                        Ok(Arc::new(video::VideoService::new(video::VideoConfig::default()).unwrap_or_else(|fallback_err| {
-                            panic!("Video service creation failed completely: {}. Check video config and dependencies.", fallback_err)
-                        })))
+                        Err(format!("Video service creation failed: {}", create_err).into())
                     }
                 }
             }

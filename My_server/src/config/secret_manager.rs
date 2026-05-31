@@ -1,4 +1,4 @@
-//! / 安全密钥管理模块
+﻿//! / 安全密钥管理模块
 //!
 //! 提供安全的密钥管理和加载功能
 //!
@@ -20,6 +20,10 @@ use std::time::{Duration, Instant};
 use rand::RngCore;
 use rand::rngs::OsRng;
 
+fn default_instant() -> Instant {
+    Instant::now()
+}
+
 /// 密钥版本信息
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SecretVersion {
@@ -28,8 +32,10 @@ pub struct SecretVersion {
     /// 密钥值
     pub secret: String,
     /// 创建时间
+    #[serde(skip, default = "default_instant")]
     pub created_at: Instant,
     /// 过期时间
+    #[serde(skip)]
     pub expires_at: Option<Instant>,
     /// 是否为当前活跃版本
     pub is_active: bool,
@@ -90,29 +96,94 @@ pub struct SecretConfig {
 
 impl Default for SecretConfig {
     fn default() -> Self {
-        Self {
-            jwt_secret: env::var("JWT_SECRET").unwrap_or_else(|_| {
-                log::warn!("JWT_SECRET 未设置，使用临时密钥（仅用于开发！）");
+        let is_production = env::var("APP_ENV").unwrap_or_default() == "production"
+            || env::var("PRODUCTION_MODE").unwrap_or_default() == "true";
+
+        let jwt_secret = match env::var("JWT_SECRET") {
+            Ok(s) if !s.is_empty() => s,
+            _ => {
+                if is_production {
+                    panic!("FATAL: JWT_SECRET must be set in production mode");
+                }
+                log::warn!("WARNING: Using default JWT secret - NOT FOR PRODUCTION");
                 "dev_only_jwt_secret_do_not_use_in_production".to_string()
-            }),
-            jwt_refresh_secret: env::var("JWT_REFRESH_SECRET").unwrap_or_else(|_| {
+            }
+        };
+
+        let jwt_refresh_secret = match env::var("JWT_REFRESH_SECRET") {
+            Ok(s) if !s.is_empty() => s,
+            _ => {
+                if is_production {
+                    panic!("FATAL: JWT_REFRESH_SECRET must be set in production mode");
+                }
+                log::warn!("WARNING: Using default JWT refresh secret - NOT FOR PRODUCTION");
                 "dev_only_jwt_refresh_secret_do_not_use_in_production".to_string()
-            }),
-            api_internal_key: env::var("API_INTERNAL_KEY").unwrap_or_else(|_| {
+            }
+        };
+
+        let api_internal_key = match env::var("API_INTERNAL_KEY") {
+            Ok(s) if !s.is_empty() => s,
+            _ => {
+                if is_production {
+                    panic!("FATAL: API_INTERNAL_KEY must be set in production mode");
+                }
+                log::warn!("WARNING: Using default API internal key - NOT FOR PRODUCTION");
                 "dev_only_api_key_do_not_use_in_production".to_string()
-            }),
-            terminal_auth_key: env::var("TERMINAL_AUTH_KEY").unwrap_or_else(|_| {
+            }
+        };
+
+        let terminal_auth_key = match env::var("TERMINAL_AUTH_KEY") {
+            Ok(s) if !s.is_empty() => s,
+            _ => {
+                if is_production {
+                    panic!("FATAL: TERMINAL_AUTH_KEY must be set in production mode");
+                }
+                log::warn!("WARNING: Using default terminal auth key - NOT FOR PRODUCTION");
                 "dev_only_terminal_auth_key_do_not_use_in_production".to_string()
-            }),
-            encryption_key: env::var("ENCRYPTION_KEY").unwrap_or_else(|_| {
+            }
+        };
+
+        let encryption_key = match env::var("ENCRYPTION_KEY") {
+            Ok(s) if !s.is_empty() => s,
+            _ => {
+                if is_production {
+                    panic!("FATAL: ENCRYPTION_KEY must be set in production mode");
+                }
+                log::warn!("WARNING: Using default encryption key - NOT FOR PRODUCTION");
                 "dev_only_encryption_key_do_not_use_in_production".to_string()
-            }),
-            database_url: env::var("DATABASE_URL").unwrap_or_else(|_| {
+            }
+        };
+
+        let database_url = match env::var("DATABASE_URL") {
+            Ok(s) if !s.is_empty() => s,
+            _ => {
+                if is_production {
+                    panic!("FATAL: DATABASE_URL must be set in production mode");
+                }
+                log::warn!("WARNING: Using default database URL - NOT FOR PRODUCTION");
                 "postgres://postgres:123@localhost:5432/CarpTMS_db".to_string()
-            }),
-            redis_url: env::var("REDIS_URL").unwrap_or_else(|_| {
+            }
+        };
+
+        let redis_url = match env::var("REDIS_URL") {
+            Ok(s) if !s.is_empty() => s,
+            _ => {
+                if is_production {
+                    panic!("FATAL: REDIS_URL must be set in production mode");
+                }
+                log::warn!("WARNING: Using default Redis URL - NOT FOR PRODUCTION");
                 "redis://localhost:6379".to_string()
-            }),
+            }
+        };
+
+        Self {
+            jwt_secret,
+            jwt_refresh_secret,
+            api_internal_key,
+            terminal_auth_key,
+            encryption_key,
+            database_url,
+            redis_url,
         }
     }
 }
@@ -188,8 +259,74 @@ impl SecretConfig {
             "jwt_secret: {}***, api_key: {}***, db_url: {}",
             &self.jwt_secret[..4.min(self.jwt_secret.len())],
             &self.api_internal_key[..4.min(self.api_internal_key.len())],
-            self.database_url.split('@').last().unwrap_or("***")
+            self.database_url.split('@').next_back().unwrap_or("***")
         )
+    }
+}
+
+pub fn validate_production_config() -> Result<(), String> {
+    let is_production = env::var("APP_ENV").unwrap_or_default() == "production"
+        || env::var("PRODUCTION_MODE").unwrap_or_default() == "true";
+
+    if !is_production {
+        log::info!("Running in development mode - skipping production config validation");
+        return Ok(());
+    }
+
+    let mut errors: Vec<String> = Vec::new();
+
+    let jwt_secret = env::var("JWT_SECRET").unwrap_or_default();
+    if jwt_secret.is_empty()
+        || jwt_secret.contains("dev_only")
+        || jwt_secret.contains("CHANGE_ME")
+        || jwt_secret.len() < 64
+    {
+        errors.push(
+            "JWT_SECRET must be set, not contain default/dev values, and be at least 64 characters"
+                .to_string(),
+        );
+    }
+
+    let database_url = env::var("DATABASE_URL").unwrap_or_default();
+    if database_url.is_empty()
+        || database_url.contains("CHANGE_ME")
+        || database_url.contains(":123@")
+    {
+        errors.push(
+            "DATABASE_URL must be set and not contain default or weak passwords".to_string(),
+        );
+    }
+
+    let encryption_key = env::var("ENCRYPTION_KEY").unwrap_or_default();
+    if encryption_key.is_empty()
+        || encryption_key.contains("dev_only")
+        || encryption_key.contains("CHANGE_ME")
+        || encryption_key.len() != 64
+    {
+        errors.push(
+            "ENCRYPTION_KEY must be set, not contain default/dev values, and be exactly 64 hex characters"
+                .to_string(),
+        );
+    }
+
+    let cors_origins = env::var("CORS_ALLOWED_ORIGINS").unwrap_or_default();
+    if cors_origins == "*" {
+        errors.push("CORS_ALLOWED_ORIGINS must not be wildcard (*) in production".to_string());
+    }
+
+    let tls_enabled = env::var("TLS_ENABLED")
+        .map(|v| v.to_lowercase() == "true")
+        .unwrap_or(false);
+    if !tls_enabled {
+        errors.push("TLS_ENABLED must be true in production".to_string());
+    }
+
+    if errors.is_empty() {
+        log::info!("Production config validation passed");
+        Ok(())
+    } else {
+        let error_msg = format!("Production config validation failed:\n  - {}", errors.join("\n  - "));
+        Err(error_msg)
     }
 }
 
@@ -255,7 +392,7 @@ impl SecretVersionStore {
         self.versions
             .iter()
             .filter(|v| {
-                v.expires_at.map_or(true, |expires| expires > now)
+                v.expires_at.is_none_or(|expires| expires > now)
             })
             .collect()
     }
@@ -353,18 +490,18 @@ impl SecretManager {
 
     /// 获取轮换配置
     pub fn get_rotation_config(&self) -> KeyRotationConfig {
-        self.rotation_config.read().ok().cloned().unwrap_or_default()
+        self.rotation_config.read().map(|g| g.clone()).unwrap_or_default()
     }
 
     /// 生成安全的随机密钥
-    pub fn generate_secure_key(length: usize) -> Result<String, Box<dyn Error>> {
+    pub fn generate_secure_key(length: usize) -> Result<String, Box<dyn Error + Send + Sync>> {
         let mut bytes = vec![0u8; length];
         OsRng.fill_bytes(&mut bytes);
         Ok(base64::encode(&bytes))
     }
 
     /// 手动轮换指定类型的密钥
-    pub fn rotate_secret(&self, secret_type: SecretType) -> Result<u64, Box<dyn Error>> {
+    pub fn rotate_secret(&self, secret_type: SecretType) -> Result<u64, Box<dyn Error + Send + Sync>> {
         let rotation_config = self.get_rotation_config();
         
         // 生成新密钥 - 根据不同密钥类型选择合适长度
@@ -373,7 +510,7 @@ impl SecretManager {
                 // 加密密钥需要32字节(64字符的hex)
                 let mut bytes = [0u8; 32];
                 OsRng.fill_bytes(&mut bytes);
-                hex::encode(&bytes)
+                hex::encode(bytes)
             }
             _ => {
                 // 其他密钥使用64字节随机数据
@@ -382,7 +519,7 @@ impl SecretManager {
         };
 
         let new_version = {
-            let mut stores = self.version_stores.write()?;
+            let mut stores = self.version_stores.write().map_err(|e| e.to_string())?;
             let store = stores.get_mut(&secret_type)
                 .ok_or("密钥类型不存在")?;
             
@@ -391,7 +528,7 @@ impl SecretManager {
 
         // 更新最后轮换时间
         {
-            let mut last_rot = self.last_rotation.write()?;
+            let mut last_rot = self.last_rotation.write().map_err(|e| e.to_string())?;
             last_rot.insert(secret_type, Instant::now());
         }
 
@@ -453,14 +590,14 @@ impl SecretManager {
     }
 
     /// 检查是否需要自动轮换
-    pub fn check_and_rotate(&self, secret_type: SecretType) -> Result<bool, Box<dyn Error>> {
+    pub fn check_and_rotate(&self, secret_type: SecretType) -> Result<bool, Box<dyn Error + Send + Sync>> {
         let config = self.get_rotation_config();
         
         if !config.auto_rotate {
             return Ok(false);
         }
 
-        let last_rot = self.last_rotation.read()?;
+        let last_rot = self.last_rotation.read().map_err(|e| e.to_string())?;
         let last_time = last_rot.get(&secret_type)
             .ok_or("找不到上次轮换时间")?;
 
@@ -473,7 +610,7 @@ impl SecretManager {
     }
 
     /// 批量检查并轮换所有密钥
-    pub fn check_and_rotate_all(&self) -> Result<Vec<(SecretType, u64)>, Box<dyn Error>> {
+    pub fn check_and_rotate_all(&self) -> Result<Vec<(SecretType, u64)>, Box<dyn Error + Send + Sync>> {
         let mut rotated = Vec::new();
         
         for &secret_type in &[
@@ -508,10 +645,18 @@ impl Default for SecretManager {
         match Self::new() {
             Ok(manager) => manager,
             Err(e) => {
+                let is_production = env::var("APP_ENV").unwrap_or_default() == "production"
+                    || env::var("PRODUCTION_MODE").unwrap_or_default() == "true";
+                if is_production {
+                    panic!("FATAL: SecretManager initialization failed in production: {}", e);
+                }
                 tracing::error!(error = %e, "密钥管理器初始化失败");
-                tracing::warn!("使用默认开发配置继续运行");
+                tracing::warn!("使用默认开发配置继续运行 - NOT FOR PRODUCTION");
                 SecretManager {
-                    config: SecretConfig::default()
+                    config: SecretConfig::default(),
+                    version_stores: Arc::new(RwLock::new(std::collections::HashMap::new())),
+                    rotation_config: Arc::new(RwLock::new(KeyRotationConfig::default())),
+                    last_rotation: Arc::new(RwLock::new(std::collections::HashMap::new())),
                 }
             }
         }

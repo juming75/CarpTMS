@@ -1,30 +1,130 @@
 //! / 分布式追踪模块
 //! 注意: trace_span 宏已移至 tracing.rs
 
+use opentelemetry_otlp::WithExportConfig;
+use std::sync::OnceLock;
 use tracing_subscriber::prelude::__tracing_subscriber_SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 
-// 初始化OpenTelemetry,集成Jaeger
-pub fn init_telemetry(_service_name: &str) -> Result<(), Box<dyn std::error::Error>> {
-    // 简化实现,避免版本冲突
-    // 在实际项目中,您可以根据需要配置更复杂的OpenTelemetry和Jaeger集成
+static TELEMETRY_GUARD: OnceLock<opentelemetry_sdk::trace::TracerProvider> = OnceLock::new();
+
+pub fn init_telemetry(service_name: &str) -> Result<(), Box<dyn std::error::Error>> {
+    let env_filter = tracing_subscriber::EnvFilter::from_default_env();
+
+    let version = env!("CARGO_PKG_VERSION");
+    let environment = std::env::var("RUST_ENV").unwrap_or_else(|_| "development".to_string());
+
+    let log_format = std::env::var("LOG_FORMAT").unwrap_or_default();
+    let otel_enabled = std::env::var("OTEL_TRACING_ENABLED")
+        .map(|v| v == "true" || v == "1")
+        .unwrap_or(false);
+
+    if otel_enabled {
+        init_with_otel(service_name, version, &environment, env_filter)
+    } else if log_format == "json" {
+        init_json(env_filter, service_name, version, &environment)
+    } else {
+        init_pretty(env_filter)
+    }
+}
+
+fn init_with_otel(
+    service_name: &str,
+    version: &str,
+    environment: &str,
+    env_filter: tracing_subscriber::EnvFilter,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let endpoint = std::env::var("OTEL_EXPORTER_OTLP_ENDPOINT")
+        .unwrap_or_else(|_| "http://localhost:4317".to_string());
+
+    let exporter = opentelemetry_otlp::new_exporter()
+        .tonic()
+        .with_endpoint(&endpoint);
+
+    let tracer = opentelemetry_otlp::new_pipeline()
+        .tracing()
+        .with_exporter(exporter)
+        .with_trace_config(
+            opentelemetry_sdk::trace::config()
+                .with_resource(opentelemetry_sdk::Resource::new(vec![
+                    opentelemetry::KeyValue::new("service.name", service_name.to_string()),
+                    opentelemetry::KeyValue::new("service.version", version.to_string()),
+                    opentelemetry::KeyValue::new("deployment.environment", environment.to_string()),
+                ])),
+        )
+        .install_batch(opentelemetry_sdk::runtime::Tokio)?;
+
+    let provider = tracer.provider();
+    if let Some(p) = provider {
+        let _ = TELEMETRY_GUARD.set(p);
+    }
+
+    let otel_layer = tracing_opentelemetry::layer().with_tracer(tracer);
+
+    let fmt_layer = tracing_subscriber::fmt::layer()
+        .with_ansi(false)
+        .json()
+        .with_target(true)
+        .with_file(true)
+        .with_line_number(true);
+
     tracing_subscriber::registry()
-        .with(tracing_subscriber::EnvFilter::from_default_env())
+        .with(env_filter)
+        .with(otel_layer)
+        .with(fmt_layer)
+        .try_init()?;
+
+    tracing::info!(
+        service_name,
+        version,
+        environment,
+        "Telemetry initialized with OpenTelemetry OTLP exporter"
+    );
+
+    Ok(())
+}
+
+fn init_json(
+    env_filter: tracing_subscriber::EnvFilter,
+    service_name: &str,
+    version: &str,
+    environment: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let fmt_layer = tracing_subscriber::fmt::layer()
+        .with_ansi(false)
+        .json()
+        .with_target(true)
+        .with_file(true)
+        .with_line_number(true);
+
+    tracing_subscriber::registry()
+        .with(env_filter)
+        .with(fmt_layer)
+        .try_init()?;
+
+    tracing::info!(
+        service_name,
+        version,
+        environment,
+        "Telemetry initialized with JSON format"
+    );
+
+    Ok(())
+}
+
+fn init_pretty(env_filter: tracing_subscriber::EnvFilter) -> Result<(), Box<dyn std::error::Error>> {
+    tracing_subscriber::registry()
+        .with(env_filter)
         .with(tracing_subscriber::fmt::layer().with_ansi(false))
         .try_init()?;
 
     Ok(())
 }
 
-// 关闭OpenTelemetry
 pub fn shutdown_telemetry() {
-    // 关闭OpenTelemetry
+    opentelemetry::global::shutdown_tracer_provider();
 }
 
-// 注意: trace_span 宏现在在 tracing.rs 中定义
-// 使用 carptms::trace_span! 调用
-
-// 辅助宏:进入一个span
 #[macro_export]
 macro_rules! enter_span {
     ($span:expr) => {
@@ -32,7 +132,6 @@ macro_rules! enter_span {
     };
 }
 
-// 辅助宏:记录事件到当前span
 #[macro_export]
 macro_rules! trace_event {
     ($name:expr) => {
@@ -43,7 +142,6 @@ macro_rules! trace_event {
     };
 }
 
-// 辅助宏:记录错误到当前span
 #[macro_export]
 macro_rules! trace_error {
     ($name:expr, $error:expr) => {
@@ -54,7 +152,6 @@ macro_rules! trace_error {
     };
 }
 
-// 辅助宏:记录信息日志
 #[macro_export]
 macro_rules! trace_info {
     ($name:expr) => {
@@ -65,7 +162,6 @@ macro_rules! trace_info {
     };
 }
 
-// 辅助宏:记录警告日志
 #[macro_export]
 macro_rules! trace_warn {
     ($name:expr) => {

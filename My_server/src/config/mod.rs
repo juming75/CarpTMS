@@ -2,6 +2,7 @@
 
 pub mod architecture;
 pub mod hot_reload;
+pub mod secret_manager;
 pub mod unified;
 
 // 重新导出统一配置管理

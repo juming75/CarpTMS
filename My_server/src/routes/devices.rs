@@ -1,6 +1,6 @@
 use actix_web::{web, HttpResponse};
 use chrono::{TimeZone, Utc};
-use log::{info, warn};
+use tracing::{info, warn};
 use validator::Validate;
 
 use crate::application::services::device_service::{DeviceService, DeviceServiceImpl};

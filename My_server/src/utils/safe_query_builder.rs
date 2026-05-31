@@ -12,8 +12,6 @@
 //! let (sql, params) = builder.build_count();
 //! ```
 
-use std::collections::HashMap;
-use std::fmt::Write;
 
 /// 安全的 SQL 查询构建器
 /// 
@@ -248,6 +246,12 @@ impl From<&str> for SafeParam {
 impl From<i32> for SafeParam {
     fn from(n: i32) -> Self {
         SafeParam::I32(n)
+    }
+}
+
+impl From<i16> for SafeParam {
+    fn from(n: i16) -> Self {
+        SafeParam::I32(n as i32)
     }
 }
 

@@ -194,19 +194,9 @@ impl JwtAuthenticator {
 #[async_trait]
 impl Authenticator for JwtAuthenticator {
     async fn authenticate(&self, credentials: &AuthCredentials) -> Result<AuthUser, SecurityError> {
-        // This is a simplified implementation - in production, validate against database
-        if credentials.username == "admin" && credentials.password == "admin" {
-            Ok(AuthUser {
-                id: "1".to_string(),
-                username: credentials.username.clone(),
-                roles: vec!["admin".to_string()],
-                permissions: vec!["*".to_string()],
-                device_id: credentials.device_id.clone(),
-                created_at: chrono::Utc::now(),
-            })
-        } else {
-            Err(SecurityError::Authentication("Invalid credentials".to_string()))
-        }
+        Err(SecurityError::Authentication(
+            "Direct authentication not supported - use database-backed authentication".to_string(),
+        ))
     }
     
     async fn validate_token(&self, token: &str) -> Result<AuthUser, SecurityError> {

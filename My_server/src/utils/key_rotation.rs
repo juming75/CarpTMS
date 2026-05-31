@@ -430,7 +430,7 @@ pub enum KeyRotationError {
 }
 
 // Convenience functions for common operations
-pub async fn create_key_rotation_manager() -> Arc<KeyRotationManager> {
+pub async fn create_key_rotation_manager() -> Result<Arc<KeyRotationManager>, KeyRotationError> {
     let config = KeyRotationConfig::default();
     let manager = Arc::new(KeyRotationManager::new(config));
 
@@ -441,11 +441,11 @@ pub async fn create_key_rotation_manager() -> Arc<KeyRotationManager> {
             tokio::spawn(async move {
                 let _ = mgr.schedule_key_rotation().await;
             });
-            manager
+            Ok(manager)
         }
         Err(e) => {
             error!("Failed to initialize key rotation manager: {}", e);
-            panic!("Key rotation manager initialization failed");
+            Err(e)
         }
     }
 }

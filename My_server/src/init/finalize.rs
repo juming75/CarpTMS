@@ -158,7 +158,22 @@ pub async fn finalize_setup(
     };
 
     // 初始化视频服务
-    let video_service = crate::init::services::start_video_service().await;
+    let video_service = match crate::init::services::start_video_service().await {
+        Ok(service) => service,
+        Err(e) => {
+            log::warn!("Video service initialization failed: {}. Video features will be disabled.", e);
+            match crate::video::VideoService::new(crate::video::VideoConfig {
+                enabled: false,
+                ..Default::default()
+            }) {
+                Ok(svc) => Arc::new(svc),
+                Err(fb_err) => {
+                    log::error!("Fallback video service also failed: {}", fb_err);
+                    return Err(format!("Video service unavailable: {}", fb_err).into());
+                }
+            }
+        }
+    };
 
     // 初始化内存监控服务（仅在生产环境）
     if !cfg!(debug_assertions) {

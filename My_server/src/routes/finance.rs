@@ -1,6 +1,6 @@
 use actix_web::{web, HttpResponse, Responder};
 use chrono::{TimeZone, Utc};
-use log::{error, info, warn};
+use tracing::{error, info, warn};
 use std::sync::Arc;
 
 use crate::application::services::finance_service::FinanceService;

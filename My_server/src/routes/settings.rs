@@ -1,7 +1,7 @@
 //! Settings routes - delegates to SettingsApplicationService
 
 use actix_web::{web, HttpMessage, HttpRequest, HttpResponse};
-use log::info;
+use tracing::info;
 use std::sync::Arc;
 
 use crate::application::services::audit_log_service::AuditLogService;

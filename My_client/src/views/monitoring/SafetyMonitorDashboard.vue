@@ -410,8 +410,6 @@ const initVehicleStatusChart = () => {
 
 // 处理时间范围变化
 const handleTimeRangeChange = () => {
-  // 模拟数据更新
-  console.log('时间范围变化:', timeRange.value);
   ElMessage.info('数据已更新');
 };
 

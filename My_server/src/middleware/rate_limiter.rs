@@ -97,7 +97,7 @@ impl RateLimiterConfig {
     /// 创建针对登录路由的严格速率限制配置
     pub fn login_rate_limit() -> Self {
         let window_size = Duration::from_secs(60);
-        let limit = 100; // 每分钟最多100次登录尝试(暂时提高以方便测试)
+        let limit = 10;
         Self {
             window_size,
             limit,

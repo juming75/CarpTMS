@@ -22,7 +22,7 @@ pub struct VideoStreamManager {
     /// 客户端订阅 (stream_id -> client_ids)
     subscriptions: Arc<RwLock<HashMap<String, Vec<String>>>>,
     /// 客户端推送通道 (client_id -> frame sender)
-    clients: Arc<RwLock<HashMap<String, tokio::sync::mpsc::UnboundedSender<VideoFrame>>>>,
+    clients: Arc<RwLock<HashMap<String, tokio::sync::mpsc::Sender<VideoFrame>>>>,
     // Frame rate statistics (stream_id -> FrameRateStats)
     framerate_stats: Arc<RwLock<HashMap<String, FrameRateStats>>>,
     /// 总帧率（所有流的聚合帧率）
@@ -123,16 +123,14 @@ impl VideoStreamManager {
         &self,
         client_id: String,
         stream_id: String,
-    ) -> Result<tokio::sync::mpsc::UnboundedReceiver<VideoFrame>, StreamError> {
-        // 检查流是否存在
+    ) -> Result<tokio::sync::mpsc::Receiver<VideoFrame>, StreamError> {
         let streams = self.streams.read().await;
         if !streams.contains_key(&stream_id) {
             return Err(StreamError::StreamNotFound(stream_id.clone()));
         }
         drop(streams);
 
-        // 创建通道
-        let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+        let (tx, rx) = tokio::sync::mpsc::channel(1024);
 
         // 添加客户端
         let mut clients = self.clients.write().await;
@@ -169,7 +167,7 @@ impl VideoStreamManager {
         drop(streams);
 
         // 创建通道
-        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+        let (tx, _rx) = tokio::sync::mpsc::channel(1024);
 
         // 添加客户端
         let mut clients = self.clients.write().await;
@@ -276,7 +274,7 @@ impl VideoStreamManager {
             let clients = self.clients.read().await;
             for client_id in client_ids {
                 if let Some(tx) = clients.get(client_id) {
-                    if let Err(e) = tx.send(frame.clone()) {
+                    if let Err(e) = tx.send(frame.clone()).await {
                         warn!("Failed to send frame to client {}: {}", client_id, e);
                     }
                 }

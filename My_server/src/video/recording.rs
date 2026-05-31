@@ -623,36 +623,27 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_start_stop_recording() {
+    async fn test_start_stop_recording() -> Result<(), Box<dyn std::error::Error>> {
         let manager = RecordingManager::with_default_config();
 
-        let recording_id: String = match manager
+        let recording_id: String = manager
             .start_recording(
                 "test_stream".to_string(),
                 "device001".to_string(),
                 1,
                 Some(RecordingFormat::Mp4),
             )
-            .await
-        {
-            Ok(id) => id,
-            Err(e) => {
-                panic!("Failed to start recording: {:?}", e);
-            }
-        };
+            .await?;
 
         let status = manager.get_recording_status(&recording_id).await;
         assert_eq!(status, RecordingState::Recording);
 
-        match manager.stop_recording(&recording_id).await {
-            Ok(_) => {}
-            Err(e) => {
-                panic!("Failed to stop recording: {:?}", e);
-            }
-        };
+        manager.stop_recording(&recording_id).await?;
 
         let status = manager.get_recording_status(&recording_id).await;
         assert_eq!(status, RecordingState::Idle);
+
+        Ok(())
     }
 
     #[tokio::test]

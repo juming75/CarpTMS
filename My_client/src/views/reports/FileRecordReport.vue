@@ -158,7 +158,6 @@ const viewFile = (row: Record<string, unknown>) => {
 };
 
 const downloadFile = (row: Record<string, unknown>) => {
-  console.debug('下载文件:', row);
   ElMessage.info('下载文件功能开发中');
 };
 

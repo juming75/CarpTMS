@@ -121,7 +121,7 @@ pub struct RealtimePushMessage {
 /// 实时推送消息处理器
 pub struct RealtimePushHandler {
     subscribers: Arc<Mutex<HashMap<String, Vec<i32>>>>,
-    sessions: Arc<Mutex<HashMap<String, mpsc::UnboundedSender<String>>>>,
+    sessions: Arc<Mutex<HashMap<String, mpsc::Sender<String>>>>,
 }
 
 impl RealtimePushHandler {
@@ -144,7 +144,7 @@ impl RealtimePushHandler {
         }
     }
 
-    pub fn register_session(&self, client_id: String, sender: mpsc::UnboundedSender<String>) {
+    pub fn register_session(&self, client_id: String, sender: mpsc::Sender<String>) {
         if let Ok(mut sessions) = self.sessions.lock() {
             sessions.insert(client_id, sender);
         }
@@ -163,7 +163,12 @@ impl RealtimePushHandler {
                 if subscribed_vehicles.contains(&vehicle_id) {
                     if let Ok(sessions) = self.sessions.lock() {
                         if let Some(sender) = sessions.get(client_id) {
-                            let _ = sender.send(msg_json.clone());
+                            if let Err(e) = sender.try_send(msg_json.clone()) {
+                                log::warn!(
+                                    "Failed to push message to client {}: {}. Message dropped (backpressure).",
+                                    client_id, e
+                                );
+                            }
                         }
                     }
                     log::debug!(
