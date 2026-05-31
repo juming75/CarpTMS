@@ -140,10 +140,14 @@ impl AnsibleExecutor {
         Ok(task_id)
     }
 
-    /// 获取执行状态
     pub async fn get_execution_status(&self, task_id: Uuid) -> Option<PlaybookExecution> {
         let tasks = self.running_tasks.read().await;
         tasks.get(&task_id).cloned()
+    }
+
+    pub async fn get_all_executions(&self) -> Vec<PlaybookExecution> {
+        let tasks = self.running_tasks.read().await;
+        tasks.values().cloned().collect()
     }
 }
 

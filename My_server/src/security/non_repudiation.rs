@@ -531,7 +531,7 @@ mod tests {
             SignatureAlgorithm::RsaSha256,
             Some("127.0.0.1".to_string()),
             Some("Test Agent".to_string()),
-        ).unwrap();
+        ).expect("sign_data should succeed");
 
         assert_eq!(record.status, SignatureStatus::Signed);
         assert_eq!(record.signer_id, 1);
@@ -550,9 +550,9 @@ mod tests {
             SignatureAlgorithm::RsaSha256,
             None,
             None,
-        ).unwrap();
+        ).expect("sign_data should succeed for verification test");
 
-        let result = service.verify_signature(&record.signature_id, data).unwrap();
+        let result = service.verify_signature(&record.signature_id, data).expect("verify_signature should succeed");
         assert!(result.valid);
     }
 
@@ -561,7 +561,7 @@ mod tests {
         let mut service = NonRepudiationService::new();
         let data = b"test data";
 
-        let record = service.create_timestamp(data).unwrap();
+        let record = service.create_timestamp(data).expect("create_timestamp should succeed");
         assert_eq!(record.algorithm, "SHA256");
     }
 
@@ -582,7 +582,7 @@ mod tests {
             user_agent: Some("Mozilla/5.0".to_string()),
         };
 
-        let evidence = service.create_evidence(request).unwrap();
+        let evidence = service.create_evidence(request).expect("create_evidence should succeed");
         assert_eq!(evidence.evidence_type, "operation_log");
         assert!(evidence.integrity_verified);
     }

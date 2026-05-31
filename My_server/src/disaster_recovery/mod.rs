@@ -1034,7 +1034,7 @@ mod tests {
         let backup_manager = BackupManager::new(config, storage);
 
         let backup_id = "test-backup";
-        let metadata = backup_manager.create_full_backup(backup_id).await.unwrap();
+        let metadata = backup_manager.create_full_backup(backup_id).await.expect("Full backup creation should succeed");
 
         assert_eq!(metadata.id, backup_id);
         assert_eq!(metadata.backup_type, BackupType::Full);
@@ -1046,9 +1046,9 @@ mod tests {
         let config = DisasterRecoveryConfig::default();
         let replication_manager = ReplicationManager::new(config);
 
-        replication_manager.start_replication().await.unwrap();
+        replication_manager.start_replication().await.expect("Starting replication should succeed");
 
-        let status = replication_manager.get_replication_status().await.unwrap();
+        let status = replication_manager.get_replication_status().await.expect("Getting replication status should succeed");
         assert_eq!(status.len(), 2); // Two endpoints in default config
     }
 
@@ -1064,11 +1064,11 @@ mod tests {
         failover_manager
             .trigger_failover("Test failover".to_string())
             .await
-            .unwrap();
+            .expect("Triggering failover should succeed");
 
-        let status = failover_manager.get_failover_status().await.unwrap();
+        let status = failover_manager.get_failover_status().await.expect("Getting failover status should succeed");
         assert!(status.is_some());
-        assert_eq!(status.unwrap().reason, Some("Test failover".to_string()));
+        assert_eq!(status.expect("Failover status should exist").reason, Some("Test failover".to_string()));
     }
 
     #[tokio::test]
@@ -1076,7 +1076,7 @@ mod tests {
         let config = DisasterRecoveryConfig::default();
         let checker = ConsistencyChecker::new(config);
 
-        let result = checker.check_consistency().await.unwrap();
+        let result = checker.check_consistency().await.expect("Consistency check should succeed");
 
         assert!(result.database_consistent);
         assert!(result.file_system_consistent);

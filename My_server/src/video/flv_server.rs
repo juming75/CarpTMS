@@ -7,7 +7,7 @@
 use actix_web::{get, web, Error, HttpResponse};
 use bytes::Bytes;
 use futures_util::Stream;
-use log::{debug, info};
+use log::{debug, info, warn};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::pin::Pin;
@@ -267,10 +267,17 @@ pub async fn play_flv(
 
     // 验证推流密钥（如果提供了key参数）
     if let Some(key) = &query.key {
-        // TODO: 与DeviceManager集成，验证密钥
+        let token_manager = crate::video::stream_auth::create_token_manager(3600);
+        if !token_manager.verify_token(key).await {
+            warn!("FLV play request rejected: invalid key for stream {}", stream_id);
+            return Ok(HttpResponse::Forbidden().json(serde_json::json!({
+                "error": "Forbidden",
+                "message": "Invalid stream key"
+            })));
+        }
         debug!(
-            "FLV play request with key: {} for stream {}",
-            key, stream_id
+            "FLV play request with verified key for stream {}",
+            stream_id
         );
     }
 

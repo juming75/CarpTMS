@@ -195,7 +195,7 @@ fn dequantize(data: &[u8], dtype: GgmlDType, numel: usize) -> Result<Vec<f32>, S
                 .map(|i| {
                     let off = i * 4;
                     if off + 4 <= block.len() {
-                        let b2: [u8; 4] = block[off..off + 4].try_into().unwrap();
+                        let b2: [u8; 4] = block[off..off + 4].try_into().unwrap_or([0u8; 4]);
                         f32::from_le_bytes(b2)
                     } else {
                         0.0
@@ -385,7 +385,7 @@ impl Qwen3_5GGufLoader {
         }
         let d = std::path::Path::new("./models");
         if d.exists() {
-            for e in std::fs::read_dir(d).unwrap().flatten() {
+            for e in std::fs::read_dir(d).expect("failed to read models directory").flatten() {
                 let p = e.path();
                 if p.extension().map(|e| e == "gguf").unwrap_or(false) {
                     let dev = Device::cuda_if_available(0).unwrap_or(Device::Cpu);

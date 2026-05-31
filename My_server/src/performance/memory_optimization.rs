@@ -91,15 +91,13 @@ impl<T> std::ops::Deref for PooledObject<T> {
     type Target = T;
 
     fn deref(&self) -> &Self::Target {
-        // data is always Some unless PooledObject is already dropped
-        self.data.as_ref().unwrap()
+        self.data.as_ref().expect("PooledObject data invariant violated: data is None")
     }
 }
 
 impl<T> std::ops::DerefMut for PooledObject<T> {
     fn deref_mut(&mut self) -> &mut Self::Target {
-        // data is always Some unless PooledObject is already dropped
-        self.data.as_mut().unwrap()
+        self.data.as_mut().expect("PooledObject data invariant violated: data is None")
     }
 }
 
@@ -177,7 +175,8 @@ impl ArenaAllocator {
                 self.total_allocated.fetch_add(size, Ordering::SeqCst);
 
                 return Ok(ArenaAllocation {
-                    ptr: NonNull::new(&mut chunk.data[offset] as *mut u8).unwrap(),
+                    ptr: NonNull::new(&mut chunk.data[offset] as *mut u8)
+                        .expect("NonNull pointer from mutable reference should never be null"),
                     size,
                     _marker: std::marker::PhantomData,
                 });
@@ -190,7 +189,8 @@ impl ArenaAllocator {
             offset: size,
         };
 
-        let ptr = NonNull::new(&mut new_chunk.data[0] as *mut u8).unwrap();
+        let ptr = NonNull::new(&mut new_chunk.data[0] as *mut u8)
+            .expect("NonNull pointer from mutable reference should never be null");
         self.total_allocated.fetch_add(size, Ordering::SeqCst);
 
         // Store old chunk and set new current
@@ -517,10 +517,10 @@ mod tests {
         let pool: MemoryPool<Vec<u8>> = MemoryPool::new(10);
 
         {
-            let obj1 = pool.acquire().unwrap();
+            let obj1 = pool.acquire().expect("acquire from new pool should succeed");
             assert_eq!(obj1.len(), 0);
 
-            let obj2 = pool.acquire().unwrap();
+            let obj2 = pool.acquire().expect("acquire from new pool should succeed");
             assert_eq!(obj2.len(), 0);
         } // Objects returned to pool on drop
 
@@ -532,10 +532,10 @@ mod tests {
     fn test_arena_allocator() {
         let arena = ArenaAllocator::new(1024);
 
-        let alloc1 = arena.allocate(100).unwrap();
+        let alloc1 = arena.allocate(100).expect("arena allocation should succeed");
         assert_eq!(alloc1.size, 100);
 
-        let alloc2 = arena.allocate(200).unwrap();
+        let alloc2 = arena.allocate(200).expect("arena allocation should succeed");
         assert_eq!(alloc2.size, 200);
 
         let stats = arena.stats();
@@ -562,13 +562,13 @@ mod tests {
         let manager = MemoryManager::new(1024 * 1024); // 1MB limit
 
         // Register a pool
-        let _pool = manager.register_pool::<Vec<u8>>("test_pool", 10).unwrap();
+        let _pool = manager.register_pool::<Vec<u8>>("test_pool", 10).expect("register_pool should succeed");
 
         // 测试内存分配器
-        let _arena = manager.create_arena("test_arena", 4096).unwrap();
+        let _arena = manager.create_arena("test_arena", 4096).expect("create_arena should succeed");
 
         // Test allocation
-        manager.track_allocation(100).unwrap();
+        manager.track_allocation(100).expect("track_allocation should succeed");
         manager.track_deallocation(50);
 
         let stats = manager.get_stats();

@@ -165,7 +165,7 @@ mod tests {
 
         let result = use_cases.get_vehicle_statistics().await;
         assert!(result.is_ok());
-        let stats = result.unwrap();
+        let stats = result.expect("get_vehicle_statistics should succeed");
         assert_eq!(stats.total_vehicles, 100);
         assert_eq!(stats.active_vehicles, 80);
     }
@@ -177,7 +177,7 @@ mod tests {
 
         let result = use_cases.get_device_statistics().await;
         assert!(result.is_ok());
-        let stats = result.unwrap();
+        let stats = result.expect("get_device_statistics should succeed");
         assert_eq!(stats.total_devices, 50);
         assert_eq!(stats.online_devices, 45);
     }

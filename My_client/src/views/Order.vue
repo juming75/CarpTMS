@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="order-management">
     <div class="order-header">
       <h2>订单管理</h2>
@@ -334,7 +334,7 @@ const fetchOrders = async () => {
     const response = await api.get('/api/orders', { params });
 
     if (response && response.data && response.data.list) {
-      orderList.value = (response.data.list || []).map((item: any) => ({
+      orderList.value = (response.data.list || []).map((item: Record<string, unknown>) => ({
         id: item.order_id,
         orderNo: item.order_no,
         customer: item.customer_name,

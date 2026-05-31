@@ -349,12 +349,11 @@ mod tests {
             0,
         );
 
-        batcher.add_message(msg).await.unwrap();
+        batcher.add_message(msg).await.expect("add_message should succeed");
 
-        // 强制刷新
-        batcher.flush().await.unwrap();
+        batcher.flush().await.expect("flush should succeed");
 
-        let received = rx.recv().await.unwrap();
+        let received = rx.recv().await.expect("should receive batch");
         assert_eq!(received.len(), 1);
     }
 
@@ -365,7 +364,7 @@ mod tests {
 
         pool.add_connection("client1".to_string(), tx)
             .await
-            .unwrap();
+            .expect("add_connection should succeed");
 
         assert_eq!(pool.connection_count().await, 1);
 

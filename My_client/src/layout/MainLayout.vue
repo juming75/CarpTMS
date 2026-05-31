@@ -21,9 +21,14 @@
           :collapse-transition="false"
         >
           <!-- 首页 -->
-          <el-menu-item index="/map-window">
+          <el-menu-item index="/home">
             <el-icon><Monitor /></el-icon>
             <span>首页</span>
+          </el-menu-item>
+
+          <el-menu-item index="/map-window">
+            <el-icon><Monitor /></el-icon>
+            <span>地图窗口</span>
           </el-menu-item>
 
           <!-- 数据大屏 -->
@@ -55,6 +60,9 @@
             <el-menu-item index="/business/orders">
               <span>订单管理</span>
             </el-menu-item>
+            <el-menu-item index="/business/vehicles">
+              <span>车辆管理</span>
+            </el-menu-item>
             <el-menu-item index="/business/logistics">
               <span>物流跟踪</span>
             </el-menu-item>
@@ -84,6 +92,21 @@
             <el-menu-item index="/supervision/video-center">
               <span>视频中心</span>
             </el-menu-item>
+            <el-menu-item index="/supervision/load-analysis">
+              <span>载重分析</span>
+            </el-menu-item>
+            <el-menu-item index="/supervision/calibration">
+              <span>载重标定</span>
+            </el-menu-item>
+            <el-menu-item index="/supervision/vehicle-jobs">
+              <span>车辆作业</span>
+            </el-menu-item>
+            <el-menu-item index="/supervision/transport-statistics">
+              <span>运输统计</span>
+            </el-menu-item>
+            <el-menu-item index="/supervision/event-query">
+              <span>事件查询</span>
+            </el-menu-item>
           </el-sub-menu>
 
           <!-- 数据报表 -->
@@ -97,6 +120,39 @@
             </el-menu-item>
             <el-menu-item index="/reports/status">
               <span>状态查询</span>
+            </el-menu-item>
+            <el-menu-item index="/reports/file-record">
+              <span>文件记录报表</span>
+            </el-menu-item>
+            <el-menu-item index="/reports/area-statistics">
+              <span>区域统计报表</span>
+            </el-menu-item>
+            <el-menu-item index="/reports/fleet-job">
+              <span>车队作业报表</span>
+            </el-menu-item>
+            <el-menu-item index="/reports/fuel-consumption">
+              <span>燃油消耗报表</span>
+            </el-menu-item>
+            <el-menu-item index="/reports/vehicle-operation">
+              <span>车辆运营报表</span>
+            </el-menu-item>
+            <el-menu-item index="/reports/vehicle-job">
+              <span>车辆作业报表</span>
+            </el-menu-item>
+            <el-menu-item index="/reports/unloading-job">
+              <span>卸载作业报表</span>
+            </el-menu-item>
+            <el-menu-item index="/reports/transport-job">
+              <span>运输作业报表</span>
+            </el-menu-item>
+            <el-menu-item index="/reports/speeding">
+              <span>超速报表</span>
+            </el-menu-item>
+            <el-menu-item index="/reports/overload">
+              <span>超载报表</span>
+            </el-menu-item>
+            <el-menu-item index="/reports/loading-job">
+              <span>装载作业报表</span>
             </el-menu-item>
           </el-sub-menu>
 
@@ -157,6 +213,16 @@
           </el-sub-menu>
 
           <!-- 帮助 -->
+          <el-menu-item index="/unified-dispatch">
+            <el-icon><Operation /></el-icon>
+            <span>统一调度</span>
+          </el-menu-item>
+
+          <el-menu-item index="/history">
+            <el-icon><Document /></el-icon>
+            <span>历史数据</span>
+          </el-menu-item>
+
           <el-menu-item index="/help">
             <el-icon><Document /></el-icon>
             <span>帮助</span>
@@ -373,6 +439,8 @@ const updateBreadcrumb = () => {
     items.push({ title: '业务管理', path: '/business' });
     if (path.includes('/business/orders')) {
       items.push({ title: '订单管理' });
+    } else if (path.includes('/business/vehicles')) {
+      items.push({ title: '车辆管理' });
     } else if (path.includes('/business/logistics')) {
       items.push({ title: '物流跟踪' });
     } else if (path.includes('/business/drivers')) {
@@ -433,11 +501,43 @@ const updateBreadcrumb = () => {
       items.push({ title: '轨迹回放' });
     } else if (path.includes('/supervision/video-center')) {
       items.push({ title: '视频中心' });
+    } else if (path.includes('/supervision/load-analysis')) {
+      items.push({ title: '载重分析' });
+    } else if (path.includes('/supervision/calibration')) {
+      items.push({ title: '载重标定' });
+    } else if (path.includes('/supervision/vehicle-jobs')) {
+      items.push({ title: '车辆作业' });
+    } else if (path.includes('/supervision/transport-statistics')) {
+      items.push({ title: '运输统计' });
+    } else if (path.includes('/supervision/event-query')) {
+      items.push({ title: '事件查询' });
     }
   } else if (path.startsWith('/reports/')) {
     items.push({ title: '数据报表', path: '/reports' });
     if (path.includes('/reports/status')) {
       items.push({ title: '状态查询' });
+    } else if (path.includes('/reports/file-record')) {
+      items.push({ title: '文件记录报表' });
+    } else if (path.includes('/reports/area-statistics')) {
+      items.push({ title: '区域统计报表' });
+    } else if (path.includes('/reports/fleet-job')) {
+      items.push({ title: '车队作业报表' });
+    } else if (path.includes('/reports/fuel-consumption')) {
+      items.push({ title: '燃油消耗报表' });
+    } else if (path.includes('/reports/vehicle-operation')) {
+      items.push({ title: '车辆运营报表' });
+    } else if (path.includes('/reports/vehicle-job')) {
+      items.push({ title: '车辆作业报表' });
+    } else if (path.includes('/reports/unloading-job')) {
+      items.push({ title: '卸载作业报表' });
+    } else if (path.includes('/reports/transport-job')) {
+      items.push({ title: '运输作业报表' });
+    } else if (path.includes('/reports/speeding')) {
+      items.push({ title: '超速报表' });
+    } else if (path.includes('/reports/overload')) {
+      items.push({ title: '超载报表' });
+    } else if (path.includes('/reports/loading-job')) {
+      items.push({ title: '装载作业报表' });
     }
   } else if (path === '/alarm-center') {
     items.push({ title: '处警中心' });
@@ -455,6 +555,14 @@ const updateBreadcrumb = () => {
     items.push({ title: '业务管理数据大屏' });
   } else if (path === '/help') {
     items.push({ title: '帮助' });
+  } else if (path === '/tracking') {
+    items.push({ title: '实时追踪' });
+  } else if (path === '/communication-settings') {
+    items.push({ title: '通信设置' });
+  } else if (path === '/unified-dispatch') {
+    items.push({ title: '统一调度' });
+  } else if (path === '/history') {
+    items.push({ title: '历史数据' });
   }
   
   breadcrumbItems.value = items;

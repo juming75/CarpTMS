@@ -186,7 +186,7 @@ mod tests {
         let result = use_cases.create(request).await;
 
         assert!(result.is_ok());
-        let created_organization = result.unwrap();
+        let created_organization = result.expect("create should succeed after assert");
         assert_eq!(created_organization.unit_id, "org-001");
         assert_eq!(created_organization.name, "Test Organization");
 

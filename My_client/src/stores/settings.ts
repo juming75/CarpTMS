@@ -11,9 +11,9 @@ export const useSettingsStore = defineStore('settings', () => {
     loading.value = true;
     error.value = null;
     try {
-      const response = await api.get('/api/settings') as any;
+      const response = await api.get('/api/settings') as Record<string, unknown>;
       if (response) {
-        home_page_name.value = response.home_page_name || '车辆运营监控平台';
+        home_page_name.value = response.home_page_name as string || '车辆运营监控平台';
       }
     } catch (err) {
       error.value = '加载设置失败';
@@ -25,9 +25,9 @@ export const useSettingsStore = defineStore('settings', () => {
 
   async function loadHomePageName() {
     try {
-      const response = await api.get('/api/settings') as any;
+      const response = await api.get('/api/settings') as Record<string, unknown>;
       if (response && response.home_page_name) {
-        home_page_name.value = response.home_page_name;
+        home_page_name.value = response.home_page_name as string;
       }
     } catch (err) {
       logger.error('加载首页名称失败:', err);
@@ -38,7 +38,7 @@ export const useSettingsStore = defineStore('settings', () => {
     loading.value = true;
     error.value = null;
     try {
-      await api.put('/api/settings', { home_page_name: home_page_name.value }) as any;
+      await api.put('/api/settings', { home_page_name: home_page_name.value });
       return true;
     } catch (err) {
       error.value = '保存设置失败';

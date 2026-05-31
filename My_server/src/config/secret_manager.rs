@@ -1,4 +1,4 @@
-//! / 安全密钥管理模块
+﻿//! / 安全密钥管理模块
 //!
 //! 提供安全的密钥管理和加载功能
 //!
@@ -590,45 +590,45 @@ mod tests {
 
     #[test]
     fn test_get_active_secret() {
-        let manager = SecretManager::new().unwrap();
+        let manager = SecretManager::new().expect("Failed to create SecretManager");
         let secret = manager.get_active_secret(SecretType::JwtSecret);
         assert!(secret.is_some());
-        assert!(!secret.unwrap().is_empty());
+        assert!(!secret.expect("Active secret should exist").is_empty());
     }
 
     #[test]
     fn test_initial_version() {
-        let manager = SecretManager::new().unwrap();
+        let manager = SecretManager::new().expect("Failed to create SecretManager");
         let version = manager.get_current_version(SecretType::JwtSecret);
         assert_eq!(version, Some(1));
     }
 
     #[test]
     fn test_rotate_secret() {
-        let manager = SecretManager::new().unwrap();
+        let manager = SecretManager::new().expect("Failed to create SecretManager");
         
         // 获取原始密钥
-        let original_secret = manager.get_active_secret(SecretType::JwtSecret).unwrap();
-        let original_version = manager.get_current_version(SecretType::JwtSecret).unwrap();
+        let original_secret = manager.get_active_secret(SecretType::JwtSecret).expect("Active secret should exist");
+        let original_version = manager.get_current_version(SecretType::JwtSecret).expect("Current version should exist");
         
         // 轮换密钥
-        let new_version = manager.rotate_secret(SecretType::JwtSecret).unwrap();
+        let new_version = manager.rotate_secret(SecretType::JwtSecret).expect("Secret rotation should succeed");
         
         // 验证版本增加
         assert_eq!(new_version, original_version + 1);
         
         // 验证新密钥不同
-        let new_secret = manager.get_active_secret(SecretType::JwtSecret).unwrap();
+        let new_secret = manager.get_active_secret(SecretType::JwtSecret).expect("Active secret should exist after rotation");
         assert_ne!(original_secret, new_secret);
     }
 
     #[test]
     fn test_get_all_valid_secrets() {
-        let manager = SecretManager::new().unwrap();
+        let manager = SecretManager::new().expect("Failed to create SecretManager");
         
         // 轮换几次
-        manager.rotate_secret(SecretType::JwtSecret).unwrap();
-        manager.rotate_secret(SecretType::JwtSecret).unwrap();
+        manager.rotate_secret(SecretType::JwtSecret).expect("Secret rotation should succeed");
+        manager.rotate_secret(SecretType::JwtSecret).expect("Secret rotation should succeed");
         
         // 获取所有有效密钥
         let secrets = manager.get_all_valid_secrets(SecretType::JwtSecret);
@@ -637,7 +637,7 @@ mod tests {
 
     #[test]
     fn test_get_secret_versions() {
-        let manager = SecretManager::new().unwrap();
+        let manager = SecretManager::new().expect("Failed to create SecretManager");
         
         let versions = manager.get_secret_versions(SecretType::JwtSecret);
         assert_eq!(versions.len(), 1);
@@ -647,14 +647,14 @@ mod tests {
 
     #[test]
     fn test_get_specific_version() {
-        let manager = SecretManager::new().unwrap();
+        let manager = SecretManager::new().expect("Failed to create SecretManager");
         
         // 获取v1
         let v1_secret = manager.get_secret_version(SecretType::JwtSecret, 1);
         assert!(v1_secret.is_some());
         
         // 轮换到v2
-        manager.rotate_secret(SecretType::JwtSecret).unwrap();
+        manager.rotate_secret(SecretType::JwtSecret).expect("Secret rotation should succeed");
         
         // 仍然可以获取v1
         let v1_secret_again = manager.get_secret_version(SecretType::JwtSecret, 1);
@@ -668,7 +668,7 @@ mod tests {
 
     #[test]
     fn test_rotation_config() {
-        let manager = SecretManager::new().unwrap();
+        let manager = SecretManager::new().expect("Failed to create SecretManager");
         
         let mut config = manager.get_rotation_config();
         assert!(!config.auto_rotate);
@@ -685,8 +685,8 @@ mod tests {
 
     #[test]
     fn test_generate_secure_key() {
-        let key1 = SecretManager::generate_secure_key(32).unwrap();
-        let key2 = SecretManager::generate_secure_key(32).unwrap();
+        let key1 = SecretManager::generate_secure_key(32).expect("Secure key generation should succeed");
+        let key2 = SecretManager::generate_secure_key(32).expect("Secure key generation should succeed");
         
         assert_eq!(key1.len(), 44); // base64编码后约为原始的4/3
         assert_ne!(key1, key2); // 两次生成的密钥应该不同
@@ -694,17 +694,17 @@ mod tests {
 
     #[test]
     fn test_check_and_rotate_no_auto() {
-        let manager = SecretManager::new().unwrap();
+        let manager = SecretManager::new().expect("Failed to create SecretManager");
         
         // 默认不启用自动轮换
         let result = manager.check_and_rotate(SecretType::JwtSecret);
         assert!(result.is_ok());
-        assert_eq!(result.unwrap(), false);
+        assert_eq!(result.expect("Check and rotate should return a result"), false);
     }
 
     #[test]
     fn test_multiple_secret_types() {
-        let manager = SecretManager::new().unwrap();
+        let manager = SecretManager::new().expect("Failed to create SecretManager");
         
         // 测试所有密钥类型
         let secret_types = [
@@ -726,7 +726,7 @@ mod tests {
 
     #[test]
     fn test_version_cleanup() {
-        let manager = SecretManager::new().unwrap();
+        let manager = SecretManager::new().expect("Failed to create SecretManager");
         
         // 设置保留3个版本
         let mut config = KeyRotationConfig::default();
@@ -735,25 +735,24 @@ mod tests {
         
         // 轮换5次
         for _ in 0..5 {
-            manager.rotate_secret(SecretType::JwtSecret).unwrap();
+            manager.rotate_secret(SecretType::JwtSecret).expect("Secret rotation should succeed");
         }
         
         let versions = manager.get_secret_versions(SecretType::JwtSecret);
         // 应该最多保留3个版本
         assert!(versions.len() <= 3);
         // 最新版本应该是6(初始1 + 5次轮换)
-        assert_eq!(versions.last().unwrap().version, 6);
+        assert_eq!(versions.last().expect("Should have at least one version").version, 6);
     }
 
     #[test]
     fn test_active_version_flag() {
-        let manager = SecretManager::new().unwrap();
-        
+        let manager = SecretManager::new().expect("Failed to create SecretManager");
+
         let versions1 = manager.get_secret_versions(SecretType::JwtSecret);
         assert!(versions1[0].is_active);
-        
-        // 轮换
-        manager.rotate_secret(SecretType::JwtSecret).unwrap();
+
+        manager.rotate_secret(SecretType::JwtSecret).expect("Secret rotation should succeed");
         
         let versions2 = manager.get_secret_versions(SecretType::JwtSecret);
         // v1 应该不再活跃

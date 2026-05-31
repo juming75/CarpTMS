@@ -50,17 +50,17 @@ api.interceptors.request.use(
 api.interceptors.response.use(
   <T>(response: AxiosResponse<T>): T => {
     if (response.config && response.config.responseType === 'blob') {
-      return response as any;
+      return response as unknown as T;
     }
 
-    const data = response.data as any;
+    const data = response.data as Record<string, unknown>;
 
     if (data) {
       if (data.code !== undefined && data.data !== undefined) {
         if (data.code !== 200 && data.code !== 201) {
           const msg = data.message || '请求失败';
           ElMessage.error(msg);
-          return Promise.reject(new Error(msg)) as any;
+          return Promise.reject(new Error(msg));
         }
         if (
           response.config &&
@@ -746,7 +746,7 @@ export const nodeApi = {
 // ====== 统一调度 API ======
 export const getDispatchDevices = async () => {
   try {
-    return await api.get<ApiResponse<any[]>>('/api/dispatch/devices');
+    return await api.get<ApiResponse<Record<string, unknown>[]>>('/api/dispatch/devices');
   } catch (error) {
     console.error('获取调度设备列表失败:', error);
     throw error;
@@ -755,7 +755,7 @@ export const getDispatchDevices = async () => {
 
 export const getDispatchGroups = async () => {
   try {
-    return await api.get<ApiResponse<any[]>>('/api/dispatch/groups');
+    return await api.get<ApiResponse<Record<string, unknown>[]>>('/api/dispatch/groups');
   } catch (error) {
     console.error('获取调度组列表失败', error);
     throw error;
@@ -766,10 +766,10 @@ export const sendDispatchCommand = async (data: {
   command_type: string;
   target_devices: number[];
   target_type: string;
-  parameters: Record<string, any>;
+  parameters: Record<string, unknown>;
 }) => {
   try {
-    return await api.post<ApiResponse<any>>('/api/dispatch/commands', data);
+    return await api.post<ApiResponse<Record<string, unknown>>>('/api/dispatch/commands', data);
   } catch (error) {
     console.error('发送调度指令失败', error);
     throw error;
@@ -778,7 +778,7 @@ export const sendDispatchCommand = async (data: {
 
 export const getCommandStatus = async (commandId: string) => {
   try {
-    return await api.get<ApiResponse<any>>(`/api/dispatch/commands/${commandId}`);
+    return await api.get<ApiResponse<Record<string, unknown>>>(`/api/dispatch/commands/${commandId}`);
   } catch (error) {
     console.error('获取指令状态失败', error);
     throw error;

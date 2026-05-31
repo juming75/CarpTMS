@@ -86,7 +86,7 @@ impl SyncUseCases {
         Ok(SyncResponse {
             status: final_status.status,
             synced_count: synced_count as i32,
-            message: final_status.error_message.unwrap(),
+            message: final_status.error_message.unwrap_or_default(),
             sync_id: Some(sync_id),
         })
     }

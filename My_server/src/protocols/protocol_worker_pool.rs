@@ -75,12 +75,18 @@ impl Worker {
     async fn get_jt808_parser(&self, msg: &ProtocolMessage) -> Result<Box<dyn MessageParser + Send + Sync>, AppError> {
         let msg_id = extract_msg_id(&msg.data)?;
         
-        if let Some(parser) = self.parser_cache.read().unwrap().get(&msg_id) {
+        if let Some(parser) = self.parser_cache.read().unwrap_or_else(|e| {
+            tracing::error!("Lock poisoned on parser cache read: {}", e);
+            e.into_inner()
+        }).get(&msg_id) {
             return Ok(parser.clone());
         }
         
         let parser = crate::protocols::jt808::parser::create_parser(msg_id)?;
-        self.parser_cache.write().unwrap().insert(msg_id, parser.clone());
+        self.parser_cache.write().unwrap_or_else(|e| {
+            tracing::error!("Lock poisoned on parser cache write: {}", e);
+            e.into_inner()
+        }).insert(msg_id, parser.clone());
         Ok(parser)
     }
 

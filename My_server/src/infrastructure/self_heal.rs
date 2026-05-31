@@ -21,6 +21,7 @@ use tokio::sync::RwLock;
 use tokio::time::interval;
 
 use crate::redis;
+use sqlx::PgPool;
 
 // ═══════════════════════════════════════════════════════════════
 // 配置
@@ -236,10 +237,9 @@ pub struct SelfHealEngine {
     snapshot: RwLock<SelfHealSnapshot>,
     action_history: RwLock<Vec<RecoveryActionLog>>,
     max_action_history: usize,
-    /// 进程启动时间
     start_time: Instant,
-    /// 是否已请求关闭（优雅关闭）
     shutdown_requested: Arc<std::sync::atomic::AtomicBool>,
+    pool: RwLock<Option<Arc<PgPool>>>,
 }
 
 impl SelfHealEngine {
@@ -265,6 +265,7 @@ impl SelfHealEngine {
             max_action_history: 50,
             start_time: start,
             shutdown_requested: shutdown_flag.clone(),
+            pool: RwLock::new(None),
         });
 
         // 写入初始心跳文件（标记进程已启动）
@@ -299,6 +300,17 @@ impl SelfHealEngine {
     pub async fn update_config(&self, new_config: SelfHealConfig) {
         *self.config.write().await = new_config;
         info!("[SelfHeal] 配置已更新");
+    }
+
+    pub async fn set_pool(&self, pool: Arc<PgPool>) {
+        *self.pool.write().await = Some(pool);
+        info!("[SelfHeal] 数据库连接池已设置");
+    }
+
+    pub async fn run_manual_recovery(&self) -> SelfHealSnapshot {
+        let config = { self.config.read().await.clone() };
+        self.run_check_cycle(&config).await;
+        self.get_snapshot().await
     }
 
     // ═══════════════════ 主循环 ═════════
@@ -425,13 +437,46 @@ impl SelfHealEngine {
     // ═══════════ 各项检查实现 ═════════
 
     async fn check_database(&self) -> CheckResult {
-        // 通过 PgPool 的 is_closed 或简单查询检测
-        CheckResult {
-            name: "database".to_string(),
-            status: "ok".to_string(), // TODO: 集成实际连接池检查
-            message: "Connection pool active".to_string(),
-            value: None,
-            checked_at: chrono::Local::now(),
+        let pool = self.pool.read().await;
+        match pool.as_ref() {
+            Some(p) => {
+                let (status, message, value) = match sqlx::query("SELECT 1")
+                    .execute(p.as_ref())
+                    .await
+                {
+                    Ok(_) => {
+                        let size = p.size();
+                        let idle = p.num_idle();
+                        (
+                            "ok".to_string(),
+                            format!("Connection pool active (size={}, idle={})", size, idle),
+                            Some(serde_json::json!({
+                                "pool_size": size,
+                                "idle_connections": idle,
+                            })),
+                        )
+                    }
+                    Err(e) => (
+                        "error".to_string(),
+                        format!("Database connection failed: {}", e),
+                        None,
+                    ),
+                };
+                CheckResult {
+                    name: "database".to_string(),
+                    status,
+                    message,
+                    value,
+                    checked_at: chrono::Local::now(),
+                }
+            }
+            None => CheckResult {
+                name: "database".to_string(),
+                status: "warn".to_string(),
+                message: "Database pool not configured, skipping check".to_string(),
+                value: None,
+                checked_at: chrono::Local::now(),
+            },
         }
     }
 
@@ -535,11 +580,18 @@ impl SelfHealEngine {
         for check in checks {
             match check.name.as_str() {
                 "redis" if check.status != "ok" && actions.reconnect_redis => {
-                    self.log_and_execute("reconnect_redis", "尝试重新连接 Redis", || {
-                        info!("[SelfHeal] 尝试 Redis 重连...");
-                        // redis::reconnect(); // TODO: 实现 Redis 重连逻辑
-                        "skipped".to_string() // 暂时跳过
-                    }).await;
+                    info!("[SelfHeal] 尝试 Redis 重连...");
+                    let result = match crate::redis::reconnect_redis().await {
+                        Ok(_) => {
+                            info!("[SelfHeal] Redis 重连成功");
+                            "success".to_string()
+                        }
+                        Err(e) => {
+                            warn!("[SelfHeal] Redis 重连失败: {}", e);
+                            "failed".to_string()
+                        }
+                    };
+                    self.record_action("reconnect_redis", "尝试重新连接 Redis", &result).await;
                 }
                 
                 "memory" if check.status == "critical" => {
@@ -613,6 +665,39 @@ impl SelfHealEngine {
         }
 
         result
+    }
+
+    async fn record_action(&self, action_type: &str, desc: &str, result: &str) {
+        let log_entry = RecoveryActionLog {
+            timestamp: chrono::Local::now(),
+            action_type: action_type.to_string(),
+            description: desc.to_string(),
+            result: result.to_string(),
+        };
+
+        {
+            let mut history = self.action_history.write().await;
+            history.push(log_entry);
+            if history.len() > self.max_action_history {
+                let drain_count = history.len() - self.max_action_history;
+                history.drain(..drain_count);
+            }
+        }
+
+        {
+            let mut snap = self.snapshot.write().await;
+            match result {
+                "success" => snap.stats.recoveries_success += 1,
+                "failed" => snap.stats.recoveries_failed += 1,
+                _ => {}
+            }
+        }
+
+        if result == "success" {
+            info!(target: "carptms::selfheal", "[SelfHeal] {} -> success", desc);
+        } else {
+            warn!(target: "carptms::selfheal", "[SelfHeal] {} -> {}", desc, result);
+        }
     }
 
     fn cleanup_disk_files(&self, retention_days: u64) -> String {
@@ -751,11 +836,12 @@ pub async fn update_self_heal_config(
 pub async fn trigger_manual_recovery(
 ) -> actix_web::HttpResponse {
     match SelfHealEngine::global() {
-        Some(_engine) => {
-            // TODO: 实现完整的恢复流程
+        Some(engine) => {
+            let snapshot = engine.run_manual_recovery().await;
             actix_web::HttpResponse::Ok().json(serde_json::json!({
                 "status": "success",
-                "message": "Manual recovery triggered"
+                "message": "Manual recovery triggered",
+                "snapshot": snapshot
             }))
         }
         None => actix_web::HttpResponse::ServiceUnavailable().json(serde_json::json!({

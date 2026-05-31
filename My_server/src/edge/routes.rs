@@ -130,7 +130,7 @@ async fn submit_task(
     };
     
     let task = EdgeTask {
-        id: format!("task-{}-{}", chrono::Utc::now().format("%Y%m%d-%H%M%S"), uuid::Uuid::new_v4().to_string().split('-').next().unwrap()),
+        id: format!("task-{}-{}", chrono::Utc::now().format("%Y%m%d-%H%M%S"), uuid::Uuid::new_v4().to_string().split('-').next().unwrap_or("0")),
         task_type,
         data: req.data.clone(),
         priority: req.priority,

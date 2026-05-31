@@ -112,7 +112,7 @@ const drStatus = ref({
   rto_minutes: 30,
   replication_status: 'not_configured'
 });
-const backupList = ref<any[]>([]);
+const backupList = ref<Record<string, unknown>[]>([]);
 const createBackupForm = ref({
   backup_type: 'full'
 });
@@ -128,7 +128,7 @@ const formatSize = (bytes: number): string => {
 const refreshStatus = async () => {
   try {
     logger.debug('开始获取灾备状态');
-    const response: any = await api.get('/api/dr/status');
+    const response: Record<string, unknown> = await api.get('/api/dr/status');
     logger.debug('灾备状态响应:', response);
     const data = response.data || response;
     if (data) {
@@ -147,7 +147,7 @@ const loadBackups = async () => {
   loading.value = true;
   try {
     logger.debug('开始加载备份列表');
-    const response: any = await api.get('/api/dr/backups');
+    const response: Record<string, unknown> = await api.get('/api/dr/backups');
     logger.debug('备份列表响应:', response);
     const data = response.data || response;
     if (data && data.backups) {

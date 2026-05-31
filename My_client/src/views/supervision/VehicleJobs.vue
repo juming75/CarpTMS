@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="vehicle-jobs">
     <el-breadcrumb separator="/" class="breadcrumb">
       <el-breadcrumb-item><span>�������</span></el-breadcrumb-item>
@@ -121,7 +121,7 @@ const loading = ref(false);
 // ���س�������
 const loadVehicles = async () => {
   try {
-    const response = await api.get('/api/vehicles') as any;
+    const response = await api.get('/api/vehicles') as Record<string, unknown>;
     if (response && response.items) {
       vehicles.value = response.items || [];
     }
@@ -136,13 +136,13 @@ const loadVehicleJobsData = async () => {
   loading.value = true;
   try {
     // ������ѯ����
-    const params: Record<string, any> = {};
+    const params: Record<string, unknown> = {};
     if (searchForm.date) params.date = searchForm.date;
     if (searchForm.vehicleId) params.vehicle_id = searchForm.vehicleId;
     if (searchForm.status) params.status = searchForm.status;
     
     // ������ʵAPI��ȡ������ҵ����
-    const response = await api.get('/api/jobs', { params }) as any;
+    const response = await api.get('/api/jobs', { params }) as Record<string, unknown>;
     vehicleJobsData.value = response.data?.items || response.items || [];
     ElMessage.success('���س�����ҵ���ݳɹ�');
   } catch (error) {

@@ -212,7 +212,7 @@ async function loadSettings() {
   }
 }
 
-function handleImageChange(file: any) {
+function handleImageChange(file: { raw: File }) {
   const reader = new FileReader();
   reader.onload = (e) => {
     form.backgroundImage = e.target?.result as string;

@@ -144,7 +144,7 @@ impl ModelDeploymentManager {
         // 查找最新的部署成功的模型
         let mut latest_version = None;
         let mut latest_time = chrono::DateTime::from_timestamp(0, 0)
-            .unwrap_or_else(|_| chrono::DateTime::from_timestamp(0, 0).unwrap()); // 时间戳0永远有效
+            .unwrap_or_else(|_| chrono::DateTime::from_timestamp(0, 0).expect("timestamp 0 should always be valid")); // 时间戳0永远有效
 
         for (version, mv) in &*model_versions {
             if let ModelDeploymentStatus::Deployed = mv.status {

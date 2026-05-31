@@ -2,17 +2,39 @@
 // 使用消息队列解耦消息生产者和消费者
 
 use actix::prelude::*;
-use log::{debug, error, info};
-use serde_json::json;
-use std::collections::{BinaryHeap, HashMap};
+use log::{debug, info, warn};
+use std::collections::BinaryHeap;
 use std::sync::Arc;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, Mutex};
+use tokio::task::JoinHandle;
 use std::cmp::Ordering;
 
+use crate::gateway::websocket_server::UnifiedMessage as WsMessage;
+use crate::gateway::websocket_server::{TopicManager, WsSessionRegistry};
 use crate::infrastructure::message_router::UnifiedMessage;
 
+static WS_REGISTRY: std::sync::OnceLock<Arc<WsSessionRegistry>> = std::sync::OnceLock::new();
+static WS_TOPIC_MANAGER: std::sync::OnceLock<Arc<TopicManager>> = std::sync::OnceLock::new();
+
+pub fn configure_ws_queue(registry: Arc<WsSessionRegistry>, topic_manager: Arc<TopicManager>) {
+    let _ = WS_REGISTRY.set(registry);
+    let _ = WS_TOPIC_MANAGER.set(topic_manager);
+    info!("WebSocket message queue configured with registry and topic manager");
+}
+
+fn convert_to_ws_message(msg: &UnifiedMessage) -> WsMessage {
+    WsMessage {
+        msg_type: format!("{:?}", msg.msg_type).to_lowercase(),
+        msg_id: Some(msg.msg_id.clone()),
+        device_id: msg.device_id.clone(),
+        command: msg.command.clone(),
+        payload: msg.payload.clone(),
+        timestamp: msg.timestamp.timestamp(),
+    }
+}
+
 /// 消息优先级
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum MessagePriority {
     /// 低优先级:常规位置数据
     Low = 0,
@@ -107,41 +129,39 @@ impl WebSocketMessageQueue {
               config.queue_size, config.workers);
 
         let (sender, receiver) = mpsc::channel(config.queue_size);
+        let receiver = Arc::new(Mutex::new(receiver));
         let mut workers = Vec::new();
         let next_sequence = Arc::new(std::sync::atomic::AtomicU64::new(0));
 
-        // 启动工作线程
         for worker_id in 0..config.workers {
-            let receiver_clone = receiver.clone();
-            let next_sequence_clone = Arc::clone(&next_sequence);
+            let receiver = Arc::clone(&receiver);
             let batch_size = config.batch_size;
 
             let worker = tokio::spawn(async move {
                 info!("WebSocket message queue worker {} started", worker_id);
                 
-                // 使用优先级队列
                 let mut priority_queue: BinaryHeap<PrioritizedMessage> = BinaryHeap::new();
                 let mut batch = Vec::with_capacity(batch_size);
 
                 loop {
-                    // 从通道接收消息
-                    match receiver_clone.recv().await {
-                        Ok(prioritized_msg) => {
-                            // 添加到优先级队列
+                    let msg = {
+                        let mut rx = receiver.lock().await;
+                        rx.recv().await
+                    };
+
+                    match msg {
+                        Some(prioritized_msg) => {
                             priority_queue.push(prioritized_msg);
                         }
-                        Err(_) => {
-                            // 通道关闭,处理剩余消息后退出
+                        None => {
                             info!("Message queue worker {} shutting down", worker_id);
                             break;
                         }
                     }
 
-                    // 处理优先级队列中的消息
                     while let Some(prioritized_msg) = priority_queue.pop() {
                         batch.push(prioritized_msg);
 
-                        // 达到批处理大小,发送
                         if batch.len() >= batch_size {
                             Self::process_batch(&batch).await;
                             batch.clear();
@@ -149,7 +169,6 @@ impl WebSocketMessageQueue {
                     }
                 }
 
-                // 处理剩余消息
                 if !batch.is_empty() {
                     Self::process_batch(&batch).await;
                 }
@@ -201,12 +220,34 @@ impl WebSocketMessageQueue {
         debug!("Message priority distribution: Critical={}, High={}, Medium={}, Low={}",
                counts[3], counts[2], counts[1], counts[0]);
 
-        // TODO: 实际的消息发送逻辑
-        // 这里应该调用 WebSocketSessionRegistry 来发送消息
-        // 暂时只记录日志
-        for msg in batch {
-            debug!("Processing message for device {}: priority={:?}, msg_type={:?}",
-                   msg.device_id, msg.priority, msg.message.message_type);
+        let registry = WS_REGISTRY.get();
+        let topic_manager = WS_TOPIC_MANAGER.get();
+
+        match (registry, topic_manager) {
+            (Some(reg), Some(tm)) => {
+                for msg in batch {
+                    let topic = msg.message.get_topic().unwrap_or_else(|| {
+                        msg.message.device_id.as_ref()
+                            .map(|id| format!("device:{}", id))
+                            .unwrap_or_else(|| "broadcast".to_string())
+                    });
+                    let ws_msg = convert_to_ws_message(&msg.message);
+                    let sent = reg.broadcast_to_topic(tm.clone(), &topic, &ws_msg).await;
+                    debug!(
+                        "Sent message for device {} to topic '{}': priority={:?}, msg_type={:?}, recipients={}",
+                        msg.device_id, topic, msg.priority, msg.message.msg_type, sent
+                    );
+                }
+            }
+            _ => {
+                warn!("WebSocket registry or topic manager not configured, dropping {} messages", batch.len());
+                for msg in batch {
+                    debug!(
+                        "Dropped message for device {}: priority={:?}, msg_type={:?}",
+                        msg.device_id, msg.priority, msg.message.msg_type
+                    );
+                }
+            }
         }
     }
 

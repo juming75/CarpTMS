@@ -1,4 +1,4 @@
-﻿import { ElMessage } from 'element-plus';
+import { ElMessage } from 'element-plus';
 
 interface ApiClient {
   get(url: string, config?: unknown): Promise<{ data: unknown }>;
@@ -378,7 +378,7 @@ export class SyncService {
           if (Array.isArray(vehicles)) {
             // 保存车辆数据到本地存储
             const { localStorageService } = await import('@/services/localStorage');
-            localStorageService.saveVehicles(vehicles as any);
+            localStorageService.saveVehicles(vehicles as import('@/types/vehicle').Vehicle[]);
             logger.debug('[同步服务] 车辆资料同步成功，共', vehicles.length, '条记录');
 
             // 显示同步成功的消息

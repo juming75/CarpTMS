@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="location-management">
     <div class="location-header">
       <h2>位置管理</h2>
@@ -188,7 +188,7 @@ interface RouteItem {
   route_name: string;
   start_point: string;
   end_point: string;
-  waypoints: any;
+  waypoints: unknown[];
   distance: number;
   estimated_duration: number;
   description: string;
@@ -220,14 +220,14 @@ const routeList = ref<RouteItem[]>([]);
 const dialog = reactive({
   visible: false,
   type: '', // fence, position, place, route
-  data: null as any,
+  data: null as FenceItem | PositionItem | PlaceItem | RouteItem | null,
 });
 
 // API 调用函数
 const fetchFences = async () => {
   loading.fence = true;
   try {
-    const response = await api.get('/api/location/fences') as any;
+    const response = await api.get('/api/location/fences') as Record<string, unknown>;
     logger.debug('获取围栏列表响应:', response);
     if (response && response.list) {
       fenceList.value = response.list;
@@ -248,7 +248,7 @@ const fetchFences = async () => {
 const fetchPositions = async () => {
   loading.position = true;
   try {
-    const response = await api.get('/api/location/positions') as any;
+    const response = await api.get('/api/location/positions') as Record<string, unknown>;
     logger.debug('获取位置列表响应:', response);
     if (response && response.list) {
       positionList.value = response.list;
@@ -269,7 +269,7 @@ const fetchPositions = async () => {
 const fetchPlaces = async () => {
   loading.place = true;
   try {
-    const response = await api.get('/api/location/places') as any;
+    const response = await api.get('/api/location/places') as Record<string, unknown>;
     logger.debug('获取地点列表响应:', response);
     if (response && response.list) {
       placeList.value = response.list;
@@ -290,7 +290,7 @@ const fetchPlaces = async () => {
 const fetchRoutes = async () => {
   loading.route = true;
   try {
-    const response = await api.get('/api/location/routes') as any;
+    const response = await api.get('/api/location/routes') as Record<string, unknown>;
     logger.debug('获取路线列表响应:', response);
     if (response && response.list) {
       routeList.value = response.list;
@@ -433,7 +433,7 @@ const handleRouteDelete = async (row: RouteItem) => {
     .catch(() => {});
 };
 
-const handleDialogSave = async (type: string, data: any) => {
+const handleDialogSave = async (type: string, data: Record<string, unknown>) => {
   try {
     if (type === 'fence') {
       if (data.fence_id) {

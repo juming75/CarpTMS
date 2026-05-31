@@ -56,7 +56,7 @@ export async function initializeApiCompatibilityLayerV2(): Promise<boolean> {
     // }
 
     // // 将兼容层实例暴露到全局（便于调试）
-    // ;(window as any).$compatibilityLayerV2 = layer
+    // ;(window as unknown & Record<string, unknown>).$compatibilityLayerV2 = layer
 
     // logService.info('[兼容层V2] 已暴露到全局变量 window.$compatibilityLayerV2', { requestId })
 

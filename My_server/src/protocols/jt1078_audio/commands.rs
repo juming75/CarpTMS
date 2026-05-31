@@ -398,7 +398,7 @@ mod tests {
 
         let result = AudioProtocolParser::parse_audio_frame(&frame);
         assert!(result.is_some());
-        let (channel, audio_data) = result.unwrap();
+        let (channel, audio_data) = result.expect("audio frame parse result should be Some");
         assert_eq!(channel, 1);
         assert_eq!(audio_data.len(), 4);
     }

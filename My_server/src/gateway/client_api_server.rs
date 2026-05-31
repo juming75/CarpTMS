@@ -224,7 +224,10 @@ impl ClientApiServer {
                     timestamp: chrono::Utc::now().timestamp_millis() as u64,
                 };
 
-                let response_json = serde_json::to_string(&response).unwrap();
+                let response_json = serde_json::to_string(&response).unwrap_or_else(|e| {
+                    error!("Failed to serialize heartbeat response: {}", e);
+                    "{}".to_string()
+                });
                 if let Err(e) = write_half_lock
                     .write_all(format!("{}\n", response_json).as_bytes())
                     .await
@@ -522,7 +525,10 @@ impl ClientApiServer {
     ) {
         let clients_read = clients.read().await;
         if let Some(client) = clients_read.get(client_id) {
-            let response_json = serde_json::to_string(&response).unwrap();
+            let response_json = serde_json::to_string(&response).unwrap_or_else(|e| {
+                error!("Failed to serialize response: {}", e);
+                "{}".to_string()
+            });
 
             let mut write_half_lock = client.write_half.lock().await;
             if let Err(e) = write_half_lock

@@ -272,7 +272,7 @@ impl SshConnectionManager {
 
         let mut conns = self.connections.write().await;
         conns.insert(server_id, connection);
-        let conn = conns.get(&server_id).unwrap();
+        let conn = conns.get(&server_id).expect("connection just inserted should exist");
         Ok(SshConnection {
             session_id: conn.session_id,
             server_id: conn.server_id,

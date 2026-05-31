@@ -36,7 +36,7 @@ impl ConnectionHandler {
 
     /// 处理连接
     pub async fn handle(mut self) -> Result<()> {
-        println!("New connection from {}", self.addr);
+        log::info!("New connection from {}", self.addr);
 
         let mut buffer = vec![0u8; 8192];
         let parser = ProtocolParser::new();
@@ -46,12 +46,12 @@ impl ConnectionHandler {
             // 读取数据
             let n = match self.stream.read(&mut buffer).await {
                 Ok(0) => {
-                    println!("Connection closed by client: {}", self.addr);
+                    log::info!("Connection closed by client: {}", self.addr);
                     break;
                 }
                 Ok(n) => n,
                 Err(e) => {
-                    eprintln!("Read error from {}: {}", self.addr, e);
+                    log::error!("Read error from {}: {}", self.addr, e);
                     break;
                 }
             };
@@ -60,7 +60,7 @@ impl ConnectionHandler {
             let data = &buffer[..n];
             match parser.parse(data) {
                 Ok(message) => {
-                    println!("Received message from {}: {:?}", self.addr, message);
+                    log::debug!("Received message from {}: {:?}", self.addr, message);
 
                     // 处理消息
                     // 这里可以使用 self.db 来执行数据库操作
@@ -70,18 +70,22 @@ impl ConnectionHandler {
 
                     // 发送响应
                     if let Err(e) = self.stream.write_all(&response).await {
-                        eprintln!("Write error to {}: {}", self.addr, e);
+                        log::error!("Write error to {}: {}", self.addr, e);
                         break;
                     }
                 }
                 Err(e) => {
-                    eprintln!("Parse error from {}: {}", self.addr, e);
-                    // TODO: 发送错误响应
+                    log::warn!("Parse error from {}: {}", self.addr, e);
+                    let error_response = format!("ERROR: {}\r\n", e);
+                    if let Err(write_err) = self.stream.write_all(error_response.as_bytes()).await {
+                        log::error!("Failed to send error response to {}: {}", self.addr, write_err);
+                        break;
+                    }
                 }
             }
         }
 
-        println!("Closing connection: {}", self.addr);
+        log::info!("Closing connection: {}", self.addr);
         Ok(())
     }
 }

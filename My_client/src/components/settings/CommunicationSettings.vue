@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <el-card style="margin-top: 20px">
     <template #header>
       <div class="card-header">
@@ -70,7 +70,7 @@ const loading = ref(false);
 
 const loadCommunicationSettings = async () => {
   try {
-    const response = await api.get('/api/settings/communication') as any;
+    const response = await api.get('/api/settings/communication') as Record<string, unknown>;
     if (response) {
       Object.assign(communicationSettings, response);
     }

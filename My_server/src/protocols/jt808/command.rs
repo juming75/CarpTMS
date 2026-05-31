@@ -437,7 +437,7 @@ mod tests {
     fn test_encode_frame() {
         let frame = encode_jt808_frame("12345678901", 1, 0x8001, &[0x00, 0x01, 0x00, 0x00, 0x00]);
         assert!(frame.is_ok());
-        assert_eq!(frame.unwrap()[0], 0x7E);
+        assert_eq!(frame.expect("frame encoding should succeed")[0], 0x7E);
     }
 
     #[test]

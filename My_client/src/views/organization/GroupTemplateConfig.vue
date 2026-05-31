@@ -266,17 +266,17 @@ const loadTemplates = async () => {
 // 加载组织列表
 const loadOrganizations = async () => {
   try {
-    const response: any = await api.get('/api/organizations', { params: { page: 1, page_size: 100 } });
+    const response: Record<string, unknown> = await api.get('/api/organizations', { params: { page: 1, page_size: 100 } });
     // 处理响应格式：{ code: 200, data: { list: [...] } }
     if (response && response.data) {
       const data = response.data.data || response.data;
       if (data && data.list) {
-        organizations.value = data.list.map((org: any) => ({
+        organizations.value = data.list.map((org: Record<string, unknown>) => ({
           unit_id: org.unit_id,
           name: org.name,
         }));
       } else if (Array.isArray(data)) {
-        organizations.value = data.map((org: any) => ({
+        organizations.value = data.map((org: Record<string, unknown>) => ({
           unit_id: org.unit_id,
           name: org.name,
         }));

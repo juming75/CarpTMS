@@ -530,7 +530,7 @@ mod tests {
 
         let json = message.to_json();
         assert!(json.is_ok(), "JSON serialization failed: {:?}", json.err());
-        let json = json.unwrap();
+        let json = json.expect("JSON serialization should succeed");
         println!("Serialized JSON: {}", json);
 
         let deserialized = UnifiedMessage::from_json(&json);
@@ -539,7 +539,7 @@ mod tests {
             "JSON deserialization failed: {:?}",
             deserialized.err()
         );
-        let deserialized = deserialized.unwrap();
+        let deserialized = deserialized.expect("JSON deserialization should succeed");
         assert_eq!(message.header.message_id, deserialized.header.message_id);
         assert_eq!(
             message.header.message_type,
@@ -553,7 +553,7 @@ mod tests {
 
         let json = message.to_json();
         assert!(json.is_ok(), "JSON serialization failed: {:?}", json.err());
-        let json = json.unwrap();
+        let json = json.expect("heartbeat JSON serialization should succeed");
 
         let deserialized = UnifiedMessage::from_json(&json);
         assert!(
@@ -561,7 +561,7 @@ mod tests {
             "JSON deserialization failed: {:?}",
             deserialized.err()
         );
-        let deserialized = deserialized.unwrap();
+        let deserialized = deserialized.expect("heartbeat JSON deserialization should succeed");
 
         assert_eq!(
             deserialized.header.session_id,

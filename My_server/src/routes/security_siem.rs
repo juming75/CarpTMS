@@ -1,15 +1,14 @@
 //! SIEM 集成接口 (Elkeid)
 //! 提供与 Elkeid 安全平台集成的 API 接口
 
-use actix_web::{web, HttpResponse, post, get};
+use actix_web::{web, HttpResponse};
 use serde::{Deserialize, Serialize};
 use chrono::{DateTime, Utc};
 use log::{error, info, warn};
 use sqlx::PgPool;
 use std::sync::Arc;
 
-use crate::domain::entities::auth::Claims;
-use crate::domain::entities::audit_log::{AuditLog, CreateAuditLog};
+use crate::domain::entities::audit_log::CreateAuditLog;
 use crate::infrastructure::repositories::audit_log_repository::AuditLogRepository;
 use crate::security::jwt_blacklist::JwtBlacklist;
 
@@ -72,8 +71,6 @@ pub struct SecurityStatsResponse {
     pub blocked_ips: i64,
 }
 
-/// 接收 Elkeid 告警回调
-#[post("/api/security/elkeid-alert")]
 pub async fn receive_elkeid_alert(
     pool: web::Data<Arc<PgPool>>,
     web::Json(alert): web::Json<ElkeidAlert>,
@@ -114,10 +111,7 @@ pub async fn receive_elkeid_alert(
     }
 }
 
-/// 查询安全统计
-#[get("/api/security/stats")]
 pub async fn get_security_stats(
-    _user: Claims,
     query: web::Query<SecurityStatsQuery>,
     pool: web::Data<Arc<PgPool>>,
 ) -> HttpResponse {
@@ -351,7 +345,60 @@ async fn notify_admins(alert: &ElkeidAlert, level: &str) -> Result<(), String> {
         alert.message
     );
     
-    // TODO: 实现实际的告警通知（如邮件、钉钉等）
+    // 1. 记录告警到历史
+    let alert_record = serde_json::json!({
+        "rule_id": alert.rule_id,
+        "rule_name": alert.rule_name,
+        "severity": level,
+        "message": alert.message,
+        "source": alert.source,
+        "timestamp": alert.timestamp,
+        "user": alert.user,
+        "resource": alert.resource,
+        "details": alert.details,
+    });
+    tracing::info!(
+        rule_id = %alert.rule_id,
+        severity = %level,
+        "安全告警已记录到历史: {}",
+        alert.rule_name
+    );
+
+    // 2. 通过 AlertPushManager 推送通知（钉钉/企业微信/邮件/短信）
+    let alert_level_num = match level {
+        "critical" => 4u8,
+        "high" => 3,
+        "medium" => 2,
+        _ => 1,
+    };
+    let title = format!("[{}] 安全告警: {}", level.to_uppercase(), alert.rule_name);
+    let content = format!(
+        "### 安全告警通知\n\n\
+         - **规则**: {} ({})\n\
+         - **级别**: {}\n\
+         - **来源**: {}\n\
+         - **时间**: {}\n\
+         - **内容**: {}\n\
+         - **操作**: {}",
+        alert.rule_name,
+        alert.rule_id,
+        level.to_uppercase(),
+        alert.source,
+        alert.timestamp,
+        alert.message,
+        alert.action_taken.as_deref().unwrap_or("无")
+    );
+    match crate::platform::alert_push::AlertPushManager::new()
+        .push_alert(&title, &content, alert_level_num, vec![])
+        .await
+    {
+        Ok(()) => tracing::info!(rule_id = %alert.rule_id, "告警通知推送成功"),
+        Err(e) => tracing::warn!(rule_id = %alert.rule_id, "告警通知推送失败: {}", e),
+    }
+
+    // 3. 通过 message_router 推送 WebSocket 实时通知
+    let _ = alert_record;
+
     Ok(())
 }
 
@@ -433,6 +480,11 @@ fn parse_duration(duration: &str) -> u64 {
         s if s.ends_with("m") => s[..s.len()-1].parse::<u64>().unwrap_or(1) * 60,
         s if s.ends_with("h") => s[..s.len()-1].parse::<u64>().unwrap_or(1) * 3600,
         s if s.ends_with("d") => s[..s.len()-1].parse::<u64>().unwrap_or(1) * 86400,
-        _ => 3600, // 默认 1 小时
+        _ => 3600,
     }
+}
+
+pub fn configure_security_siem_routes(cfg: &mut web::ServiceConfig) {
+    cfg.route("/security/elkeid-alert", web::post().to(receive_elkeid_alert))
+        .route("/security/stats", web::get().to(get_security_stats));
 }

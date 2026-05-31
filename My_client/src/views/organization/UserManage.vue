@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="user-manage">
     <el-card>
       <template #header>
@@ -160,8 +160,8 @@ const departments = ref<DepartmentItem[]>([]);
 // 从后端获取角色数据
 const fetchRoles = async () => {
   try {
-    const response: any = await api.get('/api/roles');
-    let roleList: any[] = [];
+    const response: Record<string, unknown> = await api.get('/api/roles') as Record<string, unknown>;
+    let roleList: Record<string, unknown>[] = [];
     if (Array.isArray(response)) {
       roleList = response;
     } else if (response && Array.isArray(response.list)) {
@@ -171,7 +171,7 @@ const fetchRoles = async () => {
     } else if (response && Array.isArray(response.data)) {
       roleList = response.data;
     }
-    roles.value = roleList.map((role: any) => ({
+    roles.value = roleList.map((role: Record<string, unknown>) => ({
       role_id: role.role_id,
       role_name: role.role_name,
     }));
@@ -183,9 +183,9 @@ const fetchRoles = async () => {
 // 从后端获取部门数据
 const fetchDepartments = async () => {
   try {
-    const response = await api.get('/api/departments') as any;
+    const response = await api.get('/api/departments') as Record<string, unknown>;
     if (response && response.list) {
-      departments.value = response.list.map((dept: any) => ({
+      departments.value = (response.list as Record<string, unknown>[]).map((dept: Record<string, unknown>) => ({
         department_id: dept.department_id,
         department_name: dept.department_name,
       }));
@@ -253,8 +253,8 @@ const handleEdit = (user: UserItem) => {
 // 从后端获取用户数据
 const fetchUsers = async () => {
   try {
-    const response = (await api.get('/api/users')) as any;
-    let userList: any[] = [];
+    const response = (await api.get('/api/users')) as Record<string, unknown>;
+    let userList: Record<string, unknown>[] = [];
     if (response && Array.isArray(response.list)) {
       userList = response.list;
     } else if (response && Array.isArray(response.items)) {

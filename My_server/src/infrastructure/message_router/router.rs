@@ -7,7 +7,7 @@ use log::{debug, error, info, warn};
 use super::converter::{JT808ToUnifiedConverter, UnifiedToJT808Converter};
 use super::tcp_session::TcpSessionManager;
 use super::types::{
-    MessageRouterError, MessageType, TcpDeviceMessage, UnifiedMessage, WebSocketCommandMessage,
+    MessageRouterError, MessageType, RouteMessageRequest, TcpDeviceMessage, UnifiedMessage, WebSocketCommandMessage,
 };
 use crate::gateway::websocket_server::UnifiedMessage as WsMessage;
 use crate::gateway::websocket_server::{TopicManager, WsSessionRegistry};
@@ -342,6 +342,35 @@ impl Handler<WebSocketCommandMessage> for MessageRouter {
                     log::error!("Failed to handle WebSocket command: {:?}", e);
                 }
             }
+        };
+
+        Box::pin(actix::fut::wrap_future(future))
+    }
+}
+
+impl Handler<RouteMessageRequest> for MessageRouter {
+    type Result = ResponseActFuture<Self, Result<(), MessageRouterError>>;
+
+    fn handle(&mut self, msg: RouteMessageRequest, _ctx: &mut Self::Context) -> Self::Result {
+        let ws_session_registry = self.ws_session_registry.clone();
+        let topic_manager = self.topic_manager.clone();
+
+        let future = async move {
+            if let (Some(registry), Some(topic_mgr)) = (ws_session_registry, topic_manager) {
+                let topic = msg.target_topic.unwrap_or_else(|| {
+                    msg.message
+                        .device_id
+                        .as_ref()
+                        .map(|id| format!("device:{}", id))
+                        .unwrap_or_else(|| "broadcast".to_string())
+                });
+                let ws_msg = convert_router_to_ws_message(&msg.message);
+                registry.broadcast_to_topic(topic_mgr, &topic, &ws_msg).await;
+                debug!("Routed message to topic: {}", topic);
+            } else {
+                warn!("Cannot route message: WebSocket session registry or topic manager not configured");
+            }
+            Ok(())
         };
 
         Box::pin(actix::fut::wrap_future(future))

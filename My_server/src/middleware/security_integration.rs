@@ -423,7 +423,7 @@ level = "info"
 retention_days = 180
 "#;
 
-        let config = AppSecurityConfig::parse_from_toml(toml_content).unwrap();
+        let config = AppSecurityConfig::parse_from_toml(toml_content).expect("config parsing should succeed");
         assert_eq!(config.level, "high");
         assert!(config.production_enforce);
         assert_eq!(config.password.min_length, 12);

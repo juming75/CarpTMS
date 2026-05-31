@@ -124,16 +124,16 @@ mod tests {
         let password = "test_password123";
 
         // 哈希密码
-        let hashed = hash_password(password).unwrap();
+        let hashed = hash_password(password).expect("hash_password should succeed");
         tracing::debug!(hashed = %hashed, "密码哈希完成");
 
         // 验证正确密码
-        let result = verify_password(password, &hashed).unwrap();
+        let result = verify_password(password, &hashed).expect("verify_password with correct password should succeed");
         assert!(result, "密码验证应该成功");
 
         // 验证错误密码
         let wrong_password = "wrong_password";
-        let result = verify_password(wrong_password, &hashed).unwrap();
+        let result = verify_password(wrong_password, &hashed).expect("verify_password with wrong password should not panic");
         assert!(!result, "错误密码验证应该失败");
     }
 
@@ -143,8 +143,8 @@ mod tests {
         let password1 = "password1";
         let password2 = "password2";
 
-        let hashed1 = hash_password(password1).unwrap();
-        let hashed2 = hash_password(password2).unwrap();
+        let hashed1 = hash_password(password1).expect("hash_password for password1 should succeed");
+        let hashed2 = hash_password(password2).expect("hash_password for password2 should succeed");
 
         tracing::debug!(hashed1 = %hashed1, hashed2 = %hashed2, "不同密码哈希结果");
 
@@ -156,16 +156,16 @@ mod tests {
         // 测试相同密码多次哈希生成不同结果(因为Argon2包含随机盐)
         let password = "same_password";
 
-        let hashed1 = hash_password(password).unwrap();
-        let hashed2 = hash_password(password).unwrap();
+        let hashed1 = hash_password(password).expect("hash_password first call should succeed");
+        let hashed2 = hash_password(password).expect("hash_password second call should succeed");
 
         tracing::debug!(hashed1 = %hashed1, hashed2 = %hashed2, "相同密码多次哈希结果");
 
         assert_ne!(hashed1, hashed2, "相同密码多次哈希应该生成不同结果");
 
         // 但两者都应该能够验证通过
-        assert!(verify_password(password, &hashed1).unwrap());
-        assert!(verify_password(password, &hashed2).unwrap());
+        assert!(verify_password(password, &hashed1).expect("verify_password for hashed1 should succeed"));
+        assert!(verify_password(password, &hashed2).expect("verify_password for hashed2 should succeed"));
     }
 
     #[test]
@@ -182,7 +182,7 @@ mod tests {
     fn test_hash_complexity() {
         // 测试哈希长度和格式
         let password = "test_password";
-        let hashed = hash_password(password).unwrap();
+        let hashed = hash_password(password).expect("hash_password should succeed");
 
         tracing::debug!(length = hashed.len(), "哈希长度");
         assert!(hashed.len() > 100, "哈希长度应该足够长");

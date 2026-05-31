@@ -262,7 +262,7 @@ mod tests {
         let builder = BsjBuilder::new();
         let packet = builder
             .build_message(0x0001, 0x0001, vec![1, 2, 3, 4])
-            .unwrap();
+            .expect("build_message should succeed");
 
         let parser = BsjParser::new();
         let message = parser

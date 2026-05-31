@@ -334,17 +334,14 @@
 </template>
 
 <script setup lang="ts">
-// @ts-nocheck - WebSocket 类型定义不兼容
 import { ref, reactive, computed, onMounted, onUnmounted } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
-// 按需导入ECharts核心模块和需要的图表类型
 import * as echarts from 'echarts/core';
 import { PieChart, BarChart, LineChart } from 'echarts/charts';
 import { TitleComponent, TooltipComponent, LegendComponent, GridComponent, DatasetComponent, TransformComponent } from 'echarts/components';
 import { LabelLayout, UniversalTransition } from 'echarts/features';
 import { CanvasRenderer } from 'echarts/renderers';
 
-// 注册必要的组件
 echarts.use([
   TitleComponent,
   TooltipComponent,
@@ -360,7 +357,7 @@ echarts.use([
   CanvasRenderer,
 ]);
 import { WarningFilled, Refresh } from '@element-plus/icons-vue';
-import api from '@/api';
+import { alarmApi } from '@/api';
 
 // 统计数据
 const unhandledAlarms = ref(0);
@@ -497,42 +494,41 @@ interface TypeResponse {
 // 从API获取报警数据
 const fetchAlarmData = async () => {
   try {
-    // 获取报警统计数据
-    const statsResponse = await api.get('/api/alerts/stats');
+    const statsResponse = await alarmApi.getStats();
     if (statsResponse && statsResponse.data) {
-      unhandledAlarms.value = statsResponse.data.unprocessed || 0;
-      todayAlarms.value = 0;
-      monthAlarms.value = 0;
-      handleRate.value = 0;
+      const stats = statsResponse.data;
+      unhandledAlarms.value = stats.unprocessed || 0;
+      todayAlarms.value = stats.total || 0;
+      monthAlarms.value = stats.total || 0;
+      handleRate.value = stats.total > 0
+        ? Math.round((stats.processed / stats.total) * 10000) / 100
+        : 0;
     }
 
-    // 获取报警列表
-    const alarmsResponse = await api.get('/api/alerts');
-    if (alarmsResponse && alarmsResponse.data && alarmsResponse.data.alerts) {
-      alarms.value = alarmsResponse.data.alerts;
+    const alarmsResponse = await alarmApi.getAll();
+    if (alarmsResponse && alarmsResponse.data) {
+      const responseData = alarmsResponse.data as { alerts?: AlarmItem[]; items?: AlarmItem[] };
+      alarms.value = responseData.alerts || responseData.items || [];
     }
 
-    // 获取快速处理项
-    const quickItemsResponse = await api.get('/api/alerts/quick-process');
+    const quickItemsResponse = await alarmApi.getQuickProcess();
     if (quickItemsResponse && quickItemsResponse.data) {
-      quickProcessItems.value = quickItemsResponse.data;
+      quickProcessItems.value = quickItemsResponse.data as { id: number; name: string; action: string }[];
     }
 
-    // 获取报警趋势数据
-    const trendResponse = await api.get('/api/alerts/trend');
+    const trendResponse = await alarmApi.getTrend();
     if (trendResponse && trendResponse.data) {
-      updateAlarmTrendChart(trendResponse.data);
+      updateAlarmTrendChart(trendResponse.data as TrendDataItem[]);
     }
 
-    // 获取报警类型分布
-    const typeResponse = await api.get('/api/alerts/types');
+    const typeResponse = await alarmApi.getTypes();
     if (typeResponse && typeResponse.data) {
-      updateAlarmTypeChart(typeResponse.data);
+      updateAlarmTypeChart(typeResponse.data as { type: string; count: number; percentage: number }[]);
     }
 
     ElMessage.success('报警数据加载成功');
   } catch (error) {
-    logger.error('获取报警数据失败:', error);
+    console.error('获取报警数据失败:', error);
     ElMessage.error('获取报警数据失败，请检查网络连接');
   }
 };
@@ -737,52 +733,57 @@ const handleProcessAlarm = (alarm: AlarmItem) => {
 };
 
 // 提交处理
-const handleSubmitProcess = () => {
+const handleSubmitProcess = async () => {
   if (!processForm.result || !processForm.description) {
     ElMessage.warning('请填写完整的处理信息');
     return;
   }
 
-  // 更新报警状态
-  const alarmIndex = alarms.value.findIndex((item) => item.id === selectedAlarm.value.id);
-  if (alarmIndex > -1) {
-    // 添加处理记录
-    const newRecord = {
-      id: Date.now(),
-      type: 'process',
-      operator: processForm.operator,
-      content: `${processForm.result} - ${processForm.description}`,
-      time: new Date().toISOString(),
-    };
+  try {
+    const alertId = parseInt(selectedAlarm.value.id, 10);
+    await alarmApi.process(alertId, {
+      processing_result: processForm.result,
+      processing_user_id: 1,
+    });
 
-    // 如果是首次处理，添加开始处理记录
-    if (alarms.value[alarmIndex].status === 'unhandled') {
-      const startRecord = {
-        id: Date.now() - 1,
-        type: 'start',
-        operator: '系统',
-        content: '开始处理',
+    const alarmIndex = alarms.value.findIndex((item) => item.id === selectedAlarm.value.id);
+    if (alarmIndex > -1) {
+      const newRecord = {
+        id: Date.now(),
+        type: 'process',
+        operator: processForm.operator,
+        content: `${processForm.result} - ${processForm.description}`,
         time: new Date().toISOString(),
       };
-      alarms.value[alarmIndex].handleRecords.push(startRecord);
+
+      if (alarms.value[alarmIndex].status === 'unhandled') {
+        const startRecord = {
+          id: Date.now() - 1,
+          type: 'start',
+          operator: '系统',
+          content: '开始处理',
+          time: new Date().toISOString(),
+        };
+        alarms.value[alarmIndex].handleRecords.push(startRecord);
+      }
+
+      alarms.value[alarmIndex].handleRecords.push(newRecord);
+      alarms.value[alarmIndex].status = 'handled';
+      (alarms.value[alarmIndex] as AlarmItem & { handleTime?: string }).handleTime = new Date().toISOString();
+
+      unhandledAlarms.value = Math.max(0, unhandledAlarms.value - 1);
     }
 
-    alarms.value[alarmIndex].handleRecords.push(newRecord);
-    alarms.value[alarmIndex].status = 'handled';
-    alarms.value[alarmIndex].handleTime = new Date().toISOString();
-
-    // 更新统计数据
-    unhandledAlarms.value--;
-
-    // 关闭对话框
     showProcessDialog.value = false;
     ElMessage.success('报警处理成功');
 
-    // 更新快速处理项
     const quickIndex = quickProcessItems.value.findIndex((item) => item.type === selectedAlarm.value.type);
     if (quickIndex > -1 && quickProcessItems.value[quickIndex].count > 0) {
       quickProcessItems.value[quickIndex].count--;
     }
+  } catch (error) {
+    console.error('处理报警失败:', error);
+    ElMessage.error('处理报警失败，请重试');
   }
 };
 
@@ -793,47 +794,52 @@ const handleQuickProcess = (type: string) => {
     cancelButtonText: '取消',
     type: 'warning',
   })
-    .then(() => {
-      // 模拟处理
-      let count = 0;
-      alarms.value.forEach((alarm) => {
-        if (alarm.type === type && alarm.status === 'unhandled') {
-          alarm.status = 'handled';
-          alarm.handleTime = new Date().toISOString();
-          alarm.handleRecords.push(
-            {
-              id: Date.now() + count,
-              type: 'start',
-              operator: '系统',
-              content: '开始处理',
-              time: new Date().toISOString(),
-            },
-            {
-              id: Date.now() + count + 1,
-              type: 'process',
-              operator: '值班人员',
-              content: `快速处理 - ${getAlarmTypeName(type)}`,
-              time: new Date().toISOString(),
-            }
-          );
-          count++;
+    .then(async () => {
+      try {
+        await alarmApi.quickProcessByType(type, {
+          processing_result: '快速处理',
+          processing_user_id: 1,
+        });
+
+        let count = 0;
+        alarms.value.forEach((alarm) => {
+          if (alarm.type === type && alarm.status === 'unhandled') {
+            alarm.status = 'handled';
+            (alarm as AlarmItem & { handleTime?: string }).handleTime = new Date().toISOString();
+            alarm.handleRecords.push(
+              {
+                id: Date.now() + count,
+                type: 'start',
+                operator: '系统',
+                content: '开始处理',
+                time: new Date().toISOString(),
+              },
+              {
+                id: Date.now() + count + 1,
+                type: 'process',
+                operator: '值班人员',
+                content: `快速处理 - ${getAlarmTypeName(type)}`,
+                time: new Date().toISOString(),
+              }
+            );
+            count++;
+          }
+        });
+
+        unhandledAlarms.value = Math.max(0, unhandledAlarms.value - count);
+
+        const quickIndex = quickProcessItems.value.findIndex((item) => item.type === type);
+        if (quickIndex > -1) {
+          quickProcessItems.value[quickIndex].count = 0;
         }
-      });
 
-      // 更新统计数据
-      unhandledAlarms.value -= count;
-
-      // 更新快速处理项
-      const quickIndex = quickProcessItems.value.findIndex((item) => item.type === type);
-      if (quickIndex > -1) {
-        quickProcessItems.value[quickIndex].count = 0;
+        ElMessage.success(`已处理${count}条报警`);
+      } catch (error) {
+        console.error('快速处理失败:', error);
+        ElMessage.error('快速处理失败，请重试');
       }
-
-      ElMessage.success(`已处理${count}条报警`);
     })
-    .catch(() => {
-      // 取消处理
-    });
+    .catch(() => {});
 };
 
 // 批量处理
@@ -848,43 +854,51 @@ const handleBatchProcess = () => {
     cancelButtonText: '取消',
     type: 'warning',
   })
-    .then(() => {
-      // 模拟处理
-      selectedAlarms.value.forEach((alarm) => {
-        const alarmIndex = alarms.value.findIndex((item) => item.id === alarm.id);
-        if (alarmIndex > -1) {
-          alarms.value[alarmIndex].status = 'handled';
-          alarms.value[alarmIndex].handleTime = new Date().toISOString();
-          alarms.value[alarmIndex].handleRecords.push(
-            {
-              id: Date.now(),
-              type: 'start',
-              operator: '系统',
-              content: '开始处理',
-              time: new Date().toISOString(),
-            },
-            {
-              id: Date.now() + 1,
-              type: 'process',
-              operator: '值班人员',
-              content: '批量处理',
-              time: new Date().toISOString(),
-            }
-          );
-        }
-      });
+    .then(async () => {
+      try {
+        const alertIds = selectedAlarms.value.map((alarm) => parseInt(alarm.id, 10));
+        await alarmApi.batchProcess({
+          alert_ids: alertIds,
+          processing_result: '批量处理',
+          processing_user_id: 1,
+        });
 
-      // 更新统计数据
-      unhandledAlarms.value -= selectedAlarms.value.length;
+        selectedAlarms.value.forEach((alarm) => {
+          const alarmIndex = alarms.value.findIndex((item) => item.id === alarm.id);
+          if (alarmIndex > -1) {
+            alarms.value[alarmIndex].status = 'handled';
+            (alarms.value[alarmIndex] as AlarmItem & { handleTime?: string }).handleTime = new Date().toISOString();
+            alarms.value[alarmIndex].handleRecords.push(
+              {
+                id: Date.now(),
+                type: 'start',
+                operator: '系统',
+                content: '开始处理',
+                time: new Date().toISOString(),
+              },
+              {
+                id: Date.now() + 1,
+                type: 'process',
+                operator: '值班人员',
+                content: '批量处理',
+                time: new Date().toISOString(),
+              }
+            );
+          }
+        });
 
-      // 清空选中
-      selectedAlarms.value = [];
+        unhandledAlarms.value = Math.max(0, unhandledAlarms.value - selectedAlarms.value.length);
 
-      ElMessage.success(`已处理${selectedAlarms.value.length}条报警`);
+        const processedCount = selectedAlarms.value.length;
+        selectedAlarms.value = [];
+
+        ElMessage.success(`已处理${processedCount}条报警`);
+      } catch (error) {
+        console.error('批量处理失败:', error);
+        ElMessage.error('批量处理失败，请重试');
+      }
     })
-    .catch(() => {
-      // 取消处理
-    });
+    .catch(() => {});
 };
 
 // 刷新数据
@@ -895,12 +909,6 @@ const handleRefresh = () => {
 // 搜索
 const handleSearch = () => {
   currentPage.value = 1;
-  logger.debug('搜索条件:', {
-    selectedAlarmType: selectedAlarmType.value,
-    selectedAlarmLevel: selectedAlarmLevel.value,
-    selectedStatus: selectedStatus.value,
-    dateRange: dateRange.value,
-  });
 };
 
 // 重置

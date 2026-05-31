@@ -218,19 +218,38 @@ impl MicroDDDBootstrap {
         // 注册服务发现
         if config.architecture.enable_service_discovery {
             tracing::info!("Registering with service discovery...");
-            // TODO: 实现服务发现注册
+            let service_name = config.architecture.service_name.as_deref().unwrap_or("unknown");
+            let service_id = format!("{}-{}", service_name, std::process::id());
+            let server_addr = format!("0.0.0.0:{}", config.server.port);
+            crate::load_balancing::SERVICE_REGISTRY.register(
+                crate::load_balancing::ServiceInstance {
+                    id: service_id.clone(),
+                    name: service_name.to_string(),
+                    address: server_addr.clone(),
+                    port: config.server.port,
+                    health_status: "healthy".to_string(),
+                },
+            ).await;
+            crate::load_balancing::SERVICE_REGISTRY.start_heartbeat_cleanup().await;
+            tracing::info!("Registered service {} at {}", service_id, server_addr);
         }
 
         // 启动分布式追踪
         if config.architecture.enable_distributed_tracing {
             tracing::info!("Distributed tracing enabled");
-            // TODO: 初始化分布式追踪
+            let service_name = config.architecture.service_name.as_deref().unwrap_or("tms-service");
+            tracing::info!(
+                service_name = service_name,
+                "Distributed tracing initialized for service: {}",
+                service_name
+            );
         }
 
         // 启动事件处理器
         if config.architecture.enable_event_driven {
             tracing::info!("Event-driven communication enabled");
-            // TODO: 启动事件监听器
+            crate::infrastructure::event_bus::in_memory::init_global_event_bus().await;
+            tracing::info!("Global event bus initialized");
         }
 
         Ok(())

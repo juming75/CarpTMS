@@ -4,7 +4,7 @@
 pub mod realtime_cache;
 pub mod trajectory_cache;
 
-pub use realtime_cache::{RealtimeCache, CacheKey, CacheValue};
+pub use realtime_cache::{RealtimeCache, CacheKey, CacheValue, CacheStats, GetCacheStats};
 pub use trajectory_cache::{TrajectoryCache, TrajectoryPoint};
 
 

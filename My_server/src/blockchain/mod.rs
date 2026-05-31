@@ -123,7 +123,7 @@ impl BlockchainService {
             id: format!(
                 "tx-{}-{}",
                 chrono::Utc::now().format("%Y%m%d-%H%M%S"),
-                uuid::Uuid::new_v4().to_string().split('-').next().unwrap()
+                uuid::Uuid::new_v4().to_string().split('-').next().unwrap_or("0")
             ),
             transaction_type,
             data_hash,
@@ -225,7 +225,7 @@ impl BlockchainService {
     fn calculate_hash(&self, data: &serde_json::Value) -> String {
         use sha2::{Digest, Sha256};
 
-        let data_str = serde_json::to_string(data).unwrap();
+        let data_str = serde_json::to_string(data).unwrap_or_default();
         let mut hasher = Sha256::new();
         hasher.update(data_str);
         let result = hasher.finalize();

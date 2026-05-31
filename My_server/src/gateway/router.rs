@@ -382,7 +382,7 @@ mod tests {
         router
             .switch_mode(ArchitectureMode::MicroDDD)
             .await
-            .unwrap();
+            .expect("mode switch should succeed");
         assert_eq!(router.mode(), ArchitectureMode::MicroDDD);
     }
 

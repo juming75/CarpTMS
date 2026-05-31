@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 前端性能优化工具函数
  * 包含防抖、节流、虚拟滚动等性能优化工具
  */
@@ -9,13 +9,13 @@
  * @param delay 延迟时间（毫秒）
  * @returns 防抖后的函数
  */
-export function debounce<T extends (...args: any[]) => any>(
-  fn: T,
+export function debounce<A extends unknown[], R>(
+  fn: (...args: A) => R,
   delay: number
-): (...args: Parameters<T>) => void {
+): (...args: A) => void {
   let timer: ReturnType<typeof setTimeout> | null = null;
 
-  return function (this: any, ...args: Parameters<T>) {
+  return function (this: unknown, ...args: A) {
     if (timer) {
       clearTimeout(timer);
     }
@@ -32,14 +32,14 @@ export function debounce<T extends (...args: any[]) => any>(
  * @param limit 时间限制（毫秒）
  * @returns 节流后的函数
  */
-export function throttle<T extends (...args: any[]) => any>(
-  fn: T,
+export function throttle<A extends unknown[], R>(
+  fn: (...args: A) => R,
   limit: number
-): (...args: Parameters<T>) => void {
+): (...args: A) => void {
   let lastCall = 0;
   let timeout: ReturnType<typeof setTimeout> | null = null;
 
-  return function (this: any, ...args: Parameters<T>) {
+  return function (this: unknown, ...args: A) {
     const now = Date.now();
 
     if (now - lastCall >= limit) {
@@ -58,13 +58,13 @@ export function throttle<T extends (...args: any[]) => any>(
 /**
  * 创建带取消功能的防抖函数
  */
-export function createDebounce<T extends (...args: any[]) => any>(
-  fn: T,
+export function createDebounce<A extends unknown[], R>(
+  fn: (...args: A) => R,
   delay: number
-): { debouncedFn: (...args: Parameters<T>) => void; cancel: () => void } {
+): { debouncedFn: (...args: A) => void; cancel: () => void } {
   let timer: ReturnType<typeof setTimeout> | null = null;
 
-  const debouncedFn = function (this: any, ...args: Parameters<T>) {
+  const debouncedFn = function (this: unknown, ...args: A) {
     if (timer) {
       clearTimeout(timer);
     }
@@ -168,6 +168,16 @@ export class VirtualScroll<T> {
  * 内存监控工具
  * 用于检测和报告潜在的内存泄漏
  */
+interface PerformanceMemory {
+  usedJSHeapSize: number;
+  totalJSHeapSize: number;
+  jsHeapSizeLimit: number;
+}
+
+interface PerformanceWithMemory extends Performance {
+  memory?: PerformanceMemory;
+}
+
 export class MemoryMonitor {
   private static instance: MemoryMonitor;
   private snapshots: { timestamp: number; usedJSHeapSize: number }[] = [];
@@ -186,7 +196,7 @@ export class MemoryMonitor {
    */
   getMemoryUsage(): { used: number; total: number; limit: number } | null {
     if ('memory' in performance) {
-      const memory = (performance as any).memory;
+      const memory = (performance as PerformanceWithMemory).memory;
       return {
         used: Math.round(memory.usedJSHeapSize / 1048576), // MB
         total: Math.round(memory.totalJSHeapSize / 1048576),
@@ -286,8 +296,10 @@ export class MemoryMonitor {
 /**
  * 图片懒加载指令
  */
+import type { DirectiveBinding } from 'vue';
+
 export const lazyLoadDirective = {
-  mounted(el: HTMLElement, binding: any) {
+  mounted(el: HTMLElement, binding: DirectiveBinding<string>) {
     const lazyLoad = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
@@ -310,11 +322,11 @@ export const lazyLoadDirective = {
     lazyLoad.observe(el);
 
     // 将 observer 存储在元素上，以便后续清理
-    (el as any)._lazyLoadObserver = lazyLoad;
+    (el as HTMLElement & { _lazyLoadObserver?: IntersectionObserver })._lazyLoadObserver = lazyLoad;
   },
 
   unmounted(el: HTMLElement) {
-    const observer = (el as any)._lazyLoadObserver;
+    const observer = (el as HTMLElement & { _lazyLoadObserver?: IntersectionObserver })._lazyLoadObserver;
     if (observer) {
       observer.disconnect();
     }

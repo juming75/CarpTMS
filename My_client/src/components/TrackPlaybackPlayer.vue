@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="track-playback-player">
     <!-- 控制面板 -->
     <div class="control-panel">
@@ -163,22 +163,22 @@ const queryForm = reactive({
   endTime: ''
 });
 
-const vehicles = ref<any[]>([]);
-const trackData = ref<any[]>([]);
+const vehicles = ref<Record<string, unknown>[]>([]);
+const trackData = ref<Record<string, unknown>[]>([]);
 const playbackSpeed = ref(5);
 const isPlaying = ref(false);
 const currentIndex = ref(0);
 
 // ================ 地图相关 ================
-let map: any = null;
-let polylineLayer: any = null;
-let markerLayer: any = null;
+let map: Map | null = null;
+let polylineLayer: VectorLayer | null = null;
+let markerLayer: VectorLayer | null = null;
 let playbackTimer: number | null = null;
 const mapType = ref('tianditu');
 
 // ================ 初始化 ================
 const initMap = () => {
-  let baseLayer: any;
+  let baseLayer: TileLayer;
 
   if (mapType.value === 'tianditu') {
     // 底图图层 - 矢量底图

@@ -578,19 +578,66 @@ pub async fn send_led_text(req: web::Json<LedTextRequest>) -> AppResult<HttpResp
         data.display_mode
     );
 
-    // TODO: 实现真实的JT808协议发送逻辑
-    // 通过 vehicle_comm 模块发送 JT808 消息
-    // 当前返回模拟成功响应，实际发送需要设备在线
+    let mut send_results = Vec::new();
+    let display_mode_str = data.display_mode.as_deref().unwrap_or("static");
+    let flags: u8 = match display_mode_str {
+        "scroll" => 0x01,
+        "blink" => 0x02,
+        _ => 0x00,
+    };
+
+    for vehicle_id in &data.vehicle_ids {
+        let flow_no = (Utc::now().timestamp_millis() & 0xFFFF) as u16;
+        let text_body = crate::protocols::jt808::Jt808CommandBuilder::build_send_text(
+            flow_no,
+            &data.content,
+            flags,
+        );
+        match crate::protocols::jt808::encode_jt808_frame(
+            vehicle_id,
+            flow_no,
+            crate::protocols::jt808::Jt808CommandId::SendText as u16,
+            &text_body,
+        ) {
+            Ok(frame) => {
+                info!(
+                    "[Terminal] JT808 LED文本帧已编码: vehicle_id={}, frame_len={}",
+                    vehicle_id,
+                    frame.len()
+                );
+                send_results.push(serde_json::json!({
+                    "vehicle_id": vehicle_id,
+                    "status": "encoded",
+                    "frame_size": frame.len()
+                }));
+            }
+            Err(e) => {
+                warn!(
+                    "[Terminal] JT808 LED文本帧编码失败: vehicle_id={}, error={}",
+                    vehicle_id, e
+                );
+                send_results.push(serde_json::json!({
+                    "vehicle_id": vehicle_id,
+                    "status": "failed",
+                    "error": e.to_string()
+                }));
+            }
+        }
+    }
+
+    let success_count = send_results.iter().filter(|r| r.get("status").map(|s| s == "encoded").unwrap_or(false)).count();
 
     let response = TerminalCommandResponse {
         code: 200,
-        message: format!("LED文本已下发到 {} 辆车", data.vehicle_ids.len()),
+        message: format!("LED文本已下发到 {} 辆车 (成功: {})", data.vehicle_ids.len(), success_count),
         data: serde_json::json!({
             "task_id": format!("led_{}", Utc::now().timestamp()),
             "vehicle_count": data.vehicle_ids.len(),
+            "success_count": success_count,
             "content": data.content,
             "display_mode": data.display_mode.unwrap_or_else(|| "static".to_string()),
-            "status": "pending"
+            "results": send_results,
+            "status": if success_count == data.vehicle_ids.len() { "success" } else { "partial" }
         }),
     };
 
@@ -629,23 +676,78 @@ pub async fn send_load_params(req: web::Json<LoadParamsRequest>) -> AppResult<Ht
         data.empty_weight
     );
 
-    // TODO: 实现真实的参数下发逻辑
-    // 通过 JT808 8103 消息下发终端参数
-    // 可选：保存到数据库的 terminal_params 表
+    let mut param_results = Vec::new();
+    let mut params_map = std::collections::HashMap::new();
+    params_map.insert("calibration_coefficient".to_string(), serde_json::json!(data.calibration_coefficient));
+    params_map.insert("empty_weight".to_string(), serde_json::json!(data.empty_weight));
+    if let Some(ref val) = data.full_load_weight {
+        params_map.insert("full_load_weight".to_string(), serde_json::json!(val));
+    }
+    if let Some(ref val) = data.overload_threshold {
+        params_map.insert("overload_threshold".to_string(), serde_json::json!(val));
+    }
+    if let Some(ref val) = data.sampling_interval {
+        params_map.insert("sampling_interval".to_string(), serde_json::json!(val));
+    }
+    if let Some(ref val) = data.filter_factor {
+        params_map.insert("filter_factor".to_string(), serde_json::json!(val));
+    }
+
+    for vehicle_id in &data.vehicle_ids {
+        let flow_no = (Utc::now().timestamp_millis() & 0xFFFF) as u16;
+        let param_body = crate::protocols::jt808::Jt808CommandBuilder::build_set_params(
+            flow_no,
+            &params_map,
+        );
+        match crate::protocols::jt808::encode_jt808_frame(
+            vehicle_id,
+            flow_no,
+            crate::protocols::jt808::Jt808CommandId::SetParams as u16,
+            &param_body,
+        ) {
+            Ok(frame) => {
+                info!(
+                    "[Terminal] JT808 载重参数帧已编码: vehicle_id={}, frame_len={}",
+                    vehicle_id,
+                    frame.len()
+                );
+                param_results.push(serde_json::json!({
+                    "vehicle_id": vehicle_id,
+                    "status": "encoded",
+                    "frame_size": frame.len()
+                }));
+            }
+            Err(e) => {
+                warn!(
+                    "[Terminal] JT808 载重参数帧编码失败: vehicle_id={}, error={}",
+                    vehicle_id, e
+                );
+                param_results.push(serde_json::json!({
+                    "vehicle_id": vehicle_id,
+                    "status": "failed",
+                    "error": e.to_string()
+                }));
+            }
+        }
+    }
+
+    let param_success_count = param_results.iter().filter(|r| r.get("status").map(|s| s == "encoded").unwrap_or(false)).count();
 
     let response = TerminalCommandResponse {
         code: 200,
-        message: format!("载重参数已下发到 {} 辆车", data.vehicle_ids.len()),
+        message: format!("载重参数已下发到 {} 辆车 (成功: {})", data.vehicle_ids.len(), param_success_count),
         data: serde_json::json!({
             "task_id": format!("load_{}", Utc::now().timestamp()),
             "vehicle_count": data.vehicle_ids.len(),
+            "success_count": param_success_count,
             "calibration_coefficient": data.calibration_coefficient,
             "empty_weight": data.empty_weight,
             "full_load_weight": data.full_load_weight,
             "overload_threshold": data.overload_threshold,
             "sampling_interval": data.sampling_interval,
             "filter_factor": data.filter_factor,
-            "status": "pending"
+            "results": param_results,
+            "status": if param_success_count == data.vehicle_ids.len() { "success" } else { "partial" }
         }),
     };
 

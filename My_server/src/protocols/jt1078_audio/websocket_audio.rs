@@ -128,7 +128,10 @@ impl StreamHandler<Result<ws::Message, ws::ProtocolError>> for AudioWebSocketAct
                                 message: "Intercom session started".to_string(),
                                 status: "intercom_active".to_string(),
                             };
-                            ctx.text(serde_json::to_string(&status_msg).unwrap());
+                            ctx.text(serde_json::to_string(&status_msg).unwrap_or_else(|e| {
+                                error!("Failed to serialize StartIntercom status: {}", e);
+                                r#"{"type":"error","message":"serialization failed"}"#.to_string()
+                            }));
                         }
                         WebSocketAudioMessage::StopIntercom => {
                             let forwarder = self.forwarder.clone();
@@ -144,7 +147,10 @@ impl StreamHandler<Result<ws::Message, ws::ProtocolError>> for AudioWebSocketAct
                                 message: "Intercom session stopped".to_string(),
                                 status: "stopped".to_string(),
                             };
-                            ctx.text(serde_json::to_string(&status_msg).unwrap());
+                            ctx.text(serde_json::to_string(&status_msg).unwrap_or_else(|e| {
+                                error!("Failed to serialize StopIntercom status: {}", e);
+                                r#"{"type":"error","message":"serialization failed"}"#.to_string()
+                            }));
                         }
                         _ => {
                             debug!("Received control message: {:?}", ws_msg);

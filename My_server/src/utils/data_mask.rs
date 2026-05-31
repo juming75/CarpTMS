@@ -1,6 +1,7 @@
 //! 数据脱敏工具模块
 //! 用于在日志、API响应、审计记录中保护敏感个人信息
 
+use log::warn;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 
@@ -76,9 +77,9 @@ pub fn mask_email(email: &str) -> String {
 
     format!(
         "{}{}{}@{}",
-        local.chars().next().unwrap(),
+        local.chars().next().unwrap_or('?'),
         "*".repeat(local.len() - 2),
-        local.chars().last().unwrap(),
+        local.chars().last().unwrap_or('?'),
         domain
     )
 }
@@ -107,7 +108,7 @@ pub fn mask_name(name: &str) -> String {
                 &surname[..1],
                 "*".repeat(surname.len() - 1),
                 "*".repeat(remaining.len() - 1),
-                remaining.chars().last().unwrap()
+                remaining.chars().last().unwrap_or('?')
             );
         }
     }
@@ -122,17 +123,22 @@ pub fn mask_name(name: &str) -> String {
 
     format!(
         "{}{}{}",
-        name.chars().next().unwrap(),
+        name.chars().next().unwrap_or('?'),
         "*".repeat(name.len() - 2),
-        name.chars().last().unwrap()
+        name.chars().last().unwrap_or('?')
     )
 }
 
 /// 地址脱敏
 /// 隐藏具体门牌号
 pub fn mask_address(address: &str) -> String {
-    let re = Regex::new(r"\d+(号|栋|号楼|单元|室|弄|巷|条|楼|#|-)").unwrap();
-    re.replace_all(address, "*").to_string()
+    match Regex::new(r"\d+(号|栋|号楼|单元|室|弄|巷|条|楼|#|-)") {
+        Ok(re) => re.replace_all(address, "*").to_string(),
+        Err(e) => {
+            warn!("Regex compilation failed for mask_address: {}", e);
+            address.to_string()
+        }
+    }
 }
 
 /// 车牌号脱敏
@@ -143,9 +149,9 @@ pub fn mask_license_plate(plate: &str) -> String {
     }
     format!(
         "{}{}{}",
-        plate.chars().next().unwrap(),
+        plate.chars().next().unwrap_or('?'),
         "*".repeat(plate.len() - 2),
-        plate.chars().last().unwrap()
+        plate.chars().last().unwrap_or('?')
     )
 }
 
@@ -170,7 +176,7 @@ pub fn mask(value: &str, mask_type: &MaskType) -> String {
             if value.len() <= 4 {
                 "*".repeat(value.len())
             } else {
-                format!("{}{}{}", value.chars().next().unwrap(), "*".repeat(value.len() - 2), value.chars().last().unwrap())
+                format!("{}{}{}", value.chars().next().unwrap_or('?'), "*".repeat(value.len() - 2), value.chars().last().unwrap_or('?'))
             }
         }
     }

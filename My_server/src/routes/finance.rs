@@ -1,5 +1,5 @@
 use actix_web::{web, HttpResponse, Responder};
-use chrono::{TimeZone, Utc};
+use chrono::{Local, TimeZone, Utc};
 use log::{error, info, warn};
 use std::sync::Arc;
 
@@ -666,10 +666,90 @@ pub async fn get_finance_statistics(
     )
 )]
 pub async fn export_finance_data(
-    _finance_service: web::Data<dyn FinanceService>,
+    finance_service: web::Data<Arc<dyn FinanceService>>,
+    query: web::Query<FinanceStatisticsQuery>,
 ) -> impl Responder {
-    // 这里实现导出逻辑,暂时返回一个示例响应
-    HttpResponse::Ok().body("Finance data exported successfully")
+    let query = query.into_inner();
+
+    let (costs, _cost_total) = match finance_service
+        .get_finance_costs(FinanceCostQuery {
+            page: None,
+            page_size: None,
+            cost_type: query.cost_type.clone(),
+            start_date: query.start_date.clone(),
+            end_date: query.end_date.clone(),
+        })
+        .await
+    {
+        Ok(data) => data,
+        Err(e) => {
+            error!("Failed to fetch costs for export: {:?}", e);
+            return HttpResponse::InternalServerError().json(ApiResponse {
+                code: 500,
+                message: "Failed to fetch costs for export".to_string(),
+                data: (),
+            });
+        }
+    };
+
+    let (invoices, _invoice_total) = match finance_service
+        .get_finance_invoices(FinanceInvoiceQuery {
+            page: None,
+            page_size: None,
+            invoice_number: None,
+            start_date: query.start_date.clone(),
+            end_date: query.end_date.clone(),
+        })
+        .await
+    {
+        Ok(data) => data,
+        Err(e) => {
+            error!("Failed to fetch invoices for export: {:?}", e);
+            return HttpResponse::InternalServerError().json(ApiResponse {
+                code: 500,
+                message: "Failed to fetch invoices for export".to_string(),
+                data: (),
+            });
+        }
+    };
+
+    let mut csv_content = String::new();
+    csv_content.push_str("类型,ID,费用类型/发票号,金额,日期,描述\n");
+
+    for cost in &costs {
+        csv_content.push_str(&format!(
+            "费用,{},{},{:.2},{},{}\n",
+            cost.cost_id,
+            cost.cost_type,
+            cost.amount,
+            cost.cost_date.format("%Y-%m-%d"),
+            cost.description.replace(',', "，")
+        ));
+    }
+
+    for invoice in &invoices {
+        csv_content.push_str(&format!(
+            "发票,{},{},{:.2},{},{}\n",
+            invoice.invoice_id,
+            invoice.invoice_number,
+            invoice.amount,
+            invoice.invoice_date.format("%Y-%m-%d"),
+            invoice.description.replace(',', "，")
+        ));
+    }
+
+    let filename = format!(
+        "finance_export_{}.csv",
+        chrono::Local::now().format("%Y%m%d%H%M%S")
+    );
+
+    HttpResponse::Ok()
+        .content_type("text/csv; charset=utf-8")
+        .insert_header((
+            "Content-Disposition",
+            format!("attachment; filename=\"{}\"", filename),
+        ))
+        .body(csv_content)
 }
 
 // 配置财务路由

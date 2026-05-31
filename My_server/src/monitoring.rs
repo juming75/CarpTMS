@@ -6,6 +6,7 @@ use prometheus::Encoder;
 use std::sync::Arc;
 use actix_web::web;
 use std::sync::LazyLock;
+use log::{warn, error};
 
 /// 监控指标
 pub struct Metrics {
@@ -34,97 +35,106 @@ pub struct Metrics {
 }
 
 impl Metrics {
-    pub fn new() -> Self {
-        Self {
+    pub fn new() -> Result<Self, prometheus::Error> {
+        Ok(Self {
             http_requests_total: Counter::new(
                 "http_requests_total",
                 "Total number of HTTP requests"
-            ).unwrap(),
+            )?,
 
             http_request_duration: Histogram::with_opts(
                 prometheus::HistogramOpts::new(
                     "http_request_duration_seconds",
                     "HTTP request latency in seconds"
                 ).buckets(vec![0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0])
-            ).unwrap(),
+            )?,
 
             api_response_time: Histogram::with_opts(
                 prometheus::HistogramOpts::new(
                     "api_response_time_seconds",
                     "API response time in seconds"
                 ).buckets(vec![0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0])
-            ).unwrap(),
+            )?,
 
             db_query_duration: Histogram::with_opts(
                 prometheus::HistogramOpts::new(
                     "db_query_duration_seconds",
                     "Database query duration in seconds"
                 ).buckets(vec![0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25])
-            ).unwrap(),
+            )?,
 
             cache_hit_rate: Gauge::new(
                 "cache_hit_rate",
                 "Cache hit rate percentage"
-            ).unwrap(),
+            )?,
 
             active_connections: IntGauge::new(
                 "active_connections",
                 "Number of active connections"
-            ).unwrap(),
+            )?,
 
             redis_operations_total: Counter::new(
                 "redis_operations_total",
                 "Total number of Redis operations"
-            ).unwrap(),
+            )?,
 
             report_generation_duration: Histogram::with_opts(
                 prometheus::HistogramOpts::new(
                     "report_generation_duration_seconds",
                     "Report generation duration in seconds"
                 ).buckets(vec![1.0, 2.5, 5.0, 10.0, 20.0, 30.0])
-            ).unwrap(),
+            )?,
 
             websocket_connections: IntGauge::new(
                 "websocket_connections",
                 "Number of WebSocket connections"
-            ).unwrap(),
+            )?,
 
             db_pool_size: IntGauge::new(
                 "db_pool_size",
                 "Database pool size"
-            ).unwrap(),
+            )?,
 
             db_pool_idle: IntGauge::new(
                 "db_pool_idle",
                 "Database pool idle connections"
-            ).unwrap(),
+            )?,
 
             db_pool_active: IntGauge::new(
                 "db_pool_active",
                 "Database pool active connections"
-            ).unwrap(),
-        }
+            )?,
+        })
     }
 
     /// 注册所有指标到Registry
     pub fn register(&self, registry: &Registry) {
-        registry.register(Box::new(self.http_requests_total.clone())).unwrap();
-        registry.register(Box::new(self.http_request_duration.clone())).unwrap();
-        registry.register(Box::new(self.api_response_time.clone())).unwrap();
-        registry.register(Box::new(self.db_query_duration.clone())).unwrap();
-        registry.register(Box::new(self.cache_hit_rate.clone())).unwrap();
-        registry.register(Box::new(self.active_connections.clone())).unwrap();
-        registry.register(Box::new(self.redis_operations_total.clone())).unwrap();
-        registry.register(Box::new(self.report_generation_duration.clone())).unwrap();
-        registry.register(Box::new(self.websocket_connections.clone())).unwrap();
-        registry.register(Box::new(self.db_pool_size.clone())).unwrap();
-        registry.register(Box::new(self.db_pool_idle.clone())).unwrap();
-        registry.register(Box::new(self.db_pool_active.clone())).unwrap();
+        let metrics: Vec<Box<dyn prometheus::Collector>> = vec![
+            Box::new(self.http_requests_total.clone()),
+            Box::new(self.http_request_duration.clone()),
+            Box::new(self.api_response_time.clone()),
+            Box::new(self.db_query_duration.clone()),
+            Box::new(self.cache_hit_rate.clone()),
+            Box::new(self.active_connections.clone()),
+            Box::new(self.redis_operations_total.clone()),
+            Box::new(self.report_generation_duration.clone()),
+            Box::new(self.websocket_connections.clone()),
+            Box::new(self.db_pool_size.clone()),
+            Box::new(self.db_pool_idle.clone()),
+            Box::new(self.db_pool_active.clone()),
+        ];
+        for metric in metrics {
+            if let Err(e) = registry.register(metric) {
+                warn!("Failed to register metric: {}", e);
+            }
+        }
     }
 }
 
 /// 全局监控指标
-pub static METRICS: LazyLock<Arc<Metrics>> = LazyLock::new(|| Arc::new(Metrics::new()));
+pub static METRICS: LazyLock<Arc<Metrics>> = LazyLock::new(|| {
+    Arc::new(Metrics::new().expect("Metrics initialization failed: metric names are hardcoded and must be valid"))
+});
 
 /// 告警规则
 pub struct AlertRules;
@@ -157,11 +167,14 @@ pub async fn metrics_endpoint() -> web::HttpResponse {
     let metric_families = registry.gather();
     let encoder = prometheus::TextEncoder::new();
     let mut buffer = Vec::new();
-    encoder.encode(&metric_families, &mut buffer).unwrap();
+    if let Err(e) = encoder.encode(&metric_families, &mut buffer) {
+        error!("Failed to encode metrics: {}", e);
+        return web::HttpResponse::InternalServerError().body("Failed to encode metrics");
+    }
     
     web::HttpResponse::Ok()
         .content_type("text/plain; version=0.0.4; charset=utf-8")
-        .body(String::from_utf8(buffer).unwrap())
+        .body(String::from_utf8_lossy(&buffer).into_owned())
 }
 
 /// Grafana仪表盘配置（JSON格式）
@@ -264,7 +277,7 @@ mod tests {
 
     #[test]
     fn test_metrics_creation() {
-        let metrics = Metrics::new();
+        let metrics = Metrics::new().expect("metric creation should succeed in tests");
         assert!(metrics.http_requests_total.get() == 0.0);
     }
 

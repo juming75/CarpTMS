@@ -491,7 +491,7 @@ mod tests {
         let result = parser.parse_zero_copy(&frame);
         assert!(result.is_ok());
 
-        let parsed = result.unwrap();
+        let parsed = result.expect("zero_copy_parser should parse valid frame");
         assert_eq!(parsed.header.message_id, 1);
         assert_eq!(parsed.payload.len(), 5);
     }
@@ -529,7 +529,7 @@ mod tests {
         frame1.push(checksum1);
         frame1.push(0x7E);
 
-        let frames = processor.process_stream(&frame1).await.unwrap();
+        let frames = processor.process_stream(&frame1).await.expect("process_stream should succeed");
         assert_eq!(frames.len(), 1);
     }
 }

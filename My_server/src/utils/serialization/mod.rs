@@ -164,8 +164,8 @@ mod tests {
         };
 
         let serializer = Serializer::new(SerializationFormat::SimdJson);
-        let serialized = serializer.serialize(&test_data).unwrap();
-        let deserialized: TestData = serializer.deserialize(&serialized).unwrap();
+        let serialized = serializer.serialize(&test_data).expect("SimdJson serialization failed");
+        let deserialized: TestData = serializer.deserialize(&serialized).expect("SimdJson deserialization failed");
 
         assert_eq!(test_data, deserialized);
     }
@@ -183,8 +183,8 @@ mod tests {
         };
 
         let serializer = Serializer::new(SerializationFormat::Binary);
-        let serialized = serializer.serialize(&test_data).unwrap();
-        let deserialized: TestData = serializer.deserialize(&serialized).unwrap();
+        let serialized = serializer.serialize(&test_data).expect("Binary serialization failed");
+        let deserialized: TestData = serializer.deserialize(&serialized).expect("Binary deserialization failed");
 
         assert_eq!(test_data, deserialized);
     }
@@ -206,21 +206,21 @@ mod tests {
         // 测试标准JSON
         let start = Instant::now();
         for _ in 0..iterations {
-            let _ = serde_json::to_vec(&test_data).unwrap();
+            let _ = serde_json::to_vec(&test_data).expect("JSON serialization failed in perf test");
         }
         let json_duration = start.elapsed();
 
         // 测试simd-json
         let start = Instant::now();
         for _ in 0..iterations {
-            let _ = serde_json::to_vec(&test_data).unwrap();
+            let _ = serde_json::to_vec(&test_data).expect("SimdJson serialization failed in perf test");
         }
         let json_duration2 = start.elapsed();
 
         // 测试二进制 (暂时使用JSON作为替代)
         let start = Instant::now();
         for _ in 0..iterations {
-            let _ = serde_json::to_vec(&test_data).unwrap();
+            let _ = serde_json::to_vec(&test_data).expect("Binary serialization failed in perf test");
         }
         let binary_duration = start.elapsed();
 

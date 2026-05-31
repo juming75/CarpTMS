@@ -290,9 +290,9 @@ mod tests {
             amount: 100.0,
             description: "测试描述".to_string(),
             cost_date: NaiveDate::from_ymd_opt(2024, 1, 1)
-                .unwrap()
+                .expect("valid date")
                 .and_hms_opt(0, 0, 0)
-                .unwrap(),
+                .expect("valid time"),
         };
 
         let result = use_cases.create_finance_cost(cost).await;
@@ -303,9 +303,9 @@ mod tests {
             amount: -100.0,
             description: "测试描述".to_string(),
             cost_date: NaiveDate::from_ymd_opt(2024, 1, 1)
-                .unwrap()
+                .expect("valid date")
                 .and_hms_opt(0, 0, 0)
-                .unwrap(),
+                .expect("valid time"),
         };
 
         let result = use_cases.create_finance_cost(cost).await;
@@ -322,9 +322,9 @@ mod tests {
             invoice_number: "INV-001".to_string(),
             amount: 1000.0,
             invoice_date: NaiveDate::from_ymd_opt(2024, 1, 1)
-                .unwrap()
+                .expect("valid date")
                 .and_hms_opt(0, 0, 0)
-                .unwrap(),
+                .expect("valid time"),
             description: "测试发票".to_string(),
         };
 
@@ -335,9 +335,9 @@ mod tests {
             invoice_number: "".to_string(),
             amount: 1000.0,
             invoice_date: NaiveDate::from_ymd_opt(2024, 1, 1)
-                .unwrap()
+                .expect("valid date")
                 .and_hms_opt(0, 0, 0)
-                .unwrap(),
+                .expect("valid time"),
             description: "测试发票".to_string(),
         };
 

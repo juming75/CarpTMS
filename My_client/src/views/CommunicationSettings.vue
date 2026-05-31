@@ -46,8 +46,8 @@
 <script setup lang="ts">
 
 // 将驼峰字段名转为蛇形
-const toSnakeCase = (obj: any): any => {
-  const result: any = {};
+const toSnakeCase = (obj: Record<string, unknown>): Record<string, unknown> => {
+  const result: Record<string, unknown> = {};
   for (const key in obj) {
     const snakeKey = key.replace(/[A-Z]/g, (m) => '_' + m[0].toLowerCase());
     result[snakeKey] = obj[key];

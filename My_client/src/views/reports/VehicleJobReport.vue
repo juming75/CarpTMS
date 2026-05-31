@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="vehicle-job-report">
     <el-card shadow="hover">
       <template #header>
@@ -99,7 +99,7 @@ const loading = ref(false);
 // ���س�������
 const loadVehicles = async () => {
   try {
-    const response = await api.get('/api/vehicles') as any;
+    const response = await api.get('/api/vehicles') as Record<string, unknown>;
     if (response && response.items) {
       vehicles.value = response.items || [];
     }

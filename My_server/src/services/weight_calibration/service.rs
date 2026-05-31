@@ -610,7 +610,7 @@ mod tests {
                 12000.0,
                 2,
             )
-            .unwrap();
+            .expect("Calibration sheet creation should succeed");
 
         assert_eq!(sheet.axle_count, 2);
         assert_eq!(sheet.axle_records.len(), 2);
@@ -625,7 +625,7 @@ mod tests {
                 temperature: 14.11,
                 load_percentage: 0,
             })
-            .unwrap();
+            .expect("Adding calibration point should succeed");
 
         service
             .add_calibration_point(CalibrationPointParams {
@@ -637,7 +637,7 @@ mod tests {
                 temperature: 14.11,
                 load_percentage: 0,
             })
-            .unwrap();
+            .expect("Adding calibration point should succeed");
 
         service
             .add_calibration_point(CalibrationPointParams {
@@ -649,7 +649,7 @@ mod tests {
                 temperature: 15.0,
                 load_percentage: 100,
             })
-            .unwrap();
+            .expect("Adding calibration point should succeed");
 
         service
             .add_calibration_point(CalibrationPointParams {
@@ -661,16 +661,16 @@ mod tests {
                 temperature: 15.0,
                 load_percentage: 100,
             })
-            .unwrap();
+            .expect("Adding calibration point should succeed");
 
-        let progress = service.get_calibration_progress("川J53757").unwrap();
+        let progress = service.get_calibration_progress("川J53757").expect("Calibration progress should exist");
         println!("标定进度: {:?}", progress);
         assert_eq!(progress.total_wheels, 4);
         assert_eq!(progress.total_calibration_points, 4);
 
         let coeffs = service
             .generate_vehicle_coefficients("川J53757", PolynomialOrder::First)
-            .unwrap();
+            .expect("Coefficient generation should succeed");
         println!("生成的一阶系数: {:?}", coeffs);
         assert_eq!(coeffs.len(), 2);
 
@@ -678,12 +678,12 @@ mod tests {
             .get_calibration_sheet("川J53757")
             .and_then(|s| s.axle_records.get(&1))
             .map(|a| a.left_wheel.sensor_address)
-            .unwrap();
+            .expect("Left wheel sensor address should exist");
         let right_addr = service
             .get_calibration_sheet("川J53757")
             .and_then(|s| s.axle_records.get(&1))
             .map(|a| a.right_wheel.sensor_address)
-            .unwrap();
+            .expect("Right wheel sensor address should exist");
 
         let sensor_coeffs: Vec<_> = coeffs.iter().map(|(addr, c)| (*addr, c.clone())).collect();
         let sensor_pa = vec![
@@ -725,7 +725,7 @@ mod tests {
             },
         ];
 
-        let coeffs = calculate_first_order_coefficients(&points).unwrap();
+        let coeffs = calculate_first_order_coefficients(&points).expect("First order coefficient calculation should succeed");
         println!("一阶系数: a={:.6}, b={:.2}", coeffs.coef_1, coeffs.constant);
 
         assert!(coeffs.coef_1 > 0.0);

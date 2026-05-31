@@ -77,6 +77,58 @@
       </el-row>
     </div>
 
+    <!-- 系统监控状态 -->
+    <div class="monitoring-section">
+      <el-row :gutter="20">
+        <el-col :span="12">
+          <el-card shadow="hover" class="monitoring-card">
+            <template #header>
+              <div class="card-header">
+                <span>系统监控状态</span>
+                <el-button type="primary" size="small" @click="fetchMonitoringStatus" :loading="monitoringLoading">刷新</el-button>
+              </div>
+            </template>
+            <div class="monitoring-content">
+              <el-descriptions :column="1" border size="small" v-if="monitoringStatus">
+                <el-descriptions-item label="架构模式">{{ monitoringStatus.architecture_mode || '-' }}</el-descriptions-item>
+                <el-descriptions-item label="运行时间">{{ monitoringStatus.uptime || '-' }}</el-descriptions-item>
+                <el-descriptions-item label="服务健康">
+                  <el-tag :type="monitoringStatus.service_health === 'healthy' ? 'success' : 'danger'" size="small">
+                    {{ monitoringStatus.service_health === 'healthy' ? '健康' : '异常' }}
+                  </el-tag>
+                </el-descriptions-item>
+              </el-descriptions>
+              <el-empty v-else description="暂无监控数据" :image-size="60"></el-empty>
+            </div>
+          </el-card>
+        </el-col>
+        <el-col :span="12">
+          <el-card shadow="hover" class="monitoring-card">
+            <template #header>
+              <div class="card-header">
+                <span>切换历史</span>
+              </div>
+            </template>
+            <div class="monitoring-content">
+              <el-scrollbar height="200px">
+                <el-timeline v-if="switchingHistory.length > 0">
+                  <el-timeline-item
+                    v-for="(item, index) in switchingHistory"
+                    :key="index"
+                    :timestamp="item.time"
+                    :type="item.success ? 'success' : 'danger'"
+                  >
+                    {{ item.description }}
+                  </el-timeline-item>
+                </el-timeline>
+                <el-empty v-else description="暂无切换记录" :image-size="60"></el-empty>
+              </el-scrollbar>
+            </div>
+          </el-card>
+        </el-col>
+      </el-row>
+    </div>
+
     <!-- 最新动态和待处理事项 -->
     <div class="bottom-section">
       <el-row :gutter="20">
@@ -154,6 +206,7 @@
 
 <script setup lang="ts">
 import { ref, onMounted } from 'vue';
+import { monitoringApi } from '@/api';
 import api from '@/api';
 
 // 统计数据类型
@@ -196,25 +249,58 @@ const recentDynamics = ref<DynamicItem[]>([]);
 // 待处理事项
 const pendingTasks = ref<PendingTask[]>([]);
 
+interface MonitoringStatus {
+  architecture_mode: string;
+  uptime: string;
+  service_health: string;
+}
+
+interface SwitchingHistoryItem {
+  time: string;
+  description: string;
+  success: boolean;
+}
+
+const monitoringStatus = ref<MonitoringStatus | null>(null);
+const switchingHistory = ref<SwitchingHistoryItem[]>([]);
+const monitoringLoading = ref(false);
+
+const fetchMonitoringStatus = async () => {
+  monitoringLoading.value = true;
+  try {
+    const statusResponse = await monitoringApi.getStatus() as Record<string, unknown>;
+    if (statusResponse) {
+      monitoringStatus.value = statusResponse as unknown as MonitoringStatus;
+    }
+    const historyResponse = await monitoringApi.getSwitchingHistory() as unknown[];
+    if (Array.isArray(historyResponse)) {
+      switchingHistory.value = historyResponse as SwitchingHistoryItem[];
+    }
+  } catch (error) {
+    logger.error('获取监控状态失败:', error);
+  } finally {
+    monitoringLoading.value = false;
+  }
+};
 
 
 // 从API获取仪表盘数据
 const fetchDashboardData = async () => {
   try {
     // 获取统计数据 — 拦截器已解包，直接返回 { todayOrders, onlineVehicles, ... }
-    const statsResponse = await api.get('/api/dashboard/stats') as any;
+    const statsResponse = await api.get('/api/dashboard/stats') as Record<string, unknown>;
     if (statsResponse) {
       Object.assign(statsData.value, statsResponse);
     }
 
     // 获取最新动态 — 拦截器已解包，直接返回数组
-    const dynamicsResponse = await api.get('/api/dashboard/dynamics') as any;
+    const dynamicsResponse = await api.get('/api/dashboard/dynamics') as Record<string, unknown>;
     if (dynamicsResponse) {
       recentDynamics.value = Array.isArray(dynamicsResponse) ? dynamicsResponse : [];
     }
 
     // 获取待处理事项 — 拦截器已解包，直接返回数组
-    const tasksResponse = await api.get('/api/dashboard/tasks') as any;
+    const tasksResponse = await api.get('/api/dashboard/tasks') as Record<string, unknown>;
     if (tasksResponse) {
       pendingTasks.value = Array.isArray(tasksResponse) ? tasksResponse : [];
     }
@@ -226,8 +312,8 @@ const fetchDashboardData = async () => {
 };
 
 onMounted(() => {
-  // 初始化数据
   fetchDashboardData();
+  fetchMonitoringStatus();
   logger.debug('Dashboard 初始化完成');
 });
 </script>
@@ -333,6 +419,22 @@ onMounted(() => {
 /* 底部区域 */
 .bottom-section {
   margin-bottom: 20px;
+}
+
+/* 监控区域 */
+.monitoring-section {
+  margin-bottom: 20px;
+}
+
+.monitoring-card {
+  height: 300px;
+  display: flex;
+  flex-direction: column;
+}
+
+.monitoring-content {
+  flex: 1;
+  overflow: hidden;
 }
 
 .dynamic-card,

@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="event-query">
     <el-breadcrumb separator="/" class="breadcrumb">
       <el-breadcrumb-item><span>�������</span></el-breadcrumb-item>
@@ -138,7 +138,7 @@ const total = ref(100);
 // ���س�������
 const loadVehicles = async () => {
   try {
-    const response = await api.get('/api/vehicles') as any;
+    const response = await api.get('/api/vehicles') as Record<string, unknown>;
     if (response && response.items) {
         vehicles.value = response.items || [];
       }
@@ -153,7 +153,7 @@ const loadEventQueryData = async () => {
   loading.value = true;
   try {
     // ������ѯ����
-    const params: Record<string, any> = {};
+    const params: Record<string, unknown> = {};
     if (searchForm.dateRange) {
       params.start_date = searchForm.dateRange[0] instanceof Date ? searchForm.dateRange[0].toISOString().split('T')[0] : searchForm.dateRange[0];
       params.end_date = searchForm.dateRange[1] instanceof Date ? searchForm.dateRange[1].toISOString().split('T')[0] : searchForm.dateRange[1];
@@ -165,7 +165,7 @@ const loadEventQueryData = async () => {
     params.page_size = pageSize.value;
     
     // ������ʵAPI��ȡ�¼���ѯ����
-    const response = await api.get('/api/events', { params }) as any;
+    const response = await api.get('/api/events', { params }) as Record<string, unknown>;
     eventQueryData.value = response.data?.items || response.items || [];
     total.value = response.data?.total || response.total || 0;
     ElMessage.success('�����¼���ѯ���ݳɹ�');

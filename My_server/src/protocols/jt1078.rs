@@ -491,7 +491,7 @@ mod tests {
         let parsed = Jt1078Header::from_bytes(&bytes);
 
         assert!(parsed.is_some());
-        let parsed = parsed.unwrap();
+        let parsed = parsed.expect("parsed should be Some after assert");
         assert_eq!(parsed.start_flag, header.start_flag);
         assert_eq!(parsed.data_type, header.data_type);
     }

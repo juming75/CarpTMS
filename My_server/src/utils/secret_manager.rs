@@ -169,7 +169,7 @@ impl SecretManager {
     pub fn check_insecure_secrets_blocking() -> Vec<SecretWarning> {
         tokio::runtime::Builder::new_current_thread()
             .build()
-            .unwrap()
+            .expect("failed to build tokio runtime")
             .block_on(Self::check_insecure_secrets())
     }
 }

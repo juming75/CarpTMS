@@ -114,7 +114,7 @@ mod tests {
     #[test]
     fn test_layer_types() {
         let json = r#"{"vocab_size":152064,"hidden_size":4096,"intermediate_size":11008,"num_hidden_layers":32,"num_attention_heads":32,"num_key_value_heads":8,"max_position_embeddings":131072,"rope_theta":1000000.0,"rms_norm_eps":1e-6,"layer_types":["linear_attention","full_attention"],"linear_num_value_heads":32,"linear_num_key_heads":8,"linear_key_head_dim":128,"linear_value_head_dim":128,"linear_conv_kernel_dim":4}"#;
-        let c: Qwen3_5Config = serde_json::from_str(json).unwrap();
+        let c: Qwen3_5Config = serde_json::from_str(json).expect("config deserialization should succeed");
         assert!(c.is_linear_layer(0));
         assert!(!c.is_linear_layer(1));
         assert_eq!(c.num_v_heads(), 32);

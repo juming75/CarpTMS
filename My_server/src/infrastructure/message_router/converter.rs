@@ -485,7 +485,7 @@ mod tests {
         let result = JT808ToUnifiedConverter::convert_location_report(phone.clone(), &location);
         assert!(result.is_ok());
 
-        let msg = result.unwrap();
+        let msg = result.expect("convert_location_report should succeed");
         assert_eq!(msg.msg_type, MessageType::Data);
         assert_eq!(msg.device_id, Some(phone.clone()));
         assert_eq!(msg.command, Some("location_report".to_string()));
@@ -501,7 +501,7 @@ mod tests {
         );
         assert!(result.is_ok());
 
-        let msg = result.unwrap();
+        let msg = result.expect("convert_alarm should succeed");
         assert_eq!(msg.msg_type, MessageType::Notification);
         assert_eq!(msg.priority, MessagePriority::High);
     }
@@ -521,7 +521,7 @@ mod tests {
         let result = UnifiedToJT808Converter::parse_websocket_command("take_photo", &params);
         assert!(result.is_ok());
 
-        let (msg_id, data) = result.unwrap();
+        let (msg_id, data) = result.expect("parse_websocket_command should succeed");
         assert_eq!(msg_id, 0x8801);
         assert_eq!(data.len(), 7);
     }

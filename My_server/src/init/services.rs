@@ -176,7 +176,7 @@ pub async fn start_video_service() -> Arc<crate::video::VideoService> {
     let video_enabled = std::env::var("VIDEO_SERVICE_ENABLED")
         .ok()
         .and_then(|s| s.parse::<bool>().ok())
-        .unwrap_or(false);
+        .unwrap_or(true);
 
     if video_enabled {
         info!("Initializing video service...");

@@ -269,6 +269,6 @@ mod tests {
 
         assert!(!rtp_packets.is_empty());
         assert_eq!(rtp_packets.len(), 2); // 应该分成2个RTP包
-        assert!(rtp_packets.last().unwrap().marker); // 最后一个包应该有marker
+        assert!(rtp_packets.last().expect("rtp_packets should have last element").marker); // 最后一个包应该有marker
     }
 }

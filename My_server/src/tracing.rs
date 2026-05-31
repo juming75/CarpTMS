@@ -156,7 +156,7 @@ pub fn init_tracing(config: &TracingConfig) -> Result<(), Box<dyn std::error::Er
                 .with_file(false)
                 .with_line_number(false),
         )
-        .with(EnvFilter::from_default_env().add_directive("carptms=info".parse().unwrap()));
+        .with(EnvFilter::from_default_env().add_directive("carptms=info".parse().expect("failed to parse log directive 'carptms=info'")));
 
     // 初始化 subscriber
     subscriber.init();

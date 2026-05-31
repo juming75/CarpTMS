@@ -186,7 +186,10 @@ impl AlertPushManager {
             // 生成签名
             let timestamp = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
+                .unwrap_or_else(|e| {
+                    log::error!("System time before epoch: {}", e);
+                    std::time::Duration::default()
+                })
                 .as_millis();
             
             let string_to_sign = format!("{}\n{}", timestamp, secret);

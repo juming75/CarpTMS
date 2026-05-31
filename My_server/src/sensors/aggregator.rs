@@ -436,7 +436,7 @@ mod tests {
             "temperature",
             &points.iter().collect::<Vec<_>>(),
         )
-        .unwrap();
+        .expect("aggregation should succeed");
 
         assert_eq!(agg.min_value, 20.0);
         assert_eq!(agg.max_value, 30.0);

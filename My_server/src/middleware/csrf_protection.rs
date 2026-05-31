@@ -422,14 +422,14 @@ mod tests {
 
     #[actix_web::test]
     async fn test_csrf_token_generation() {
-        let token = CsrfToken::new(32, Duration::from_secs(3600)).unwrap();
-        assert_eq!(token.token.len(), 43); // Base64 encoded length
+        let token = CsrfToken::new(32, Duration::from_secs(3600)).expect("CSRF token generation should succeed");
+        assert_eq!(token.token.len(), 43);
         assert!(!token.is_expired());
     }
 
     #[actix_web::test]
     async fn test_csrf_token_verification() {
-        let token = CsrfToken::new(32, Duration::from_secs(3600)).unwrap();
+        let token = CsrfToken::new(32, Duration::from_secs(3600)).expect("CSRF token generation should succeed");
         assert!(token.verify(&token.token));
         assert!(!token.verify("invalid_token"));
     }

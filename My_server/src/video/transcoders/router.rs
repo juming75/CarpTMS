@@ -391,11 +391,11 @@ mod tests {
         let config = RouterConfig::default();
         let router = StreamRouter::new(config);
 
-        router.start().await.unwrap();
+        router.start().await.expect("router start should succeed");
         let status = router.status().await;
         assert!(status.running);
 
-        router.stop().await.unwrap();
+        router.stop().await.expect("router stop should succeed");
         let status = router.status().await;
         assert!(!status.running);
     }
@@ -406,10 +406,10 @@ mod tests {
         let router = StreamRouter::new(config);
 
         // 测试选择
-        let selected = router.select_transcoder(None).await.unwrap();
+        let selected = router.select_transcoder(None).await.expect("select_transcoder should return default");
         assert_eq!(selected, StreamType::Hls);
 
-        let selected = router.select_transcoder(Some(StreamType::HttpFlv)).await.unwrap();
+        let selected = router.select_transcoder(Some(StreamType::HttpFlv)).await.expect("select_transcoder should return requested format");
         assert_eq!(selected, StreamType::HttpFlv);
     }
 }

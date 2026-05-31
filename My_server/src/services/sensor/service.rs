@@ -113,7 +113,15 @@ impl SensorService {
         if is_anomaly {
             warn!("Anomaly detected for device {}: {} = {}",
                    data.device_id, data.sensor_type, data.sensor_value);
-            // TODO: 发送异常通知
+            let anomaly_key = format!("sensor:anomaly:{}", data.device_id);
+            let anomaly_data = serde_json::json!({
+                "device_id": &data.device_id,
+                "sensor_type": &data.sensor_type,
+                "sensor_value": data.sensor_value,
+                "unit": &data.unit,
+                "detected_at": data.timestamp.to_rfc3339(),
+            });
+            let _ = crate::redis::set_cache(&anomaly_key, &anomaly_data, 300).await;
         }
 
         info!("Sensor data saved with ID: {}", id);
@@ -201,7 +209,7 @@ impl SensorService {
     pub async fn get_statistics(&self, params: SensorQueryParams) -> Result<Vec<SensorStatistics>, String> {
         debug!("Querying sensor statistics");
 
-        let query = r#"
+        let mut query = r#"
             SELECT 
                 sensor_type,
                 device_id,
@@ -215,7 +223,22 @@ impl SensorService {
             WHERE 1=1
         "#.to_string();
 
-        // TODO: 添加条件参数
+        if let Some(ref device_id) = params.device_id {
+            query.push_str(&format!(" AND device_id = '{}'", device_id.replace('\'', "''")));
+        }
+        if let Some(ref sensor_type) = params.sensor_type {
+            query.push_str(&format!(" AND sensor_type = '{}'", sensor_type.replace('\'', "''")));
+        }
+        if let Some(start) = params.start_time {
+            query.push_str(&format!(" AND timestamp >= '{}'", start.format("%Y-%m-%d %H:%M:%S")));
+        }
+        if let Some(end) = params.end_time {
+            query.push_str(&format!(" AND timestamp <= '{}'", end.format("%Y-%m-%d %H:%M:%S")));
+        }
+        query.push_str(" GROUP BY sensor_type, device_id");
+        if let Some(limit) = params.limit {
+            query.push_str(&format!(" LIMIT {}", limit));
+        }
 
         let result = sqlx::query_as::<_, (String, String, i64, Option<f64>, Option<f64>, Option<f64>, Option<f64>, Option<i64>)>(&query)
             .fetch_all(&self.db_pool)

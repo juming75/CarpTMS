@@ -22,7 +22,7 @@ pub struct VideoStreamManager {
     /// 客户端订阅 (stream_id -> client_ids)
     subscriptions: Arc<RwLock<HashMap<String, Vec<String>>>>,
     /// 客户端推送通道 (client_id -> frame sender)
-    clients: Arc<RwLock<HashMap<String, tokio::sync::mpsc::UnboundedSender<VideoFrame>>>>,
+    clients: Arc<RwLock<HashMap<String, tokio::sync::mpsc::UnboundedSender<VideoFrame>>>,
     /// 帧率统计 (stream_id -> FrameRateStats)
     framerate_stats: Arc<RwLock<HashMap<String, FrameRateStats>>>,
     /// 总帧率（所有流的聚合帧率）
@@ -515,11 +515,11 @@ mod tests {
         let stream_id = manager
             .create_stream("device001".to_string(), 1, StreamType::JT1078)
             .await
-            .unwrap();
+            .expect("Failed to create stream");
 
         let stream = manager.get_stream(&stream_id).await;
         assert!(stream.is_some());
-        assert_eq!(stream.unwrap().channel_id, 1);
+        assert_eq!(stream.expect("Stream should exist after creation").channel_id, 1);
     }
 
     #[tokio::test]
@@ -529,23 +529,23 @@ mod tests {
         let stream_id = manager
             .create_stream("device001".to_string(), 1, StreamType::JT1078)
             .await
-            .unwrap();
+            .expect("Failed to create stream for subscribe test");
 
         let _rx = manager
             .subscribe_stream("client001".to_string(), stream_id.clone())
             .await
-            .unwrap();
+            .expect("Failed to subscribe to stream");
 
         // 验证流信息更新
         let stream = manager.get_stream(&stream_id).await;
-        assert_eq!(stream.unwrap().client_count, 1);
+        assert_eq!(stream.expect("Stream should exist for client count check").client_count, 1);
 
         // 取消订阅
         manager.unsubscribe_stream("client001", &stream_id).await;
 
         // 验证客户端计数减少
         let stream = manager.get_stream(&stream_id).await;
-        assert_eq!(stream.unwrap().client_count, 0);
+        assert_eq!(stream.expect("Stream should exist after unsubscribe").client_count, 0);
     }
 
     #[tokio::test]
@@ -560,7 +560,7 @@ mod tests {
         manager
             .create_stream("device001".to_string(), 1, StreamType::JT1078)
             .await
-            .unwrap();
+            .expect("Failed to create stream for statistics test");
 
         let stats = manager.get_statistics().await;
         assert_eq!(stats.total_streams, 1);

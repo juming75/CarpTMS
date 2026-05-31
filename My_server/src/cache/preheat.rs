@@ -545,7 +545,7 @@ mod tests {
         let key = "test_key".to_string();
         let data = b"test_data".to_vec();
 
-        manager.set(key.clone(), data.clone()).await.unwrap();
+        manager.set(key.clone(), data.clone()).await.expect("set should succeed");
 
         let retrieved = manager.get(&key).await;
         assert_eq!(retrieved, Some(data));
@@ -558,12 +558,12 @@ mod tests {
 
         // Simulate multiple accesses
         for _ in 0..5 {
-            manager.set(key.clone(), b"data".to_vec()).await.unwrap();
+            manager.set(key.clone(), b"data".to_vec()).await.expect("set should succeed");
             manager.get(&key).await;
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
 
-        let analysis = manager.analyze_access_patterns().await.unwrap();
+        let analysis = manager.analyze_access_patterns().await.expect("analyze_access_patterns should succeed");
         assert_eq!(analysis.total_accesses, 5);
         assert!(analysis.hot_keys.contains(&key));
     }
@@ -573,7 +573,7 @@ mod tests {
         let manager = create_cache_preheat_manager();
 
         let keys = vec!["key1".to_string(), "key2".to_string(), "key3".to_string()];
-        let preheated = manager.preheat_keys(keys.clone()).await.unwrap();
+        let preheated = manager.preheat_keys(keys.clone()).await.expect("preheat_keys should succeed");
 
         assert_eq!(preheated, 3);
 
@@ -599,7 +599,7 @@ mod tests {
         let manager = create_cache_preheat_manager_with_config(config);
         let key = "expire_key".to_string();
 
-        manager.set(key.clone(), b"data".to_vec()).await.unwrap();
+        manager.set(key.clone(), b"data".to_vec()).await.expect("set should succeed for cleanup test");
 
         // Wait for expiration
         tokio::time::sleep(Duration::from_millis(100)).await;

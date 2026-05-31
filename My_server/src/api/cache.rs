@@ -3,10 +3,10 @@
 
 use actix_web::{web, HttpResponse, Responder};
 use serde::{Deserialize, Serialize};
-use log::{debug, info};
+use log::{debug, error, info};
 use actix::Addr;
 
-use crate::infrastructure::cache::{RealtimeCache, GetCache, ClearDeviceCache, CacheStats};
+use crate::infrastructure::cache::{RealtimeCache, GetCache, ClearDeviceCache, CacheStats, GetCacheStats};
 
 /// 获取设备实时位置
 #[utoipa::path(
@@ -217,12 +217,16 @@ pub async fn clear_device_cache(
 pub async fn get_cache_stats(
     cache: web::Data<Addr<RealtimeCache>>,
 ) -> impl Responder {
-    // TODO: 实现获取统计信息的消息
-    #[allow(dead_code)]
-    let _cache = cache;
-    HttpResponse::Ok().json(serde_json::json!({
-        "message": "Cache stats endpoint - to be implemented"
-    }))
+    match cache.send(GetCacheStats).await {
+        Ok(stats) => HttpResponse::Ok().json(stats),
+        Err(e) => {
+            error!("Failed to get cache stats: {:?}", e);
+            HttpResponse::InternalServerError().json(serde_json::json!({
+                "error": "Cache error",
+                "message": e.to_string()
+            }))
+        }
+    }
 }
 
 /// 响应类型

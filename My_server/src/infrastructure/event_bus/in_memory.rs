@@ -156,7 +156,7 @@ mod tests {
         let bus = InMemoryEventBus::new();
 
         // 订阅事件
-        let mut subscription = bus.subscribe::<TestEvent>().await.unwrap();
+        let mut subscription = bus.subscribe::<TestEvent>().await.expect("subscribe should succeed");
 
         // 发布事件
         let event = TestEvent {
@@ -164,10 +164,10 @@ mod tests {
             data: "hello".to_string(),
             timestamp: chrono::Utc::now().timestamp(),
         };
-        bus.publish(event.clone()).await.unwrap();
+        bus.publish(event.clone()).await.expect("publish should succeed");
 
         // 接收事件
-        let received = subscription.recv().await.unwrap();
+        let received = subscription.recv().await.expect("recv should succeed");
         assert_eq!(received.id, event.id);
         assert_eq!(received.data, event.data);
     }

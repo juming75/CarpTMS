@@ -91,7 +91,7 @@ pub struct TcpServerConfig {
 impl Default for TcpServerConfig {
     fn default() -> Self {
         Self {
-            addr: "0.0.0.0:9999".parse().unwrap(),
+            addr: "0.0.0.0:9999".parse().expect("default address should always parse"),
             max_connections: 1000,
             cleanup_interval: Duration::from_secs(60),
             client_timeout: Duration::from_secs(300),

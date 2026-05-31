@@ -177,7 +177,7 @@ mod tests {
         // 解析
         let message = parser.parse(&packet);
         assert!(message.is_ok(), "YW parse failed: {:?}", message.err());
-        let message = message.unwrap();
+        let message = message.expect("YW parse should succeed after assert");
         assert_eq!(message.header.start_flag, 0xAA);
         assert_eq!(message.header.command_id, 0x0001);
         assert_eq!(message.data, vec![1, 2, 3, 4]);

@@ -193,7 +193,7 @@ mod tests {
         let result = use_cases.create(request).await;
 
         assert!(result.is_ok());
-        let created_statistic = result.unwrap();
+        let created_statistic = result.expect("create should succeed after assert");
         assert_eq!(created_statistic.stat_type, "weight");
         assert_eq!(created_statistic.value, 100.5);
 

@@ -7,9 +7,9 @@
 <script setup lang="ts">
 const props = defineProps<{
   // 表单数据
-  form: any;
+  form: Record<string, unknown>;
   // 表单规则
-  rules?: any;
+  rules?: Record<string, unknown>;
 }>();
 void props; // 保留变量以符合 TypeScript
 </script>

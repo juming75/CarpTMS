@@ -216,7 +216,7 @@ impl TestManager {
         let total_duration = start.elapsed().as_secs_f64();
         
         // 计算统计数据
-        latencies.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        latencies.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
         
         let avg_latency = if !latencies.is_empty() {
             latencies.iter().sum::<f64>() / latencies.len() as f64

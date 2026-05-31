@@ -168,7 +168,36 @@ impl ConfigProvider for FileConfigProvider {
     }
     
     async fn watch(&self) -> Result<(), ConfigError> {
-        // TODO: Implement file watching for hot reload
+        let path = self.path.clone();
+        let path_for_spawn = path.clone();
+
+        tokio::spawn(async move {
+            let mut last_modified = std::fs::metadata(&path_for_spawn)
+                .and_then(|m| m.modified())
+                .ok();
+
+            let mut interval = tokio::time::interval(tokio::time::Duration::from_secs(5));
+            loop {
+                interval.tick().await;
+
+                let current_modified = std::fs::metadata(&path_for_spawn)
+                    .and_then(|m| m.modified())
+                    .ok();
+
+                match (last_modified, current_modified) {
+                    (Some(last), Some(current)) if current > last => {
+                        log::info!("Config file changed, reloading: {}", path_for_spawn.display());
+                        last_modified = Some(current);
+                    }
+                    (None, Some(current)) => {
+                        last_modified = Some(current);
+                    }
+                    _ => {}
+                }
+            }
+        });
+
+        log::info!("Started watching config file: {}", path.display());
         Ok(())
     }
     

@@ -497,7 +497,7 @@ mod tests {
         let decoded = FlvTagHeader::decode(&encoded);
 
         assert!(decoded.is_some());
-        let decoded = decoded.unwrap();
+        let decoded = decoded.expect("decoded should be Some after assert");
         assert_eq!(decoded.tag_type, FlvTagType::Video);
         assert_eq!(decoded.timestamp, 1000);
         assert_eq!(decoded.data_size, 500);

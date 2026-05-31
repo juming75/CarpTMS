@@ -224,6 +224,7 @@ import { fromLonLat } from 'ol/proj';
 import { Point } from 'ol/geom';
 import Feature from 'ol/Feature';
 import { Style, Circle, Fill, Stroke } from 'ol/style';
+import ImageTile from 'ol/ImageTile';
 import { getTiandituVecUrl, getTiandituCvaUrl, getTiandituKey } from '@/utils/mapConfig';
 
 // 防抖函数
@@ -255,7 +256,7 @@ const settingsStore = useSettingsStore();
 let olMap: Map | null = null;
 let vehicleLayer: VectorLayer | null = null;
 let dateInterval: ReturnType<typeof setInterval> | null = null;
-let resizeObserver: any | null = null;
+let resizeObserver: ResizeObserver | null = null;
 
 // 通用鼠标事件类型
 type MouseEvent = globalThis.MouseEvent;
@@ -739,7 +740,7 @@ function initTiandituMap() {
 // 实际初始化地图的函数
 function initializeMap(mapContainer: HTMLElement) {
   try {
-    let layers: any[] = [];
+    let layers: TileLayer[] = [];
     const isLocal = mapType.value === 'local';
 
     if (isLocal) {
@@ -748,7 +749,7 @@ function initializeMap(mapContainer: HTMLElement) {
         source: new XYZ({
           url: '/api/map/tiles/{z}/{x}/{y}.png',
           maxZoom: 18,
-          tileLoadFunction: (imageTile: any, src: string) => {
+          tileLoadFunction: (imageTile: ImageTile, src: string) => {
             fetch(src).then(r => r.ok ? r.blob() : Promise.reject()).then(blob => {
               imageTile.getImage().src = URL.createObjectURL(blob);
             }).catch(() => {
@@ -932,7 +933,7 @@ function initLocalMap() {
   const localSource = new XYZ({
     url: '/api/map/tiles/{z}/{x}/{y}.png',
     maxZoom: 18,
-    tileLoadFunction: (imageTile: any, src: string) => {
+    tileLoadFunction: (imageTile: ImageTile, src: string) => {
       fetch(src).then(r => r.ok ? r.blob() : Promise.reject()).then(blob => {
         imageTile.getImage().src = URL.createObjectURL(blob);
       }).catch(() => {
@@ -951,7 +952,7 @@ function initLocalMap() {
   // 创建车辆图层
   vehicleLayer = new VectorLayer({
     source: new VectorSource(),
-    style: (feature: any) => {
+    style: (feature: Feature) => {
       const status = feature.get('status');
       const color = getVehicleColor(status);
       return new Style({

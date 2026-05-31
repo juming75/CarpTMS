@@ -912,17 +912,17 @@ mod tests {
                 manager
                     .set(key, &value, Some(Duration::from_secs(60)))
                     .await
-                    .unwrap();
+                    .expect("cache set should succeed");
 
                 // 测试获取缓存
-                let result: Option<String> = manager.get(key).await.unwrap();
+                let result: Option<String> = manager.get(key).await.expect("cache get should succeed");
                 assert_eq!(result, Some("test value".to_string()));
 
                 // 测试删除缓存
-                manager.del(key).await.unwrap();
+                manager.del(key).await.expect("cache del should succeed");
 
                 // 测试缓存不存在
-                let result: Option<String> = manager.get(key).await.unwrap();
+                let result: Option<String> = manager.get(key).await.expect("cache get after del should succeed");
                 assert_eq!(result, None);
             }
             Err(e) => {

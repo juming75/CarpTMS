@@ -2,7 +2,7 @@
 
 use super::rtp::RtpPacket;
 use crate::protocols::gb28181::{GB28181Protocol, GB28181SipMessage, SipMethod};
-use log::{debug, info};
+use log::{debug, info, warn};
 use std::collections::HashMap;
 use std::str::FromStr;
 use std::sync::Arc;
@@ -185,7 +185,55 @@ impl Gb28181StreamHandler {
         debug!("Handling MESSAGE: call_id={}", message.call_id);
 
         // GB28181的MESSAGE通常包含设备状态、报警信息等
-        // TODO: 解析消息内容
+        let content_type = message.content_type.as_deref().unwrap_or("");
+        let body = extract_message_body(&message.raw);
+
+        match content_type {
+            "Application/MANSCDP" => {
+                if let Ok(xml_str) = std::str::from_utf8(body.as_bytes()) {
+                    if let Some(cmd_type) = extract_xml_value(xml_str, "CmdType") {
+                        match cmd_type.as_str() {
+                            "Keepalive" => {
+                                info!("Device keepalive: from={}", message.from);
+                            }
+                            "Alarm" => {
+                                let alarm_priority = extract_xml_value(xml_str, "AlarmPriority");
+                                let alarm_method = extract_xml_value(xml_str, "AlarmMethod");
+                                let alarm_time = extract_xml_value(xml_str, "AlarmTime");
+                                warn!(
+                                    "Device alarm: from={}, priority={:?}, method={:?}, time={:?}",
+                                    message.from, alarm_priority, alarm_method, alarm_time
+                                );
+                            }
+                            "Catalog" => {
+                                let device_id = extract_xml_value(xml_str, "DeviceID");
+                                info!("Catalog response: from={}, device_id={:?}", message.from, device_id);
+                            }
+                            "DeviceInfo" => {
+                                let device_id = extract_xml_value(xml_str, "DeviceID");
+                                let manufacturer = extract_xml_value(xml_str, "Manufacturer");
+                                info!(
+                                    "DeviceInfo response: from={}, device_id={:?}, manufacturer={:?}",
+                                    message.from, device_id, manufacturer
+                                );
+                            }
+                            _ => {
+                                info!("MANSCDP CmdType: {} from={}", cmd_type, message.from);
+                            }
+                        }
+                    }
+                }
+            }
+            "Application/MANSRTSP" => {
+                info!("MANSRTSP message: from={}", message.from);
+            }
+            _ => {
+                debug!(
+                    "Unhandled MESSAGE content_type: {} from={}",
+                    content_type, message.from
+                );
+            }
+        }
 
         Ok(())
     }
@@ -413,4 +461,23 @@ a=rtpmap:96 H264/90000"#;
         assert!(!rtp_packets.is_empty());
         assert_eq!(rtp_packets.len(), 2);
     }
+}
+
+fn extract_message_body(raw: &str) -> String {
+    if let Some(pos) = raw.find("\r\n\r\n") {
+        raw[pos + 4..].to_string()
+    } else if let Some(pos) = raw.find("\n\n") {
+        raw[pos + 2..].to_string()
+    } else {
+        String::new()
+    }
+}
+
+fn extract_xml_value(xml: &str, tag: &str) -> Option<String> {
+    let open = format!("<{}>", tag);
+    let close = format!("</{}>", tag);
+    let start = xml.find(&open)?;
+    let content_start = start + open.len();
+    let end = xml[content_start..].find(&close)?;
+    Some(xml[content_start..content_start + end].trim().to_string())
 }

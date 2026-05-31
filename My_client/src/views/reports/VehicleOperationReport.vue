@@ -1,4 +1,4 @@
-﻿<template>
+<template>
 
   <div class="vehicle-operation-report">
 
@@ -199,7 +199,7 @@ const loadVehicles = async () => {
 
   try {
 
-    const response = await api.get('/api/vehicles') as any;
+    const response = await api.get('/api/vehicles') as Record<string, unknown>;
 
     vehicles.value = response?.items || [];
 
@@ -261,7 +261,7 @@ const loadVehicleOperationData = async () => {
 
     // 调用API获取车辆运行数据
 
-    const response = await api.get('/api/reports/vehicle-operation', { params }) as any;
+    const response = await api.get('/api/reports/vehicle-operation', { params }) as Record<string, unknown>;
 
     vehicleOperationData.value = response?.items || [];
 
@@ -355,7 +355,7 @@ const exportReport = async () => {
 
       responseType: 'blob'
 
-    }) as any;
+    }) as Blob;
 
     
 

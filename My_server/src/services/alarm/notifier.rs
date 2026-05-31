@@ -6,7 +6,7 @@ use log::{debug, error, info, warn};
 use serde::{Deserialize, Serialize};
 
 use super::service::AlarmRecord;
-use crate::infrastructure::message_router::{MessageRouter, UnifiedMessage};
+use crate::infrastructure::message_router::{MessageRouter, RouteMessageRequest, UnifiedMessage};
 
 /// 通知渠道
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
@@ -94,8 +94,14 @@ impl AlarmNotifier {
                 }),
             };
 
-            // TODO: 发送到消息路由器
+            let request = RouteMessageRequest {
+                message,
+                target_topic: Some(format!("device:{}", alarm.device_id)),
+            };
+            router.do_send(request);
             debug!("WebSocket notification sent for alarm {}", alarm.id.unwrap_or(0));
+        } else {
+            warn!("Message router not configured, skipping WebSocket notification for alarm {}", alarm.id.unwrap_or(0));
         }
 
         Ok(())

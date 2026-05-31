@@ -145,11 +145,70 @@ export const weighingApi = {
   getAll: async (params?: Record<string, string | number | boolean>): Promise<ApiResponse<WeighingData[]>> => {
     return await api.get<ApiResponse<WeighingData[]>>('/api/weighing', { params });
   },
+  getById: async (id: number): Promise<ApiResponse<WeighingData>> => {
+    try {
+      return await api.get<ApiResponse<WeighingData>>(`/api/weighing/${id}`);
+    } catch (error) {
+      logger.error(`获取称重记录 ${id} 失败:`, error);
+      throw error;
+    }
+  },
   create: async (data: Omit<WeighingData, 'id'>): Promise<ApiResponse<WeighingData>> => {
     return await api.post<ApiResponse<WeighingData>>('/api/weighing', data);
   },
+  update: async (id: number, data: Partial<WeighingData>): Promise<ApiResponse<WeighingData>> => {
+    try {
+      return await api.put<ApiResponse<WeighingData>>(`/api/weighing/${id}`, data);
+    } catch (error) {
+      logger.error(`更新称重记录 ${id} 失败:`, error);
+      throw error;
+    }
+  },
+  delete: async (id: number): Promise<ApiResponse<void>> => {
+    try {
+      return await api.delete<ApiResponse<void>>(`/api/weighing/${id}`);
+    } catch (error) {
+      logger.error(`删除称重记录 ${id} 失败:`, error);
+      throw error;
+    }
+  },
   getHistory: async (params?: Record<string, string | number | boolean>): Promise<ApiResponse<WeighingData[]>> => {
     return await api.get<ApiResponse<WeighingData[]>>('/api/weighing/history', { params });
+  },
+};
+
+export const monitoringApi = {
+  getStatus: async (): Promise<ApiResponse<unknown>> => {
+    try {
+      return await api.get<ApiResponse<unknown>>('/api/monitoring/status');
+    } catch (error) {
+      logger.error('获取监控状态失败:', error);
+      throw error;
+    }
+  },
+  getSwitchingHistory: async (): Promise<ApiResponse<unknown[]>> => {
+    try {
+      return await api.get<ApiResponse<unknown[]>>('/api/monitoring/switching/history');
+    } catch (error) {
+      logger.error('获取切换历史失败:', error);
+      throw error;
+    }
+  },
+  getSwitchingRecommendation: async (): Promise<ApiResponse<unknown>> => {
+    try {
+      return await api.get<ApiResponse<unknown>>('/api/monitoring/switching/recommendation');
+    } catch (error) {
+      logger.error('获取切换建议失败:', error);
+      throw error;
+    }
+  },
+  manualSwitch: async (data: Record<string, unknown>): Promise<ApiResponse<unknown>> => {
+    try {
+      return await api.post<ApiResponse<unknown>>('/api/monitoring/switching/manual', data);
+    } catch (error) {
+      logger.error('手动切换失败:', error);
+      throw error;
+    }
   },
 };
 
@@ -165,6 +224,33 @@ export const reportApi = {
   
   export: async (params?: Record<string, string | number | boolean>) =>
     api.get('/api/reports/export', { params, responseType: 'blob' }),
+
+  vehicleHistory: async (params?: Record<string, string | number | boolean>): Promise<ApiResponse<unknown>> =>
+    api.get<ApiResponse<unknown>>('/api/reports/vehicle-history', { params }),
+
+  speedFilter: async (params?: Record<string, string | number | boolean>): Promise<ApiResponse<unknown>> =>
+    api.get<ApiResponse<unknown>>('/api/reports/speed-filter', { params }),
+
+  parkingStats: async (params?: Record<string, string | number | boolean>): Promise<ApiResponse<unknown>> =>
+    api.get<ApiResponse<unknown>>('/api/reports/parking-stats', { params }),
+
+  onlineStats: async (params?: Record<string, string | number | boolean>): Promise<ApiResponse<unknown>> =>
+    api.get<ApiResponse<unknown>>('/api/reports/online-stats', { params }),
+
+  mileageStats: async (params?: Record<string, string | number | boolean>): Promise<ApiResponse<unknown>> =>
+    api.get<ApiResponse<unknown>>('/api/reports/mileage-stats', { params }),
+
+  statusQuery: async (params?: Record<string, string | number | boolean>): Promise<ApiResponse<unknown>> =>
+    api.get<ApiResponse<unknown>>('/api/reports/status-query', { params }),
+
+  alarmRecords: async (params?: Record<string, string | number | boolean>): Promise<ApiResponse<unknown>> =>
+    api.get<ApiResponse<unknown>>('/api/reports/alarm-records', { params }),
+
+  dailyEventReport: async (params?: Record<string, string | number | boolean>): Promise<ApiResponse<unknown>> =>
+    api.get<ApiResponse<unknown>>('/api/reports/daily-event-report', { params }),
+
+  trackPlayback: async (params?: Record<string, string | number | boolean>): Promise<ApiResponse<unknown>> =>
+    api.get<ApiResponse<unknown>>('/api/reports/track-playback', { params }),
 };
 
 export const syncApi = {
@@ -226,6 +312,78 @@ export const orderApi = {
       throw error;
     }
   },
+
+  createOrderItem: async (orderId: number, itemData: Record<string, unknown>): Promise<ApiResponse<unknown>> => {
+    try {
+      return await api.post<ApiResponse<unknown>>(`/api/orders/${orderId}/items`, itemData);
+    } catch (error) {
+      logger.error(`创建订单 ${orderId} 明细失败:`, error);
+      throw error;
+    }
+  },
+
+  updateOrderItem: async (itemId: number, itemData: Record<string, unknown>): Promise<ApiResponse<unknown>> => {
+    try {
+      return await api.put<ApiResponse<unknown>>(`/api/orders/items/${itemId}`, itemData);
+    } catch (error) {
+      logger.error(`更新订单明细 ${itemId} 失败:`, error);
+      throw error;
+    }
+  },
+
+  deleteOrderItem: async (itemId: number): Promise<ApiResponse<void>> => {
+    try {
+      return await api.delete<ApiResponse<void>>(`/api/orders/items/${itemId}`);
+    } catch (error) {
+      logger.error(`删除订单明细 ${itemId} 失败:`, error);
+      throw error;
+    }
+  },
+
+  createLogisticsTrack: async (orderId: number, trackData: Record<string, unknown>): Promise<ApiResponse<unknown>> => {
+    try {
+      return await api.post<ApiResponse<unknown>>(`/api/orders/${orderId}/tracks`, trackData);
+    } catch (error) {
+      logger.error(`创建订单 ${orderId} 物流跟踪失败:`, error);
+      throw error;
+    }
+  },
+
+  updateLogisticsTrack: async (trackId: number, trackData: Record<string, unknown>): Promise<ApiResponse<unknown>> => {
+    try {
+      return await api.put<ApiResponse<unknown>>(`/api/orders/tracks/${trackId}`, trackData);
+    } catch (error) {
+      logger.error(`更新物流跟踪 ${trackId} 失败:`, error);
+      throw error;
+    }
+  },
+
+  deleteLogisticsTrack: async (trackId: number): Promise<ApiResponse<void>> => {
+    try {
+      return await api.delete<ApiResponse<void>>(`/api/orders/tracks/${trackId}`);
+    } catch (error) {
+      logger.error(`删除物流跟踪 ${trackId} 失败:`, error);
+      throw error;
+    }
+  },
+
+  batchCreateTracks: async (orderId: number, tracksData: Record<string, unknown>[]): Promise<ApiResponse<unknown>> => {
+    try {
+      return await api.post<ApiResponse<unknown>>(`/api/orders/${orderId}/tracks/batch`, { tracks: tracksData });
+    } catch (error) {
+      logger.error(`批量创建订单 ${orderId} 物流跟踪失败:`, error);
+      throw error;
+    }
+  },
+
+  getVehicleTracks: async (params?: Record<string, string | number | boolean>): Promise<ApiResponse<unknown>> => {
+    try {
+      return await api.get<ApiResponse<unknown>>('/api/orders/vehicle-tracks', { params });
+    } catch (error) {
+      logger.error('获取车辆跟踪信息失败:', error);
+      throw error;
+    }
+  },
 };
 
 export const alarmApi = {
@@ -282,6 +440,24 @@ export const alarmApi = {
       return await api.put<ApiResponse<Alarm>>(`/api/alerts/${id}/process`, data);
     } catch (error) {
       logger.error(`处理报警 ${id} 失败:`, error);
+      throw error;
+    }
+  },
+
+  batchProcess: async (data: { alert_ids: number[]; processing_result: string; processing_user_id: number }): Promise<ApiResponse<unknown>> => {
+    try {
+      return await api.put<ApiResponse<unknown>>('/api/alerts/batch-process', data);
+    } catch (error) {
+      logger.error('批量处理报警失败:', error);
+      throw error;
+    }
+  },
+
+  quickProcessByType: async (alertType: string, data: { processing_result: string; processing_user_id: number }): Promise<ApiResponse<unknown>> => {
+    try {
+      return await api.put<ApiResponse<unknown>>(`/api/alerts/quick-process/${alertType}`, data);
+    } catch (error) {
+      logger.error(`快速处理 ${alertType} 类型报警失败:`, error);
       throw error;
     }
   },
@@ -438,6 +614,15 @@ export const settingsApi = {
       return await api.post<ApiResponse<ServiceStatus>>(`/api/services/${serviceName}/restart`, {});
     } catch (error) {
       logger.error(`重启服务 ${serviceName} 失败:`, error);
+      throw error;
+    }
+  },
+
+  resetSettings: async (): Promise<ApiResponse<SystemSettings>> => {
+    try {
+      return await api.post<ApiResponse<SystemSettings>>('/api/settings/reset', {});
+    } catch (error) {
+      logger.error('重置设置失败:', error);
       throw error;
     }
   },
@@ -748,6 +933,35 @@ export const dispatchApi = {
       return await api.get<ApiResponse<unknown>>(`/api/dispatch/commands/${commandId}`);
     } catch (error) {
       logger.error('获取指令状态失败', error);
+      throw error;
+    }
+  },
+};
+
+export const videoApi = {
+  getStreams: async (params?: Record<string, string | number | boolean>): Promise<ApiResponse<unknown>> => {
+    try {
+      return await api.get<ApiResponse<unknown>>('/api/video/streams', { params });
+    } catch (error) {
+      logger.error('获取视频流列表失败:', error);
+      throw error;
+    }
+  },
+
+  getStreamInfo: async (streamId: number): Promise<ApiResponse<unknown>> => {
+    try {
+      return await api.get<ApiResponse<unknown>>(`/api/video/streams/${streamId}`);
+    } catch (error) {
+      logger.error(`获取视频流 ${streamId} 详情失败:`, error);
+      throw error;
+    }
+  },
+
+  playStream: async (streamId: number): Promise<ApiResponse<unknown>> => {
+    try {
+      return await api.get<ApiResponse<unknown>>(`/api/video/streams/${streamId}/play`);
+    } catch (error) {
+      logger.error(`播放视频流 ${streamId} 失败:`, error);
       throw error;
     }
   },

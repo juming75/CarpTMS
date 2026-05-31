@@ -651,7 +651,7 @@ mod tests {
             tags: HashMap::new(),
         };
 
-        manager.add_rule(rule).await.unwrap();
+        manager.add_rule(rule).await.expect("add_rule should succeed");
 
         let channel = NotificationChannel {
             id: "log_channel".to_string(),
@@ -661,20 +661,20 @@ mod tests {
             enabled: true,
         };
 
-        manager.add_notification_channel(channel).await.unwrap();
+        manager.add_notification_channel(channel).await.expect("add_notification_channel should succeed");
 
         // Test triggering alert
         let mut metrics = HashMap::new();
         metrics.insert("error_rate".to_string(), 0.15);
 
-        let triggered = manager.check_alert_conditions(metrics).await.unwrap();
+        let triggered = manager.check_alert_conditions(metrics).await.expect("check_alert_conditions should succeed");
         assert!(!triggered.is_empty());
     }
 
     #[tokio::test]
     async fn test_alert_acknowledgment_and_resolution() {
         let mut manager = create_error_alert_manager().await;
-        manager.start().await.unwrap();
+        manager.start().await.expect("start should succeed");
 
         // Add a rule and channel
         let rule = AlertRule {
@@ -692,7 +692,7 @@ mod tests {
             tags: HashMap::new(),
         };
 
-        manager.add_rule(rule).await.unwrap();
+        manager.add_rule(rule).await.expect("add_rule should succeed");
 
         let channel = NotificationChannel {
             id: "log_channel".to_string(),
@@ -702,13 +702,13 @@ mod tests {
             enabled: true,
         };
 
-        manager.add_notification_channel(channel).await.unwrap();
+        manager.add_notification_channel(channel).await.expect("add_notification_channel should succeed");
 
         // Trigger an alert
         let mut metrics = HashMap::new();
         metrics.insert("error_rate".to_string(), 0.1);
 
-        manager.check_alert_conditions(metrics).await.unwrap();
+        manager.check_alert_conditions(metrics).await.expect("check_alert_conditions should succeed");
 
         // Wait a bit for processing
         tokio::time::sleep(Duration::from_millis(100)).await;
@@ -722,10 +722,10 @@ mod tests {
         manager
             .acknowledge_alert(alert_id, "test_user")
             .await
-            .unwrap();
+            .expect("acknowledge_alert should succeed");
 
         // Resolve the alert
-        manager.resolve_alert(alert_id).await.unwrap();
+        manager.resolve_alert(alert_id).await.expect("resolve_alert should succeed");
 
         let updated_active_alerts = manager.get_active_alerts().await;
         assert!(updated_active_alerts.is_empty());
@@ -734,8 +734,3 @@ mod tests {
         assert_eq!(metrics.resolved_alerts, 1);
     }
 }
-
-
-
-
-

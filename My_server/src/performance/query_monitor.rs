@@ -321,7 +321,7 @@ mod tests {
 
         let result = monitor_query(&monitor, "test_query", test_operation()).await;
         assert!(result.is_ok());
-        assert_eq!(result.unwrap(), 42);
+        assert_eq!(result.expect("result should be Ok after assert"), 42);
 
         let metrics = monitor.get_metrics();
         assert_eq!(metrics.total_queries, 1);

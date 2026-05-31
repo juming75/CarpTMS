@@ -263,7 +263,7 @@ impl DataSyncManager {
         let missing_sequences = if sequences.is_empty() {
             Vec::new()
         } else {
-            let last_sequence = *sequences.last().unwrap();
+            let last_sequence = *sequences.last().expect("sequences is non-empty, last should exist");
             let mut missing = Vec::new();
 
             // 检查是否有序列号缺失

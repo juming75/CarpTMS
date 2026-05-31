@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="app-container">
     <!-- 你的主应用内容 -->
     <div class="main-content">
@@ -40,7 +40,7 @@ onMounted(async () => {
       logger.debug('🎉 WebSocket连接成功！');
       
       // 注册消息处理器
-      wsService.on('message', (data: any) => {
+      wsService.on('message', (data: unknown) => {
         logger.debug('收到消息:', data);
       });
       
@@ -53,7 +53,7 @@ onMounted(async () => {
         logger.warn('与服务器断开连接');
       });
 
-      wsService.on('error', (error: any) => {
+      wsService.on('error', (error: unknown) => {
         logger.error('通信错误:', error);
       });
     } else {

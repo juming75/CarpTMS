@@ -254,7 +254,15 @@ const lastResult = ref<HealthCheckResult | null>(null);
 const previousStatus = ref<BackendStatus>('unknown');
 const isChecking = ref(false);
 const isOffline = ref(typeof navigator !== 'undefined' ? !navigator.onLine : false);
-const selfHealInfo = ref<any>(null);
+interface SelfHealInfo {
+  status: string;
+  process?: {
+    pid?: number;
+    uptime_human?: string;
+  };
+}
+
+const selfHealInfo = ref<SelfHealInfo | null>(null);
 
 const statusLabels: Record<BackendStatus, string> = {
   unknown: '未知', healthy: '正常', degraded: '降级', down: '异常', checking: '检测中',
@@ -382,7 +390,7 @@ async function wsManualReconnect() {
     const ok = await svc.connect();
     ok ? addWsLog('success', '✅ 手动重连成功') : addWsLog('error', '❌ 手动重连失败');
     if (ok) wsUptime.value = 0;
-  } catch (e: any) {
+  } catch (e: unknown) {
     addWsLog('error', `重连异常: ${e}`);
   } finally {
     isWsConnecting.value = false;
@@ -445,10 +453,10 @@ const service_name_map: Record<string, string> = {
 const check_service_status = async () => {
   loading.value = true;
   try {
-    const response = await api.get('/api/services/status') as any;
+    const response = await api.get('/api/services/status') as { services?: Array<{ name: string; status: string }> };
     if (response?.services) {
       for (const s of services.value) {
-        const bs = response.services.find((x: any) => x.name === service_name_map[s.name]);
+        const bs = response.services.find((x: { name: string; status: string }) => x.name === service_name_map[s.name]);
         if (bs) s.status = bs.status;
       }
     }
@@ -459,24 +467,24 @@ const check_service_status = async () => {
 
 const start_service = async (name: string) => {
   try {
-    await api.post(`/api/services/${service_name_map[name] || name}/start`, {}) as any;
+    await api.post(`/api/services/${service_name_map[name] || name}/start`, {});
     services.value.find(s => s.name === name)!.status = 'running';
     ElMessage.success(`${name} 启动成功`);
-  } catch (e: any) { logger.error(e); ElMessage.error(`启动服务 ${name} 失败`); }
+  } catch (e: unknown) { logger.error(e); ElMessage.error(`启动服务 ${name} 失败`); }
 };
 const stop_service = async (name: string) => {
   try {
-    await api.post(`/api/services/${service_name_map[name] || name}/stop`, {}) as any;
+    await api.post(`/api/services/${service_name_map[name] || name}/stop`, {});
     services.value.find(s => s.name === name)!.status = 'stopped';
     ElMessage.success(`${name} 停止成功`);
-  } catch (e: any) { logger.error(e); ElMessage.error(`停止服务 ${name} 失败`); }
+  } catch (e: unknown) { logger.error(e); ElMessage.error(`停止服务 ${name} 失败`); }
 };
 const restart_service = async (name: string) => {
   try {
-    await api.post(`/api/services/${service_name_map[name] || name}/restart`, {}) as any;
+    await api.post(`/api/services/${service_name_map[name] || name}/restart`, {});
     services.value.find(s => s.name === name)!.status = 'running';
     ElMessage.success(`${name} 重启成功`);
-  } catch (e: any) { logger.error(e); ElMessage.error(`重启服务 ${name} 失败`); }
+  } catch (e: unknown) { logger.error(e); ElMessage.error(`重启服务 ${name} 失败`); }
 };
 
 // ═══════ 生命周期 ═══════
@@ -500,7 +508,7 @@ onMounted(() => {
     wsServerUrl.value = 'ws://localhost:9808/ws';
     ws.on('connected', () => { addWsLog('success', '✅ WebSocket连接成功'); wsRefreshStats(); });
     ws.on('disconnected', () => { addWsLog('warn', '⚠️ WebSocket连接断开'); wsRefreshStats(); });
-    ws.on('error', (d: any) => { addWsLog('error', `❌ 错误: ${d.error || '未知错误'}`); wsRefreshStats(); });
+    ws.on('error', (d: Record<string, unknown>) => { addWsLog('error', `❌ 错误: ${d.error || '未知错误'}`); wsRefreshStats(); });
     ws.on('message', () => {
       wsMessageCount.value++;
       wsLastActivity.value = new Date().toLocaleTimeString('zh-CN', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });

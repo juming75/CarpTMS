@@ -304,7 +304,7 @@ where
         }
     }
 
-    Err(last_error.unwrap())
+    Err(last_error.expect("at least one error must exist after all retries failed"))
 }
 
 /// 带超时和重试的操作
@@ -438,7 +438,7 @@ mod tests {
         let result =
             with_timeout(async { Ok::<_, ()>(42) }, Duration::from_secs(1), "test_op").await;
 
-        assert_eq!(result.unwrap(), 42);
+        assert_eq!(result.expect("timeout test should succeed"), 42);
     }
 
     #[tokio::test]

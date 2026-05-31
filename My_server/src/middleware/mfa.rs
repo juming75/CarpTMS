@@ -388,7 +388,7 @@ mod tests {
         let secret = generator.generate_secret();
         assert_eq!(secret.len(), 52); // 32 bytes -> 52 base32 chars (no padding)
 
-        let code = generator.generate_code(&secret).unwrap();
+        let code = generator.generate_code(&secret).expect("generate_code should succeed with valid secret");
         assert_eq!(code.len(), 6);
         assert!(code.chars().all(|c| c.is_ascii_digit()));
     }
@@ -398,7 +398,7 @@ mod tests {
         let generator = TotpGenerator::new();
         let secret = generator.generate_secret();
 
-        let code = generator.generate_code(&secret).unwrap();
+        let code = generator.generate_code(&secret).expect("generate_code should succeed with valid secret");
         assert!(generator.verify_code(&secret, &code, 1));
     }
 
@@ -410,14 +410,13 @@ mod tests {
         let challenge = manager
             .generate_code(1, MfaType::Sms, "13812345678")
             .await
-            .unwrap();
+            .expect("generate_code should succeed");
 
         assert_eq!(challenge.code.len(), 6);
         assert_eq!(challenge.mfa_type, MfaType::Sms);
 
-        // 测试验证
         let result = manager.verify_code(1, &challenge.challenge_id, &challenge.code).await;
         assert!(result.is_ok());
-        assert_eq!(result.unwrap().status, MfaStatus::Verified);
+        assert_eq!(result.expect("verify_code should succeed").status, MfaStatus::Verified);
     }
 }

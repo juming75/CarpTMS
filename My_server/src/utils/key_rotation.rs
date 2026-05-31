@@ -459,7 +459,7 @@ mod tests {
         let config = KeyRotationConfig::default();
         let manager = KeyRotationManager::new(config);
 
-        let key_id = manager.initialize().await.unwrap();
+        let key_id = manager.initialize().await.expect("key initialization should succeed");
         assert!(!key_id.is_empty());
 
         let stats = manager.get_key_statistics().await;
@@ -475,35 +475,35 @@ mod tests {
         };
 
         let manager = KeyRotationManager::new(config);
-        let initial_key = manager.initialize().await.unwrap();
+        let initial_key = manager.initialize().await.expect("key initialization should succeed");
 
         tokio::time::sleep(Duration::from_millis(100)).await;
 
-        let new_key = manager.rotate_keys().await.unwrap();
+        let new_key = manager.rotate_keys().await.expect("key rotation should succeed");
         assert_ne!(initial_key, new_key);
 
-        let current_key = manager.get_current_key().await.unwrap();
+        let current_key = manager.get_current_key().await.expect("get_current_key should succeed");
         assert_eq!(current_key.1.id, new_key);
     }
 
     #[tokio::test]
     async fn test_encryption_decryption() {
         let manager = Arc::new(KeyRotationManager::new(KeyRotationConfig::default()));
-        manager.initialize().await.unwrap();
+        manager.initialize().await.expect("key initialization should succeed");
 
         let test_data = b"Hello, World! This is a test message.";
 
-        let encrypted = manager.encrypt_data(test_data).await.unwrap();
+        let encrypted = manager.encrypt_data(test_data).await.expect("encrypt_data should succeed");
         assert_ne!(encrypted.ciphertext, test_data.to_vec());
 
-        let decrypted = manager.decrypt_data(&encrypted).await.unwrap();
+        let decrypted = manager.decrypt_data(&encrypted).await.expect("decrypt_data should succeed");
         assert_eq!(decrypted, test_data);
     }
 
     #[tokio::test]
     async fn test_audit_logging() {
         let manager = KeyRotationManager::new(KeyRotationConfig::default());
-        manager.initialize().await.unwrap();
+        manager.initialize().await.expect("key initialization should succeed");
 
         let audit_log = manager.get_audit_log().await;
         assert!(!audit_log.is_empty());

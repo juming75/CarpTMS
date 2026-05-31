@@ -167,9 +167,9 @@ mod tests {
             vehicle_id: 1,
             device_id: "DEV001".to_string(),
             weighing_time: NaiveDate::from_ymd_opt(2023, 1, 1)
-                .unwrap()
+                .expect("valid date")
                 .and_hms_opt(10, 0, 0)
-                .unwrap(),
+                .expect("valid time"),
             gross_weight: 10.5,
             tare_weight: Some(3.5),
             net_weight: 7.0,
@@ -182,9 +182,9 @@ mod tests {
 
         // 手动转换为WeighingData实例
         let now = NaiveDate::from_ymd_opt(2023, 1, 1)
-            .unwrap()
+            .expect("valid date")
             .and_hms_opt(10, 0, 0)
-            .unwrap();
+            .expect("valid time");
         let weighing_data = WeighingData {
             id: 1i64,
             vehicle_id: weighing_create.vehicle_id,
@@ -216,9 +216,9 @@ mod tests {
     fn test_weighing_data_update() {
         // 创建初始WeighingData实例
         let now = NaiveDate::from_ymd_opt(2023, 1, 1)
-            .unwrap()
+            .expect("valid date")
             .and_hms_opt(10, 0, 0)
-            .unwrap();
+            .expect("valid time");
         let mut weighing_data = WeighingData {
             id: 1i64,
             vehicle_id: 1,
@@ -285,9 +285,9 @@ mod tests {
         }
         // 更新更新时间
         let update_time = NaiveDate::from_ymd_opt(2023, 1, 2)
-            .unwrap()
+            .expect("valid date")
             .and_hms_opt(10, 0, 0)
-            .unwrap();
+            .expect("valid time");
         weighing_data.update_time = Some(update_time);
 
         // 验证更新结果
@@ -311,9 +311,9 @@ mod tests {
             vehicle_id: 1,
             device_id: "DEV001".to_string(),
             weighing_time: NaiveDate::from_ymd_opt(2023, 1, 1)
-                .unwrap()
+                .expect("valid date")
                 .and_hms_opt(10, 0, 0)
-                .unwrap(),
+                .expect("valid time"),
             gross_weight: 10.5,
             tare_weight: None,
             net_weight: 10.5, // 净重等于毛重
@@ -326,9 +326,9 @@ mod tests {
 
         // 手动转换为WeighingData实例
         let now = NaiveDate::from_ymd_opt(2023, 1, 1)
-            .unwrap()
+            .expect("valid date")
             .and_hms_opt(10, 0, 0)
-            .unwrap();
+            .expect("valid time");
         let weighing_data = WeighingData {
             id: 1i64,
             vehicle_id: weighing_create.vehicle_id,

@@ -38,6 +38,10 @@ impl SettingsApplicationService {
         Self { pool }
     }
 
+    pub fn default_system_settings() -> SystemSettings {
+        SystemSettings::default()
+    }
+
     pub async fn get_settings(&self) -> AppResult<SystemSettings> {
         // 检查表是否存在
         let table_exists = sqlx::query_scalar::<_, bool>(

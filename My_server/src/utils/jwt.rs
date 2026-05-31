@@ -502,14 +502,14 @@ mod tests {
         unsafe {
             std::env::remove_var("JWT_SECRET");
         }
-        let secret = get_hs256_secret().await.unwrap();
+        let secret = get_hs256_secret().await.expect("Failed to get HS256 secret after removing env var");
         assert_eq!(secret.len(), 64);
 
         // 测试环境变量密钥
         unsafe {
             std::env::set_var("JWT_SECRET", "test_secret_key");
         }
-        assert_eq!(get_hs256_secret().await.unwrap(), "test_secret_key");
+        assert_eq!(get_hs256_secret().await.expect("Failed to get HS256 secret from env"), "test_secret_key");
 
         // 恢复测试密钥,避免影响其他测试
         unsafe {
@@ -528,10 +528,10 @@ mod tests {
         let user_id = 1;
         let role = "admin";
         let group_id = 1;
-        let token = generate_access_token(user_id, role, group_id).unwrap();
+        let token = generate_access_token(user_id, role, group_id).expect("Failed to generate access token");
 
         // 验证访问令牌
-        let claims = verify_token(&token).unwrap();
+        let claims = verify_token(&token).expect("Failed to verify access token");
         assert_eq!(claims.sub, user_id.to_string());
         assert_eq!(claims.role, role);
         assert_eq!(claims.group_id, group_id);
@@ -547,10 +547,10 @@ mod tests {
 
         // 生成刷新令牌
         let user_id = 1;
-        let token = generate_refresh_token(user_id).unwrap();
+        let token = generate_refresh_token(user_id).expect("Failed to generate refresh token");
 
         // 验证刷新令牌
-        let claims = verify_refresh_token(&token).unwrap();
+        let claims = verify_refresh_token(&token).expect("Failed to verify refresh token");
         assert_eq!(claims.sub, user_id.to_string());
         assert_eq!(claims.token_type, "refresh");
     }
@@ -566,10 +566,10 @@ mod tests {
         let user_id = 1;
         let role = "admin";
         let group_id = 1;
-        let token = generate_token(user_id, role, group_id).unwrap();
+        let token = generate_token(user_id, role, group_id).expect("Failed to generate token via compat function");
 
         // 验证令牌
-        let claims = verify_token(&token).unwrap();
+        let claims = verify_token(&token).expect("Failed to verify token via compat function");
         assert_eq!(claims.sub, user_id.to_string());
         assert_eq!(claims.role, role);
         assert_eq!(claims.group_id, group_id);

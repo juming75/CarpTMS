@@ -1,14 +1,36 @@
 //! Alerts routes - delegates to AlertApplicationService
 
 use actix_web::{web, HttpResponse};
+use serde::Deserialize;
 use serde_json::json;
 use std::sync::Arc;
 
 use crate::application::services::alert_service::{AlertApplicationService, AlertQuery};
 use crate::errors::{success_response, AppResult};
 
-// Re-export for compatibility
 pub use crate::application::services::alert_service::AlertStats;
+
+#[derive(Debug, Deserialize)]
+pub struct ProcessAlertRequest {
+    pub processing_result: Option<String>,
+    pub processing_notes: Option<String>,
+    pub processing_operator: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct BatchProcessRequest {
+    pub alert_ids: Vec<i32>,
+    pub processing_result: Option<String>,
+    pub processing_notes: Option<String>,
+    pub processing_operator: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct QuickProcessByTypeRequest {
+    pub processing_result: Option<String>,
+    pub processing_notes: Option<String>,
+    pub processing_operator: Option<String>,
+}
 
 pub async fn get_alert_stats(
     service: web::Data<Arc<AlertApplicationService>>,
@@ -54,9 +76,53 @@ pub async fn get_alert_types(
 pub async fn process_alert(
     service: web::Data<Arc<AlertApplicationService>>,
     id: web::Path<i32>,
-    _data: web::Json<serde_json::Value>,
+    data: web::Json<ProcessAlertRequest>,
 ) -> AppResult<HttpResponse> {
-    let rows_affected = service.process_alert(*id).await?;
+    let rows_affected = service
+        .process_alert(
+            *id,
+            data.processing_result.clone(),
+            data.processing_notes.clone(),
+            data.processing_operator.clone(),
+        )
+        .await?;
+    Ok(success_response(json!({
+        "success": true,
+        "rows_affected": rows_affected
+    })))
+}
+
+pub async fn batch_process(
+    service: web::Data<Arc<AlertApplicationService>>,
+    data: web::Json<BatchProcessRequest>,
+) -> AppResult<HttpResponse> {
+    let rows_affected = service
+        .batch_process(
+            &data.alert_ids,
+            data.processing_result.clone(),
+            data.processing_notes.clone(),
+            data.processing_operator.clone(),
+        )
+        .await?;
+    Ok(success_response(json!({
+        "success": true,
+        "rows_affected": rows_affected
+    })))
+}
+
+pub async fn quick_process_by_type(
+    service: web::Data<Arc<AlertApplicationService>>,
+    alert_type: web::Path<String>,
+    data: web::Json<QuickProcessByTypeRequest>,
+) -> AppResult<HttpResponse> {
+    let rows_affected = service
+        .quick_process_by_type(
+            &alert_type,
+            data.processing_result.clone(),
+            data.processing_notes.clone(),
+            data.processing_operator.clone(),
+        )
+        .await?;
     Ok(success_response(json!({
         "success": true,
         "rows_affected": rows_affected
@@ -69,5 +135,7 @@ pub fn configure_alert_routes(cfg: &mut web::ServiceConfig) {
         .route("/alerts/quick-process", web::get().to(get_quick_process))
         .route("/alerts/trend", web::get().to(get_alert_trend))
         .route("/alerts/types", web::get().to(get_alert_types))
-        .route("/alerts/{id}/process", web::put().to(process_alert));
+        .route("/alerts/{id}/process", web::put().to(process_alert))
+        .route("/alerts/batch-process", web::put().to(batch_process))
+        .route("/alerts/quick-process/{alert_type}", web::put().to(quick_process_by_type));
 }

@@ -99,6 +99,21 @@ const routes = [
         component: () => import('@/views/Calibration.vue'),
       },
       {
+        path: 'supervision/vehicle-jobs',
+        name: 'VehicleJobs',
+        component: () => import('@/views/supervision/VehicleJobs.vue'),
+      },
+      {
+        path: 'supervision/transport-statistics',
+        name: 'TransportStatistics',
+        component: () => import('@/views/supervision/TransportStatistics.vue'),
+      },
+      {
+        path: 'supervision/event-query',
+        name: 'EventQuery',
+        component: () => import('@/views/supervision/EventQuery.vue'),
+      },
+      {
         path: 'reports',
         name: 'Reports',
         component: () => import('@/views/Reports.vue'),
@@ -109,9 +124,74 @@ const routes = [
         component: () => import('@/views/StatusQuery.vue'),
       },
       {
+        path: 'reports/file-record',
+        name: 'FileRecordReport',
+        component: () => import('@/views/reports/FileRecordReport.vue'),
+      },
+      {
+        path: 'reports/area-statistics',
+        name: 'AreaStatisticsReport',
+        component: () => import('@/views/reports/AreaStatisticsReport.vue'),
+      },
+      {
+        path: 'reports/fleet-job',
+        name: 'FleetJobReport',
+        component: () => import('@/views/reports/FleetJobReport.vue'),
+      },
+      {
+        path: 'reports/fuel-consumption',
+        name: 'FuelConsumptionReport',
+        component: () => import('@/views/reports/FuelConsumptionReport.vue'),
+      },
+      {
+        path: 'reports/vehicle-operation',
+        name: 'VehicleOperationReport',
+        component: () => import('@/views/reports/VehicleOperationReport.vue'),
+      },
+      {
+        path: 'reports/vehicle-job',
+        name: 'VehicleJobReport',
+        component: () => import('@/views/reports/VehicleJobReport.vue'),
+      },
+      {
+        path: 'reports/unloading-job',
+        name: 'UnloadingJobReport',
+        component: () => import('@/views/reports/UnloadingJobReport.vue'),
+      },
+      {
+        path: 'reports/transport-job',
+        name: 'TransportJobReport',
+        component: () => import('@/views/reports/TransportJobReport.vue'),
+      },
+      {
+        path: 'reports/speeding',
+        name: 'SpeedingReport',
+        component: () => import('@/views/reports/SpeedingReport.vue'),
+      },
+      {
+        path: 'reports/overload',
+        name: 'OverloadReport',
+        component: () => import('@/views/reports/OverloadReport.vue'),
+      },
+      {
+        path: 'reports/loading-job',
+        name: 'LoadingJobReport',
+        component: () => import('@/views/reports/LoadingJobReport.vue'),
+      },
+      {
         path: 'history',
         name: 'HistoryData',
         component: () => import('@/views/HistoryData.vue'),
+      },
+      {
+        path: 'tracking',
+        name: 'Tracking',
+        component: () => import('@/views/tracking.vue'),
+      },
+      {
+        path: 'communication-settings',
+        name: 'CommunicationSettings',
+        component: () => import('@/views/CommunicationSettings.vue'),
       },
       {
         path: 'settings',
@@ -230,7 +310,6 @@ router.beforeEach((to, _from, next) => {
     return;
   }
 
-  // 未认证且非登录页，重定向到登录页（使用 next 不刷新页面）
   next({
     path: '/login',
     query: { redirect: to.fullPath },

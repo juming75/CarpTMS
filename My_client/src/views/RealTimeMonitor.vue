@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="realtime-monitor">
     <!-- 头部工具栏 -->
     <div class="monitor-header">
@@ -612,7 +612,7 @@ onUnmounted(() => {
       // 移除所有图层
       const layers = mapInstance.value.getLayers();
       if (layers) {
-        layers.forEach((layer: any) => {
+        layers.forEach((layer: import('ol/layer/Base').default) => {
           mapInstance.value.removeLayer(layer);
         });
       }

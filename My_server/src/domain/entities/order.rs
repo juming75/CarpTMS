@@ -220,9 +220,9 @@ mod tests {
             order_status: 1,
             departure_time: Some(
                 NaiveDate::from_ymd_opt(2023, 1, 1)
-                    .unwrap()
+                    .expect("valid date")
                     .and_hms_opt(10, 0, 0)
-                    .unwrap(),
+                    .expect("valid time"),
             ),
             arrival_time: None,
             remark: Some("Test remark".to_string()),
@@ -231,9 +231,9 @@ mod tests {
 
         // 手动转换为Order实例
         let now = NaiveDate::from_ymd_opt(2023, 1, 1)
-            .unwrap()
+            .expect("valid date")
             .and_hms_opt(10, 0, 0)
-            .unwrap();
+            .expect("valid time");
         let order = Order {
             order_id: 1,
             order_no: order_create.order_no,
@@ -269,9 +269,9 @@ mod tests {
     fn test_order_update() {
         // 创建初始Order实例
         let now = NaiveDate::from_ymd_opt(2023, 1, 1)
-            .unwrap()
+            .expect("valid date")
             .and_hms_opt(10, 0, 0)
-            .unwrap();
+            .expect("valid time");
         let mut order = Order {
             order_id: 1,
             order_no: "ORDER001".to_string(),
@@ -313,9 +313,9 @@ mod tests {
             departure_time: None,
             arrival_time: Some(
                 NaiveDate::from_ymd_opt(2023, 1, 2)
-                    .unwrap()
+                    .expect("valid date")
                     .and_hms_opt(10, 0, 0)
-                    .unwrap(),
+                    .expect("valid time"),
             ),
             remark: Some("Updated remark".to_string()),
         };
@@ -379,9 +379,9 @@ mod tests {
 
         // 手动转换为OrderItem实例
         let now = NaiveDate::from_ymd_opt(2023, 1, 1)
-            .unwrap()
+            .expect("valid date")
             .and_hms_opt(10, 0, 0)
-            .unwrap();
+            .expect("valid time");
         let item = OrderItem {
             item_id: 1,
             order_id: item_create.order_id,
@@ -405,9 +405,9 @@ mod tests {
     fn test_order_item_update() {
         // 创建初始OrderItem实例
         let now = NaiveDate::from_ymd_opt(2023, 1, 1)
-            .unwrap()
+            .expect("valid date")
             .and_hms_opt(10, 0, 0)
-            .unwrap();
+            .expect("valid time");
         let mut item = OrderItem {
             item_id: 1,
             order_id: 1,

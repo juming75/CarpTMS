@@ -202,6 +202,7 @@ pub mod log_helpers {
 pub mod datetime_helpers {
     use chrono::{DateTime, Utc, Duration};
     use crate::errors::AppError;
+    use log::warn;
 
     /// 获取当前时间戳
     pub fn now_timestamp() -> i64 {
@@ -231,13 +232,13 @@ pub mod datetime_helpers {
     pub fn start_of_today() -> DateTime<Utc> {
         Utc::now()
             .with_hour(0)
-            .unwrap()
-            .with_minute(0)
-            .unwrap()
-            .with_second(0)
-            .unwrap()
-            .with_nanosecond(0)
-            .unwrap()
+            .and_then(|dt| dt.with_minute(0))
+            .and_then(|dt| dt.with_second(0))
+            .and_then(|dt| dt.with_nanosecond(0))
+            .unwrap_or_else(|| {
+                log::warn!("Failed to compute start of day, falling back to current time");
+                Utc::now()
+            })
     }
 
     /// 获取今天的结束时间

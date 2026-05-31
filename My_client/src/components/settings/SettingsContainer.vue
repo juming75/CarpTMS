@@ -73,7 +73,7 @@ const routeToTabMap: Record<string, string> = {
   AnsibleOps: 'ansible-ops',
 };
 
-function handleTabClick(tab: any) {
+function handleTabClick(tab: { props: { name: string } }) {
   const tabName = tab.props.name;
   if (tabName && tabToRouteMap[tabName]) {
     router.push({ name: tabToRouteMap[tabName] });

@@ -1,6 +1,6 @@
-﻿interface ComponentInfo {
+interface ComponentInfo {
   name: string;
-  instance: any;
+  instance: unknown;
   mountedAt: number;
   isActive: boolean;
   cleanup: (() => void)[];
@@ -10,7 +10,7 @@ export class ComponentLifecycleManager {
   private components = new Map<string, ComponentInfo>();
   private componentIdCounter = 0;
 
-  register(component: any, name: string): string {
+  register(component: unknown, name: string): string {
     const id = `comp_${this.componentIdCounter++}_${Date.now()}`;
     this.components.set(id, {
       name,

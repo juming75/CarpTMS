@@ -332,6 +332,7 @@ impl CircuitBreaker {
     fn set_state(&self, new_state: CircuitState) {
         if let Ok(mut state) = self.state.lock() {
             if *state != new_state {
+                let old_state = state.clone();
                 *state = new_state.clone();
                 if let Ok(mut lc) = self.last_state_change.lock() {
                     *lc = Instant::now();
@@ -339,16 +340,31 @@ impl CircuitBreaker {
                 if new_state == CircuitState::HalfOpen || new_state == CircuitState::Closed {
                     self.clear_failures();
                 }
-                self.record_state();
+                self.record_state_transition(&old_state, &new_state);
             }
         }
     }
 
     fn record_state(&self) {
-        // TODO: integrate with metrics/prometheus
         if let Ok(state) = self.state.lock() {
             log::debug!("Circuit breaker '{}' state: {:?}", self.name, *state);
         }
+    }
+
+    fn record_state_transition(&self, old_state: &CircuitState, new_state: &CircuitState) {
+        crate::metrics::CIRCUIT_BREAKER_STATE
+            .with_label_values(&[
+                &self.name,
+                &format!("{:?}", old_state).to_lowercase(),
+                &format!("{:?}", new_state).to_lowercase(),
+            ])
+            .inc();
+        log::debug!(
+            "Circuit breaker '{}' state transition: {:?} -> {:?}",
+            self.name,
+            old_state,
+            new_state
+        );
     }
 }
 

@@ -134,8 +134,8 @@ const handleEdit = (role: Role) => {
 // 从后端获取角色数据
 const fetchRoles = async () => {
   try {
-    const response: any = await api.get('/api/roles');
-    let roleList: any[] = [];
+    const response: Record<string, unknown> = await api.get('/api/roles');
+    let roleList: Record<string, unknown>[] = [];
     if (Array.isArray(response)) {
       roleList = response;
     } else if (response && Array.isArray(response.list)) {
@@ -145,7 +145,7 @@ const fetchRoles = async () => {
     } else if (response && Array.isArray(response.data)) {
       roleList = response.data;
     }
-    roles.value = roleList.map((role: any) => ({
+    roles.value = roleList.map((role: Record<string, unknown>) => ({
       role_id: role.role_id,
       role_name: role.role_name,
       description: role.description || '',

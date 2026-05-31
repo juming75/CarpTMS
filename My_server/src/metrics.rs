@@ -1,7 +1,8 @@
 //! / 监控指标模块
 use std::sync::LazyLock as Lazy;
 use prometheus::{
-    register_gauge, register_histogram_vec, Gauge, GaugeVec, HistogramVec, IntCounterVec,
+    register_gauge, register_gauge_vec, register_histogram_vec, Gauge, GaugeVec, HistogramOpts,
+    HistogramVec, IntCounterVec, Opts,
 };
 
 // API 请求计数器
@@ -11,7 +12,14 @@ pub static API_REQUESTS_TOTAL: Lazy<IntCounterVec> = Lazy::new(|| {
         "Total number of API requests",
         &["method", "endpoint", "status"]
     )
-    .unwrap()
+    .unwrap_or_else(|e| {
+        log::warn!("Failed to register prometheus metric 'api_requests_total': {e}");
+        IntCounterVec::new(
+            Opts::new("api_requests_total", "Total number of API requests"),
+            &["method", "endpoint", "status"],
+        )
+        .expect("fallback metric with valid name/labels should not fail")
+    })
 });
 
 // API 请求延迟直方图
@@ -22,7 +30,14 @@ pub static API_REQUEST_DURATION: Lazy<HistogramVec> = Lazy::new(|| {
         &["method", "endpoint", "status"],
         vec![0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0]
     )
-    .unwrap()
+    .unwrap_or_else(|e| {
+        log::warn!("Failed to register prometheus metric 'api_request_duration_seconds': {e}");
+        HistogramVec::new(
+            HistogramOpts::new("api_request_duration_seconds", "API request duration in seconds"),
+            &["method", "endpoint", "status"],
+        )
+        .expect("fallback metric with valid name/labels should not fail")
+    })
 });
 
 // 速率限制指标
@@ -32,7 +47,17 @@ pub static RATE_LIMIT_REQUESTS_TOTAL: Lazy<IntCounterVec> = Lazy::new(|| {
         "Total number of requests subject to rate limiting",
         &["key_type", "endpoint"]
     )
-    .unwrap()
+    .unwrap_or_else(|e| {
+        log::warn!("Failed to register prometheus metric 'rate_limit_requests_total': {e}");
+        IntCounterVec::new(
+            Opts::new(
+                "rate_limit_requests_total",
+                "Total number of requests subject to rate limiting",
+            ),
+            &["key_type", "endpoint"],
+        )
+        .expect("fallback metric with valid name/labels should not fail")
+    })
 });
 
 pub static RATE_LIMIT_REJECTIONS_TOTAL: Lazy<IntCounterVec> = Lazy::new(|| {
@@ -41,16 +66,36 @@ pub static RATE_LIMIT_REJECTIONS_TOTAL: Lazy<IntCounterVec> = Lazy::new(|| {
         "Total number of requests rejected due to rate limiting",
         &["key_type", "endpoint"]
     )
-    .unwrap()
+    .unwrap_or_else(|e| {
+        log::warn!("Failed to register prometheus metric 'rate_limit_rejections_total': {e}");
+        IntCounterVec::new(
+            Opts::new(
+                "rate_limit_rejections_total",
+                "Total number of requests rejected due to rate limiting",
+            ),
+            &["key_type", "endpoint"],
+        )
+        .expect("fallback metric with valid name/labels should not fail")
+    })
 });
 
 pub static RATE_LIMIT_TOKENS_REMAINING: Lazy<GaugeVec> = Lazy::new(|| {
-    prometheus::register_gauge_vec!(
+    register_gauge_vec!(
         "rate_limit_tokens_remaining",
         "Number of tokens remaining in the bucket",
         &["key_type"]
     )
-    .unwrap()
+    .unwrap_or_else(|e| {
+        log::warn!("Failed to register prometheus metric 'rate_limit_tokens_remaining': {e}");
+        GaugeVec::new(
+            Opts::new(
+                "rate_limit_tokens_remaining",
+                "Number of tokens remaining in the bucket",
+            ),
+            &["key_type"],
+        )
+        .expect("fallback metric with valid name/labels should not fail")
+    })
 });
 
 pub static RATE_LIMIT_CURRENT_USERS: Lazy<Gauge> = Lazy::new(|| {
@@ -58,7 +103,11 @@ pub static RATE_LIMIT_CURRENT_USERS: Lazy<Gauge> = Lazy::new(|| {
         "rate_limit_current_users",
         "Current number of unique keys being rate limited"
     )
-    .unwrap()
+    .unwrap_or_else(|e| {
+        log::warn!("Failed to register prometheus metric 'rate_limit_current_users': {e}");
+        Gauge::new("rate_limit_current_users", "Current number of unique keys being rate limited")
+            .expect("fallback metric with valid name should not fail")
+    })
 });
 
 // 数据库连接池状态指标
@@ -67,7 +116,11 @@ pub static DB_CONNECTIONS_TOTAL: Lazy<Gauge> = Lazy::new(|| {
         "db_connections_total",
         "Total number of database connections"
     )
-    .unwrap()
+    .unwrap_or_else(|e| {
+        log::warn!("Failed to register prometheus metric 'db_connections_total': {e}");
+        Gauge::new("db_connections_total", "Total number of database connections")
+            .expect("fallback metric with valid name should not fail")
+    })
 });
 
 pub static DB_CONNECTIONS_IN_USE: Lazy<Gauge> = Lazy::new(|| {
@@ -75,41 +128,96 @@ pub static DB_CONNECTIONS_IN_USE: Lazy<Gauge> = Lazy::new(|| {
         "db_connections_in_use",
         "Number of database connections currently in use"
     )
-    .unwrap()
+    .unwrap_or_else(|e| {
+        log::warn!("Failed to register prometheus metric 'db_connections_in_use': {e}");
+        Gauge::new("db_connections_in_use", "Number of database connections currently in use")
+            .expect("fallback metric with valid name should not fail")
+    })
 });
 
 pub static DB_CONNECTIONS_IDLE: Lazy<Gauge> = Lazy::new(|| {
-    register_gauge!("db_connections_idle", "Number of idle database connections").unwrap()
+    register_gauge!("db_connections_idle", "Number of idle database connections").unwrap_or_else(
+        |e| {
+            log::warn!("Failed to register prometheus metric 'db_connections_idle': {e}");
+            Gauge::new("db_connections_idle", "Number of idle database connections")
+                .expect("fallback metric with valid name should not fail")
+        },
+    )
 });
 
 // 业务指标
-pub static ORDERS_TOTAL: Lazy<Gauge> =
-    Lazy::new(|| register_gauge!("orders_total", "Total number of orders created").unwrap());
+pub static ORDERS_TOTAL: Lazy<Gauge> = Lazy::new(|| {
+    register_gauge!("orders_total", "Total number of orders created").unwrap_or_else(|e| {
+        log::warn!("Failed to register prometheus metric 'orders_total': {e}");
+        Gauge::new("orders_total", "Total number of orders created")
+            .expect("fallback metric with valid name should not fail")
+    })
+});
 
-pub static ORDERS_PENDING: Lazy<Gauge> =
-    Lazy::new(|| register_gauge!("orders_pending", "Number of pending orders").unwrap());
+pub static ORDERS_PENDING: Lazy<Gauge> = Lazy::new(|| {
+    register_gauge!("orders_pending", "Number of pending orders").unwrap_or_else(|e| {
+        log::warn!("Failed to register prometheus metric 'orders_pending': {e}");
+        Gauge::new("orders_pending", "Number of pending orders")
+            .expect("fallback metric with valid name should not fail")
+    })
+});
 
-pub static ORDERS_IN_TRANSIT: Lazy<Gauge> =
-    Lazy::new(|| register_gauge!("orders_in_transit", "Number of orders in transit").unwrap());
+pub static ORDERS_IN_TRANSIT: Lazy<Gauge> = Lazy::new(|| {
+    register_gauge!("orders_in_transit", "Number of orders in transit").unwrap_or_else(|e| {
+        log::warn!("Failed to register prometheus metric 'orders_in_transit': {e}");
+        Gauge::new("orders_in_transit", "Number of orders in transit")
+            .expect("fallback metric with valid name should not fail")
+    })
+});
 
-pub static ORDERS_COMPLETED: Lazy<Gauge> =
-    Lazy::new(|| register_gauge!("orders_completed", "Number of completed orders").unwrap());
+pub static ORDERS_COMPLETED: Lazy<Gauge> = Lazy::new(|| {
+    register_gauge!("orders_completed", "Number of completed orders").unwrap_or_else(|e| {
+        log::warn!("Failed to register prometheus metric 'orders_completed': {e}");
+        Gauge::new("orders_completed", "Number of completed orders")
+            .expect("fallback metric with valid name should not fail")
+    })
+});
 
-pub static VEHICLES_ONLINE: Lazy<Gauge> =
-    Lazy::new(|| register_gauge!("vehicles_online", "Number of online vehicles").unwrap());
+pub static VEHICLES_ONLINE: Lazy<Gauge> = Lazy::new(|| {
+    register_gauge!("vehicles_online", "Number of online vehicles").unwrap_or_else(|e| {
+        log::warn!("Failed to register prometheus metric 'vehicles_online': {e}");
+        Gauge::new("vehicles_online", "Number of online vehicles")
+            .expect("fallback metric with valid name should not fail")
+    })
+});
 
-pub static VEHICLES_TOTAL: Lazy<Gauge> =
-    Lazy::new(|| register_gauge!("vehicles_total", "Total number of vehicles").unwrap());
+pub static VEHICLES_TOTAL: Lazy<Gauge> = Lazy::new(|| {
+    register_gauge!("vehicles_total", "Total number of vehicles").unwrap_or_else(|e| {
+        log::warn!("Failed to register prometheus metric 'vehicles_total': {e}");
+        Gauge::new("vehicles_total", "Total number of vehicles")
+            .expect("fallback metric with valid name should not fail")
+    })
+});
 
 // 设备状态指标
-pub static DEVICES_TOTAL: Lazy<Gauge> =
-    Lazy::new(|| register_gauge!("devices_total", "Total number of devices").unwrap());
+pub static DEVICES_TOTAL: Lazy<Gauge> = Lazy::new(|| {
+    register_gauge!("devices_total", "Total number of devices").unwrap_or_else(|e| {
+        log::warn!("Failed to register prometheus metric 'devices_total': {e}");
+        Gauge::new("devices_total", "Total number of devices")
+            .expect("fallback metric with valid name should not fail")
+    })
+});
 
-pub static DEVICES_ONLINE: Lazy<Gauge> =
-    Lazy::new(|| register_gauge!("devices_online", "Number of online devices").unwrap());
+pub static DEVICES_ONLINE: Lazy<Gauge> = Lazy::new(|| {
+    register_gauge!("devices_online", "Number of online devices").unwrap_or_else(|e| {
+        log::warn!("Failed to register prometheus metric 'devices_online': {e}");
+        Gauge::new("devices_online", "Number of online devices")
+            .expect("fallback metric with valid name should not fail")
+    })
+});
 
-pub static DEVICES_OFFLINE: Lazy<Gauge> =
-    Lazy::new(|| register_gauge!("devices_offline", "Number of offline devices").unwrap());
+pub static DEVICES_OFFLINE: Lazy<Gauge> = Lazy::new(|| {
+    register_gauge!("devices_offline", "Number of offline devices").unwrap_or_else(|e| {
+        log::warn!("Failed to register prometheus metric 'devices_offline': {e}");
+        Gauge::new("devices_offline", "Number of offline devices")
+            .expect("fallback metric with valid name should not fail")
+    })
+});
 
 // 称重数据指标
 pub static WEIGHING_DATA_TOTAL: Lazy<Gauge> = Lazy::new(|| {
@@ -117,7 +225,11 @@ pub static WEIGHING_DATA_TOTAL: Lazy<Gauge> = Lazy::new(|| {
         "weighing_data_total",
         "Total number of weighing data records"
     )
-    .unwrap()
+    .unwrap_or_else(|e| {
+        log::warn!("Failed to register prometheus metric 'weighing_data_total': {e}");
+        Gauge::new("weighing_data_total", "Total number of weighing data records")
+            .expect("fallback metric with valid name should not fail")
+    })
 });
 
 pub static WEIGHING_DATA_DAILY: Lazy<Gauge> = Lazy::new(|| {
@@ -125,7 +237,11 @@ pub static WEIGHING_DATA_DAILY: Lazy<Gauge> = Lazy::new(|| {
         "weighing_data_daily",
         "Number of weighing data records in the last 24 hours"
     )
-    .unwrap()
+    .unwrap_or_else(|e| {
+        log::warn!("Failed to register prometheus metric 'weighing_data_daily': {e}");
+        Gauge::new("weighing_data_daily", "Number of weighing data records in the last 24 hours")
+            .expect("fallback metric with valid name should not fail")
+    })
 });
 
 // JWT令牌指标
@@ -135,7 +251,17 @@ pub static JWT_TOKENS_GENERATED: Lazy<IntCounterVec> = Lazy::new(|| {
         "Total number of JWT tokens generated",
         &["token_type"]
     )
-    .unwrap()
+    .unwrap_or_else(|e| {
+        log::warn!("Failed to register prometheus metric 'jwt_tokens_generated_total': {e}");
+        IntCounterVec::new(
+            Opts::new(
+                "jwt_tokens_generated_total",
+                "Total number of JWT tokens generated",
+            ),
+            &["token_type"],
+        )
+        .expect("fallback metric with valid name/labels should not fail")
+    })
 });
 
 pub static JWT_TOKENS_VALIDATED: Lazy<IntCounterVec> = Lazy::new(|| {
@@ -144,7 +270,17 @@ pub static JWT_TOKENS_VALIDATED: Lazy<IntCounterVec> = Lazy::new(|| {
         "Total number of JWT tokens validated",
         &["result"]
     )
-    .unwrap()
+    .unwrap_or_else(|e| {
+        log::warn!("Failed to register prometheus metric 'jwt_tokens_validated_total': {e}");
+        IntCounterVec::new(
+            Opts::new(
+                "jwt_tokens_validated_total",
+                "Total number of JWT tokens validated",
+            ),
+            &["result"],
+        )
+        .expect("fallback metric with valid name/labels should not fail")
+    })
 });
 
 // API请求大小指标
@@ -155,7 +291,14 @@ pub static API_REQUEST_SIZE: Lazy<HistogramVec> = Lazy::new(|| {
         &["method", "endpoint"],
         vec![100.0, 500.0, 1000.0, 5000.0, 10000.0, 50000.0]
     )
-    .unwrap()
+    .unwrap_or_else(|e| {
+        log::warn!("Failed to register prometheus metric 'api_request_size_bytes': {e}");
+        HistogramVec::new(
+            HistogramOpts::new("api_request_size_bytes", "API request size in bytes"),
+            &["method", "endpoint"],
+        )
+        .expect("fallback metric with valid name/labels should not fail")
+    })
 });
 
 pub static API_RESPONSE_SIZE: Lazy<HistogramVec> = Lazy::new(|| {
@@ -165,7 +308,14 @@ pub static API_RESPONSE_SIZE: Lazy<HistogramVec> = Lazy::new(|| {
         &["method", "endpoint", "status"],
         vec![100.0, 500.0, 1000.0, 5000.0, 10000.0, 50000.0]
     )
-    .unwrap()
+    .unwrap_or_else(|e| {
+        log::warn!("Failed to register prometheus metric 'api_response_size_bytes': {e}");
+        HistogramVec::new(
+            HistogramOpts::new("api_response_size_bytes", "API response size in bytes"),
+            &["method", "endpoint", "status"],
+        )
+        .expect("fallback metric with valid name/labels should not fail")
+    })
 });
 
 // 数据库查询性能监控
@@ -176,7 +326,17 @@ pub static DB_QUERY_DURATION: Lazy<HistogramVec> = Lazy::new(|| {
         &["query_type", "table"],
         vec![0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0]
     )
-    .unwrap()
+    .unwrap_or_else(|e| {
+        log::warn!("Failed to register prometheus metric 'db_query_duration_seconds': {e}");
+        HistogramVec::new(
+            HistogramOpts::new(
+                "db_query_duration_seconds",
+                "Database query duration in seconds",
+            ),
+            &["query_type", "table"],
+        )
+        .expect("fallback metric with valid name/labels should not fail")
+    })
 });
 
 // WebSocket连接指标
@@ -185,7 +345,11 @@ pub static WEBSOCKET_CONNECTIONS: Lazy<Gauge> = Lazy::new(|| {
         "websocket_connections_total",
         "Total number of WebSocket connections"
     )
-    .unwrap()
+    .unwrap_or_else(|e| {
+        log::warn!("Failed to register prometheus metric 'websocket_connections_total': {e}");
+        Gauge::new("websocket_connections_total", "Total number of WebSocket connections")
+            .expect("fallback metric with valid name should not fail")
+    })
 });
 
 pub static WEBSOCKET_MESSAGES: Lazy<IntCounterVec> = Lazy::new(|| {
@@ -194,7 +358,14 @@ pub static WEBSOCKET_MESSAGES: Lazy<IntCounterVec> = Lazy::new(|| {
         "Total number of WebSocket messages",
         &["direction", "message_type"]
     )
-    .unwrap()
+    .unwrap_or_else(|e| {
+        log::warn!("Failed to register prometheus metric 'websocket_messages_total': {e}");
+        IntCounterVec::new(
+            Opts::new("websocket_messages_total", "Total number of WebSocket messages"),
+            &["direction", "message_type"],
+        )
+        .expect("fallback metric with valid name/labels should not fail")
+    })
 });
 
 // 缓存指标
@@ -204,7 +375,14 @@ pub static CACHE_HITS: Lazy<IntCounterVec> = Lazy::new(|| {
         "Total number of cache hits",
         &["cache_type", "cache_key"]
     )
-    .unwrap()
+    .unwrap_or_else(|e| {
+        log::warn!("Failed to register prometheus metric 'cache_hits_total': {e}");
+        IntCounterVec::new(
+            Opts::new("cache_hits_total", "Total number of cache hits"),
+            &["cache_type", "cache_key"],
+        )
+        .expect("fallback metric with valid name/labels should not fail")
+    })
 });
 
 pub static CACHE_MISSES: Lazy<IntCounterVec> = Lazy::new(|| {
@@ -213,11 +391,23 @@ pub static CACHE_MISSES: Lazy<IntCounterVec> = Lazy::new(|| {
         "Total number of cache misses",
         &["cache_type", "cache_key"]
     )
-    .unwrap()
+    .unwrap_or_else(|e| {
+        log::warn!("Failed to register prometheus metric 'cache_misses_total': {e}");
+        IntCounterVec::new(
+            Opts::new("cache_misses_total", "Total number of cache misses"),
+            &["cache_type", "cache_key"],
+        )
+        .expect("fallback metric with valid name/labels should not fail")
+    })
 });
 
-pub static CACHE_HIT_RATE: Lazy<Gauge> =
-    Lazy::new(|| register_gauge!("cache_hit_rate", "Cache hit rate percentage").unwrap());
+pub static CACHE_HIT_RATE: Lazy<Gauge> = Lazy::new(|| {
+    register_gauge!("cache_hit_rate", "Cache hit rate percentage").unwrap_or_else(|e| {
+        log::warn!("Failed to register prometheus metric 'cache_hit_rate': {e}");
+        Gauge::new("cache_hit_rate", "Cache hit rate percentage")
+            .expect("fallback metric with valid name should not fail")
+    })
+});
 
 // 服务注册中心指标
 pub static SERVICE_INSTANCES: Lazy<Gauge> = Lazy::new(|| {
@@ -225,7 +415,11 @@ pub static SERVICE_INSTANCES: Lazy<Gauge> = Lazy::new(|| {
         "service_instances_total",
         "Total number of registered service instances"
     )
-    .unwrap()
+    .unwrap_or_else(|e| {
+        log::warn!("Failed to register prometheus metric 'service_instances_total': {e}");
+        Gauge::new("service_instances_total", "Total number of registered service instances")
+            .expect("fallback metric with valid name should not fail")
+    })
 });
 
 pub static SERVICE_INSTANCES_HEALTHY: Lazy<Gauge> = Lazy::new(|| {
@@ -233,7 +427,11 @@ pub static SERVICE_INSTANCES_HEALTHY: Lazy<Gauge> = Lazy::new(|| {
         "service_instances_healthy",
         "Number of healthy service instances"
     )
-    .unwrap()
+    .unwrap_or_else(|e| {
+        log::warn!("Failed to register prometheus metric 'service_instances_healthy': {e}");
+        Gauge::new("service_instances_healthy", "Number of healthy service instances")
+            .expect("fallback metric with valid name should not fail")
+    })
 });
 
 pub static SERVICE_INSTANCES_UNHEALTHY: Lazy<Gauge> = Lazy::new(|| {
@@ -241,7 +439,11 @@ pub static SERVICE_INSTANCES_UNHEALTHY: Lazy<Gauge> = Lazy::new(|| {
         "service_instances_unhealthy",
         "Number of unhealthy service instances"
     )
-    .unwrap()
+    .unwrap_or_else(|e| {
+        log::warn!("Failed to register prometheus metric 'service_instances_unhealthy': {e}");
+        Gauge::new("service_instances_unhealthy", "Number of unhealthy service instances")
+            .expect("fallback metric with valid name should not fail")
+    })
 });
 
 // 扩缩容指标
@@ -251,22 +453,49 @@ pub static SCALING_EVENTS: Lazy<IntCounterVec> = Lazy::new(|| {
         "Total number of scaling events",
         &["event_type", "service_name"]
     )
-    .unwrap()
+    .unwrap_or_else(|e| {
+        log::warn!("Failed to register prometheus metric 'scaling_events_total': {e}");
+        IntCounterVec::new(
+            Opts::new("scaling_events_total", "Total number of scaling events"),
+            &["event_type", "service_name"],
+        )
+        .expect("fallback metric with valid name/labels should not fail")
+    })
 });
 
 // 系统资源指标
-pub static CPU_USAGE: Lazy<Gauge> =
-    Lazy::new(|| register_gauge!("cpu_usage_percentage", "CPU usage percentage").unwrap());
+pub static CPU_USAGE: Lazy<Gauge> = Lazy::new(|| {
+    register_gauge!("cpu_usage_percentage", "CPU usage percentage").unwrap_or_else(|e| {
+        log::warn!("Failed to register prometheus metric 'cpu_usage_percentage': {e}");
+        Gauge::new("cpu_usage_percentage", "CPU usage percentage")
+            .expect("fallback metric with valid name should not fail")
+    })
+});
 
-pub static MEMORY_USAGE: Lazy<Gauge> =
-    Lazy::new(|| register_gauge!("memory_usage_percentage", "Memory usage percentage").unwrap());
+pub static MEMORY_USAGE: Lazy<Gauge> = Lazy::new(|| {
+    register_gauge!("memory_usage_percentage", "Memory usage percentage").unwrap_or_else(|e| {
+        log::warn!("Failed to register prometheus metric 'memory_usage_percentage': {e}");
+        Gauge::new("memory_usage_percentage", "Memory usage percentage")
+            .expect("fallback metric with valid name should not fail")
+    })
+});
 
-pub static DISK_USAGE: Lazy<Gauge> =
-    Lazy::new(|| register_gauge!("disk_usage_percentage", "Disk usage percentage").unwrap());
+pub static DISK_USAGE: Lazy<Gauge> = Lazy::new(|| {
+    register_gauge!("disk_usage_percentage", "Disk usage percentage").unwrap_or_else(|e| {
+        log::warn!("Failed to register prometheus metric 'disk_usage_percentage': {e}");
+        Gauge::new("disk_usage_percentage", "Disk usage percentage")
+            .expect("fallback metric with valid name should not fail")
+    })
+});
 
 // 消息队列指标
-pub static MESSAGE_QUEUE_SIZE: Lazy<Gauge> =
-    Lazy::new(|| register_gauge!("message_queue_size", "Number of messages in queue").unwrap());
+pub static MESSAGE_QUEUE_SIZE: Lazy<Gauge> = Lazy::new(|| {
+    register_gauge!("message_queue_size", "Number of messages in queue").unwrap_or_else(|e| {
+        log::warn!("Failed to register prometheus metric 'message_queue_size': {e}");
+        Gauge::new("message_queue_size", "Number of messages in queue")
+            .expect("fallback metric with valid name should not fail")
+    })
+});
 
 pub static MESSAGE_PROCESSING_TIME: Lazy<HistogramVec> = Lazy::new(|| {
     register_histogram_vec!(
@@ -275,7 +504,19 @@ pub static MESSAGE_PROCESSING_TIME: Lazy<HistogramVec> = Lazy::new(|| {
         &["queue_name", "message_type"],
         vec![0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0]
     )
-    .unwrap()
+    .unwrap_or_else(|e| {
+        log::warn!(
+            "Failed to register prometheus metric 'message_processing_time_seconds': {e}"
+        );
+        HistogramVec::new(
+            HistogramOpts::new(
+                "message_processing_time_seconds",
+                "Message processing time in seconds",
+            ),
+            &["queue_name", "message_type"],
+        )
+        .expect("fallback metric with valid name/labels should not fail")
+    })
 });
 
 // Redis缓存性能指标
@@ -286,7 +527,17 @@ pub static REDIS_OPERATION_DURATION: Lazy<HistogramVec> = Lazy::new(|| {
         &["operation_type", "result"],
         vec![0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5]
     )
-    .unwrap()
+    .unwrap_or_else(|e| {
+        log::warn!("Failed to register prometheus metric 'redis_operation_duration_seconds': {e}");
+        HistogramVec::new(
+            HistogramOpts::new(
+                "redis_operation_duration_seconds",
+                "Redis operation duration in seconds",
+            ),
+            &["operation_type", "result"],
+        )
+        .expect("fallback metric with valid name/labels should not fail")
+    })
 });
 
 // 电路breaker状态指标
@@ -296,7 +547,19 @@ pub static CIRCUIT_BREAKER_STATE: Lazy<IntCounterVec> = Lazy::new(|| {
         "Total number of circuit breaker state transitions",
         &["breaker_name", "from_state", "to_state"]
     )
-    .unwrap()
+    .unwrap_or_else(|e| {
+        log::warn!(
+            "Failed to register prometheus metric 'circuit_breaker_state_transitions_total': {e}"
+        );
+        IntCounterVec::new(
+            Opts::new(
+                "circuit_breaker_state_transitions_total",
+                "Total number of circuit breaker state transitions",
+            ),
+            &["breaker_name", "from_state", "to_state"],
+        )
+        .expect("fallback metric with valid name/labels should not fail")
+    })
 });
 
 pub static CIRCUIT_BREAKER_FAILURES: Lazy<IntCounterVec> = Lazy::new(|| {
@@ -305,12 +568,29 @@ pub static CIRCUIT_BREAKER_FAILURES: Lazy<IntCounterVec> = Lazy::new(|| {
         "Total number of circuit breaker failures",
         &["breaker_name"]
     )
-    .unwrap()
+    .unwrap_or_else(|e| {
+        log::warn!(
+            "Failed to register prometheus metric 'circuit_breaker_failures_total': {e}"
+        );
+        IntCounterVec::new(
+            Opts::new(
+                "circuit_breaker_failures_total",
+                "Total number of circuit breaker failures",
+            ),
+            &["breaker_name"],
+        )
+        .expect("fallback metric with valid name/labels should not fail")
+    })
 });
 
 // 并发请求数指标
-pub static CONCURRENT_REQUESTS: Lazy<Gauge> =
-    Lazy::new(|| register_gauge!("concurrent_requests", "Number of concurrent requests").unwrap());
+pub static CONCURRENT_REQUESTS: Lazy<Gauge> = Lazy::new(|| {
+    register_gauge!("concurrent_requests", "Number of concurrent requests").unwrap_or_else(|e| {
+        log::warn!("Failed to register prometheus metric 'concurrent_requests': {e}");
+        Gauge::new("concurrent_requests", "Number of concurrent requests")
+            .expect("fallback metric with valid name should not fail")
+    })
+});
 
 // 错误率指标
 pub static ERROR_RATE: Lazy<Gauge> = Lazy::new(|| {
@@ -318,7 +598,11 @@ pub static ERROR_RATE: Lazy<Gauge> = Lazy::new(|| {
         "error_rate_percentage",
         "Percentage of requests resulting in errors"
     )
-    .unwrap()
+    .unwrap_or_else(|e| {
+        log::warn!("Failed to register prometheus metric 'error_rate_percentage': {e}");
+        Gauge::new("error_rate_percentage", "Percentage of requests resulting in errors")
+            .expect("fallback metric with valid name should not fail")
+    })
 });
 
 pub static ERROR_COUNT: Lazy<IntCounterVec> = Lazy::new(|| {
@@ -327,7 +611,14 @@ pub static ERROR_COUNT: Lazy<IntCounterVec> = Lazy::new(|| {
         "Total number of errors",
         &["error_type", "component"]
     )
-    .unwrap()
+    .unwrap_or_else(|e| {
+        log::warn!("Failed to register prometheus metric 'error_count_total': {e}");
+        IntCounterVec::new(
+            Opts::new("error_count_total", "Total number of errors"),
+            &["error_type", "component"],
+        )
+        .expect("fallback metric with valid name/labels should not fail")
+    })
 });
 
 // 队列处理延迟指标
@@ -338,7 +629,19 @@ pub static QUEUE_PROCESSING_DELAY: Lazy<HistogramVec> = Lazy::new(|| {
         &["queue_name"],
         vec![0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0]
     )
-    .unwrap()
+    .unwrap_or_else(|e| {
+        log::warn!(
+            "Failed to register prometheus metric 'queue_processing_delay_seconds': {e}"
+        );
+        HistogramVec::new(
+            HistogramOpts::new(
+                "queue_processing_delay_seconds",
+                "Delay between message enqueue and processing",
+            ),
+            &["queue_name"],
+        )
+        .expect("fallback metric with valid name/labels should not fail")
+    })
 });
 
 // 详细的业务指标 - 车辆行驶里程
@@ -347,24 +650,38 @@ pub static VEHICLE_MILEAGE: Lazy<Gauge> = Lazy::new(|| {
         "vehicle_total_mileage_km",
         "Total vehicle mileage in kilometers"
     )
-    .unwrap()
+    .unwrap_or_else(|e| {
+        log::warn!("Failed to register prometheus metric 'vehicle_total_mileage_km': {e}");
+        Gauge::new("vehicle_total_mileage_km", "Total vehicle mileage in kilometers")
+            .expect("fallback metric with valid name should not fail")
+    })
 });
 
 // 详细的业务指标 - 活跃用户数
-pub static ACTIVE_USERS: Lazy<Gauge> =
-    Lazy::new(|| register_gauge!("active_users_total", "Number of active users").unwrap());
+pub static ACTIVE_USERS: Lazy<Gauge> = Lazy::new(|| {
+    register_gauge!("active_users_total", "Number of active users").unwrap_or_else(|e| {
+        log::warn!("Failed to register prometheus metric 'active_users_total': {e}");
+        Gauge::new("active_users_total", "Number of active users")
+            .expect("fallback metric with valid name should not fail")
+    })
+});
 
 // 初始化监控指标
 pub fn init_metrics() {
-    // 注册所有指标
-    prometheus::register_int_counter_vec!(
+    match prometheus::register_int_counter_vec!(
         "application_info",
         "Application information",
         &["version", "environment"]
-    )
-    .unwrap()
-    .with_label_values(&["1.0.0", "development"])
-    .inc();
+    ) {
+        Ok(counter) => {
+            counter
+                .with_label_values(&["1.0.0", "development"])
+                .inc();
+        }
+        Err(e) => {
+            log::warn!("Failed to register prometheus metric 'application_info': {e}");
+        }
+    }
 }
 
 // 监控数据库连接池状态

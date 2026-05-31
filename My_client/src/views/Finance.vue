@@ -1,4 +1,4 @@
-﻿﻿﻿﻿<template>
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿<template>
   <div class="finance-management">
     <div class="finance-header">
       <h2>财务管理</h2>
@@ -224,7 +224,7 @@
                   <div class="stats-content">
                     <div class="stats-label">总收入</div>
                     <div class="stats-value">¥{{ statsData.totalIncome.toFixed(2) }}</div>
-                    <div class="stats-change"><span class="change-positive">+12.5%</span> 较上月</div>
+                    <div class="stats-change"><span :class="statsData.incomeChange >= 0 ? 'change-positive' : 'change-negative'">{{ statsData.incomeChange >= 0 ? '+' : '' }}{{ statsData.incomeChange.toFixed(1) }}%</span> 较上月</div>
                   </div>
                 </el-card>
               </el-col>
@@ -233,7 +233,7 @@
                   <div class="stats-content">
                     <div class="stats-label">总支出</div>
                     <div class="stats-value">¥{{ statsData.totalExpense.toFixed(2) }}</div>
-                    <div class="stats-change"><span class="change-negative">+8.2%</span> 较上月</div>
+                    <div class="stats-change"><span :class="statsData.expenseChange >= 0 ? 'change-negative' : 'change-positive'">{{ statsData.expenseChange >= 0 ? '+' : '' }}{{ statsData.expenseChange.toFixed(1) }}%</span> 较上月</div>
                   </div>
                 </el-card>
               </el-col>
@@ -242,7 +242,7 @@
                   <div class="stats-content">
                     <div class="stats-label">净利润</div>
                     <div class="stats-value">¥{{ statsData.netProfit.toFixed(2) }}</div>
-                    <div class="stats-change"><span class="change-positive">+15.8%</span> 较上月</div>
+                    <div class="stats-change"><span :class="statsData.profitChange >= 0 ? 'change-positive' : 'change-negative'">{{ statsData.profitChange >= 0 ? '+' : '' }}{{ statsData.profitChange.toFixed(1) }}%</span> 较上月</div>
                   </div>
                 </el-card>
               </el-col>
@@ -251,7 +251,7 @@
                   <div class="stats-content">
                     <div class="stats-label">订单数量</div>
                     <div class="stats-value">{{ statsData.orderCount }}</div>
-                    <div class="stats-change"><span class="change-positive">+23.1%</span> 较上月</div>
+                    <div class="stats-change"><span :class="statsData.orderChange >= 0 ? 'change-positive' : 'change-negative'">{{ statsData.orderChange >= 0 ? '+' : '' }}{{ statsData.orderChange.toFixed(1) }}%</span> 较上月</div>
                   </div>
                 </el-card>
               </el-col>
@@ -386,15 +386,32 @@
         </span>
       </template>
     </el-dialog>
+
+    <!-- 发票详情对话框 -->
+    <el-dialog v-model="invoiceDetailVisible" title="发票详情" width="600px">
+      <el-descriptions :column="2" border size="small">
+        <el-descriptions-item label="发票号码">{{ invoiceDetail.invoice_number }}</el-descriptions-item>
+        <el-descriptions-item label="发票金额">¥{{ Number(invoiceDetail.amount || 0).toFixed(2) }}</el-descriptions-item>
+        <el-descriptions-item label="开票日期">{{ invoiceDetail.invoice_date }}</el-descriptions-item>
+        <el-descriptions-item label="创建时间">{{ invoiceDetail.create_time }}</el-descriptions-item>
+        <el-descriptions-item label="备注" :span="2">{{ invoiceDetail.description }}</el-descriptions-item>
+      </el-descriptions>
+      <template #footer>
+        <span class="dialog-footer">
+          <el-button @click="invoiceDetailVisible = false">关闭</el-button>
+          <el-button type="primary" @click="invoiceDetailVisible = false; handleInvoiceEdit(invoiceDetail as unknown as InvoiceItem)">编辑</el-button>
+        </span>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
-// @ts-nocheck
 import { ref, computed, onMounted } from 'vue';
 import { ElMessage } from 'element-plus';
 import { Plus, Edit, Delete, Search, Refresh, View, Download } from '@element-plus/icons-vue';
 import api from '@/api';
+import { logger } from '@/utils/logger';
 
 // 主功能标签页
 const activeMainTab = ref('cost');
@@ -502,7 +519,7 @@ const filteredInvoiceList = computed(() => {
 // 收支统计相关
 const statsQueryForm = ref({
   period: 'month',
-  dateRange: [] as [string, string][],
+  dateRange: null as [string, string] | null,
 });
 
 const statsData = ref({
@@ -510,6 +527,10 @@ const statsData = ref({
   totalExpense: 0,
   netProfit: 0,
   orderCount: 0,
+  incomeChange: 0,
+  expenseChange: 0,
+  profitChange: 0,
+  orderChange: 0,
 });
 
 const statsDetailList = ref<StatsDetailItem[]>([]);
@@ -517,6 +538,8 @@ const statsDetailList = ref<StatsDetailItem[]>([]);
 // 对话框状态
 const costDialogVisible = ref(false);
 const invoiceDialogVisible = ref(false);
+const invoiceDetailVisible = ref(false);
+const invoiceDetail = ref<Record<string, unknown>>({});
 
 // 表单数据
 const costForm = ref({
@@ -572,32 +595,6 @@ const getStatusTagType = (status: string) => {
   return typeMap[status] || 'info';
 };
 
-// API响应类型定义
-interface CostApiResponse {
-  items: Array<{
-    cost_id: string;
-    cost_type: string;
-    amount: number;
-    cost_date: string;
-    description: string;
-  }>;
-}
-
-interface InvoiceApiResponse {
-  items: Array<{
-    invoice_id: string;
-    invoice_number: string;
-    amount: number;
-    invoice_date: string;
-    description: string;
-  }>;
-}
-
-interface StatsApiResponse {
-  total_invoice: number;
-  total_cost: number;
-}
-
 // 从后端获取费用数据
 const fetchCosts = async () => {
   costLoading.value = true;
@@ -605,15 +602,17 @@ const fetchCosts = async () => {
     const response = await api.get('/api/finance/costs', {
       params: costQueryForm.value,
     });
-    if (response && response.data && response.data.list) {
-      costList.value = response.data.list.map((item: any) => ({
-        id: item.cost_id,
-        orderNo: '',
-        costType: item.cost_type,
-        amount: item.amount,
-        status: 'completed',
-        costDate: item.cost_date,
-        remark: item.description,
+    if (response) {
+      const data = response as Record<string, unknown>;
+      const items = (data.list || data.items || []) as Array<Record<string, unknown>>;
+      costList.value = items.map((item) => ({
+        id: String(item.cost_id || ''),
+        orderNo: String(item.order_no || ''),
+        costType: String(item.cost_type || ''),
+        amount: Number(item.amount || 0),
+        status: String(item.status || 'completed'),
+        costDate: String(item.cost_date || ''),
+        remark: String(item.description || ''),
       }));
     }
   } catch (error) {
@@ -631,16 +630,18 @@ const fetchInvoices = async () => {
     const response = await api.get('/api/finance/invoices', {
       params: invoiceQueryForm.value,
     });
-    if (response && response.data && response.data.list) {
-      invoiceList.value = response.data.list.map((item: any) => ({
-        id: item.invoice_id,
-        invoiceNo: item.invoice_number,
-        orderNo: '',
-        invoiceType: 'special',
-        amount: item.amount,
-        status: 'issued',
-        invoiceDate: item.invoice_date,
-        remark: item.description,
+    if (response) {
+      const data = response as Record<string, unknown>;
+      const items = (data.list || data.items || []) as Array<Record<string, unknown>>;
+      invoiceList.value = items.map((item) => ({
+        id: String(item.invoice_id || ''),
+        invoiceNo: String(item.invoice_number || ''),
+        orderNo: String(item.order_no || ''),
+        invoiceType: String(item.invoice_type || 'special'),
+        amount: Number(item.amount || 0),
+        status: String(item.status || 'issued'),
+        invoiceDate: String(item.invoice_date || ''),
+        remark: String(item.description || ''),
       }));
     }
   } catch (error) {
@@ -657,15 +658,56 @@ const fetchStats = async () => {
     const response = await api.get('/api/finance/statistics', {
       params: statsQueryForm.value,
     });
-    if (response && response.data) {
+    if (response) {
+      const data = response as Record<string, unknown>;
+      const totalInvoice = Number(data.total_invoice || 0);
+      const totalCost = Number(data.total_cost || 0);
       statsData.value = {
-        totalIncome: response.data.total_invoice || 0,
-        totalExpense: response.data.total_cost || 0,
-        netProfit: (response.data.total_invoice || 0) - (response.data.total_cost || 0),
-        orderCount: 0,
+        totalIncome: totalInvoice,
+        totalExpense: totalCost,
+        netProfit: totalInvoice - totalCost,
+        orderCount: Number(data.order_count || 0),
+        incomeChange: Number(data.income_change || 0),
+        expenseChange: Number(data.expense_change || 0),
+        profitChange: Number(data.profit_change || 0),
+        orderChange: Number(data.order_change || 0),
       };
-      statsDetailList.value = [];
     }
+    const costResponse = await api.get('/api/finance/costs', {
+      params: { page: 1, page_size: 100 },
+    });
+    const invoiceResponse = await api.get('/api/finance/invoices', {
+      params: { page: 1, page_size: 100 },
+    });
+    const details: StatsDetailItem[] = [];
+    if (costResponse) {
+      const costData = costResponse as Record<string, unknown>;
+      const costItems = (costData.list || costData.items || []) as Array<Record<string, unknown>>;
+      for (const item of costItems) {
+        details.push({
+          date: String(item.cost_date || ''),
+          type: 'expense',
+          category: String(item.cost_type || ''),
+          amount: Number(item.amount || 0),
+          description: String(item.description || ''),
+        });
+      }
+    }
+    if (invoiceResponse) {
+      const invData = invoiceResponse as Record<string, unknown>;
+      const invItems = (invData.list || invData.items || []) as Array<Record<string, unknown>>;
+      for (const item of invItems) {
+        details.push({
+          date: String(item.invoice_date || ''),
+          type: 'income',
+          category: '发票收入',
+          amount: Number(item.amount || 0),
+          description: String(item.invoice_number || item.description || ''),
+        });
+      }
+    }
+    details.sort((a, b) => b.date.localeCompare(a.date));
+    statsDetailList.value = details;
   } catch (error) {
     logger.error('获取统计数据失败:', error);
     ElMessage.error('获取统计数据失败');
@@ -778,8 +820,8 @@ const handleInvoiceView = async (row: InvoiceItem) => {
   try {
     const response = await api.get(`/api/finance/invoices/${row.id}`);
     if (response) {
-      // 可以在这里处理发票详情显示
-      ElMessage.info('查看发票详情');
+      invoiceDetail.value = response as Record<string, unknown>;
+      invoiceDetailVisible.value = true;
     }
   } catch (error) {
     logger.error('获取发票详情失败:', error);
@@ -828,12 +870,11 @@ const handleStatsExport = async () => {
       params: statsQueryForm.value,
       responseType: 'blob',
     }) as { data: Blob };
-    // 处理导出文件
-    const blob = new Blob([response.data], { type: 'application/vnd.ms-excel' });
+    const blob = new Blob([response.data], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `finance-stats-${new Date().toISOString().split('T')[0]}.xlsx`;
+    a.download = `finance-stats-${new Date().toISOString().split('T')[0]}.csv`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);

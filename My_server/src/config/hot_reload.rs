@@ -376,7 +376,7 @@ mod tests {
         manager
             .switch_mode(ArchitectureMode::MicroDDD)
             .await
-            .unwrap();
+            .expect("mode switch should succeed");
 
         assert_eq!(manager.get_mode().await, ArchitectureMode::MicroDDD);
     }

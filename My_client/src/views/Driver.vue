@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿<template>
+﻿﻿﻿﻿﻿﻿﻿﻿﻿<template>
   <div class="driver-management">
     <div class="driver-header">
       <h2>司机管理</h2>
@@ -543,7 +543,7 @@ const fetchDrivers = async () => {
       const statusMap: Record<string, number> = { active: 1, inactive: 0 };
       params.status = statusMap[driverQueryForm.value.status];
     }
-    const response = await api.get('/api/drivers', { params }) as any;
+    const response = await api.get('/api/drivers', { params }) as Record<string, unknown>;
     
     // 处理后端响应格式：{ code: 200, message: "...", data: { list: [...], total: number, ... } }
     let driverData = response;
@@ -552,7 +552,7 @@ const fetchDrivers = async () => {
     }
     
     if (driverData && driverData.list) {
-      driverList.value = driverData.list.map((item: any) => ({
+      driverList.value = driverData.list.map((item: Record<string, unknown>) => ({
         id: item.driver_id,
         name: item.driver_name,
         phone: item.phone_number || '',
@@ -633,7 +633,7 @@ const handleDriverEdit = (row: DriverItem) => {
 
 const handleDriverView = async (row: DriverItem) => {
   try {
-    const response = await api.get(`/api/drivers/${row.id}`) as any;
+    const response = await api.get(`/api/drivers/${row.id}`) as Record<string, unknown>;
     
     // 处理后端响应格式：{ code: 200, message: "...", data: {...} }
     let driverData = response;

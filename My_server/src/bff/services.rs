@@ -326,43 +326,39 @@ impl VehicleAggregator {
     }
 
     /// 查询GPS实时位置
-    async fn get_gps_realtime(&self, _vehicle_id: i32) -> Result<GpsData> {
-        // TODO: 暂时禁用,需要先检查数据库表结构
-        // let row = sqlx::query!(
-        //     r#"
-        //     SELECT
-        //         latitude,
-        //         longitude,
-        //         altitude,
-        //         speed,
-        //         direction,
-        //         gps_time
-        //     FROM vehicle_realtime_locations
-        //     WHERE vehicle_id = $1
-        //     ORDER BY gps_time DESC
-        //     LIMIT 1
-        //     "#,
-        //     vehicle_id
-        // )
-        // .fetch_optional(&*self.postgres)
-        // .await?;
+    async fn get_gps_realtime(&self, vehicle_id: i32) -> Result<GpsData> {
+        let row = sqlx::query_as::<_, (f64, f64, Option<f64>, Option<f64>, Option<f64>, chrono::NaiveDateTime)>(
+            r#"
+            SELECT
+                latitude,
+                longitude,
+                altitude,
+                speed,
+                direction,
+                gps_time
+            FROM vehicle_realtime_locations
+            WHERE vehicle_id = $1
+            ORDER BY gps_time DESC
+            LIMIT 1
+            "#,
+        )
+        .bind(vehicle_id)
+        .fetch_optional(&*self.postgres)
+        .await?;
 
-        // match row {
-        //     Some(row) => Ok(GpsData {
-        //         latitude: row.latitude,
-        //         longitude: row.longitude,
-        //         altitude: row.altitude,
-        //         speed: row.speed.unwrap_or(0.0),
-        //         direction: row.direction.unwrap_or(0.0),
-        //         gps_time: row.gps_time.and_utc(),
-        //         location_accuracy: None,
-        //         satellite_count: None,
-        //     }),
-        //     None => Err(anyhow::anyhow!("GPS data not found")),
-        // }
-
-        // 临时返回空数据
-        Err(anyhow::anyhow!("GPS realtime query temporarily disabled"))
+        match row {
+            Some((latitude, longitude, altitude, speed, direction, gps_time)) => Ok(GpsData {
+                latitude,
+                longitude,
+                altitude,
+                speed: speed.unwrap_or(0.0),
+                direction: direction.unwrap_or(0.0),
+                gps_time: gps_time.and_utc(),
+                location_accuracy: None,
+                satellite_count: None,
+            }),
+            None => Err(anyhow::anyhow!("GPS data not found for vehicle {}", vehicle_id)),
+        }
     }
 
     /// 查询传感器实时数据
@@ -422,88 +418,63 @@ impl VehicleAggregator {
     /// 查询GPS历史轨迹
     pub async fn get_gps_track(
         &self,
-        _vehicle_id: i32,
-        _start_time: DateTime<Utc>,
-        _end_time: DateTime<Utc>,
-        _max_points: u32,
+        vehicle_id: i32,
+        start_time: DateTime<Utc>,
+        end_time: DateTime<Utc>,
+        max_points: u32,
     ) -> Result<Vec<GpsTrackPoint>> {
-        // TODO: 暂时禁用,需要先检查数据库表结构
-        // // 1. 查询轨迹点总数
-        // let total_points: i64 = sqlx::query_scalar!(
-        //     r#"
-        //     SELECT COUNT(*) as count
-        //     FROM gps_track_data
-        //     WHERE vehicle_id = $1
-        //       AND gps_time >= $2
-        //       AND gps_time <= $3
-        //     "#,
-        //     vehicle_id,
-        //     start_time.naive_utc(),
-        //     end_time.naive_utc()
-        // )
-        // .fetch_one(&*self.postgres)
-        // .await?;
+        let track_points: Vec<GpsTrackPoint> = sqlx::query_as::<_, GpsTrackPoint>(
+            r#"
+            SELECT
+                id,
+                vehicle_id,
+                latitude,
+                longitude,
+                altitude,
+                COALESCE(speed, 0.0) as speed,
+                COALESCE(direction, 0.0) as direction,
+                gps_time,
+                location_accuracy,
+                satellite_count,
+                address
+            FROM (
+                SELECT
+                    id,
+                    vehicle_id,
+                    latitude,
+                    longitude,
+                    altitude,
+                    speed,
+                    direction,
+                    gps_time,
+                    location_accuracy,
+                    satellite_count,
+                    address,
+                    ROW_NUMBER() OVER (ORDER BY gps_time) as rn,
+                    COUNT(*) OVER () as total
+                FROM gps_track_data
+                WHERE vehicle_id = $1
+                  AND gps_time >= $2
+                  AND gps_time <= $3
+            ) sub
+            WHERE rn % GREATEST(1, (total / $4)::int) = 1
+            ORDER BY gps_time
+            "#,
+        )
+        .bind(vehicle_id)
+        .bind(start_time.naive_utc())
+        .bind(end_time.naive_utc())
+        .bind(max_points as i64)
+        .fetch_all(&*self.postgres)
+        .await?;
 
-        // if total_points == 0 {
-        //     return Ok(vec![]);
-        // }
+        log::info!(
+            "Retrieved {} GPS track points for vehicle {}",
+            track_points.len(),
+            vehicle_id
+        );
 
-        // // 2. 计算采样间隔以避免返回过多数据
-        // let sample_interval = if total_points as u32 > max_points {
-        //     (total_points as f64 / max_points as f64).ceil() as i64
-        // } else {
-        //     1
-        // };
-
-        // // 3. 查询轨迹数据(带降采样)
-        // // 使用ROW_NUMBER()实现降采样
-        // let track_points = sqlx::query_as!(
-        //     GpsTrackPoint,
-        //     r#"
-        //     SELECT
-        //         id,
-        //         vehicle_id,
-        //         latitude,
-        //         longitude,
-        //         altitude,
-        //         COALESCE(speed, 0.0) as speed,
-        //         COALESCE(direction, 0.0) as direction,
-        //         gps_time as "gps_time!",
-        //         NULL::NUMERIC as "location_accuracy!",
-        //         NULL::INTEGER as "satellite_count!",
-        //         location_address as address
-        //     FROM (
-        //         SELECT *,
-        //                ROW_NUMBER() OVER (ORDER BY gps_time) as rn
-        //         FROM gps_track_data
-        //         WHERE vehicle_id = $1
-        //           AND gps_time >= $2
-        //           AND gps_time <= $3
-        //     ) sub
-        //     WHERE rn % $4 = 1
-        //     ORDER BY gps_time
-        //     "#,
-        //     vehicle_id,
-        //     start_time.naive_utc(),
-        //     end_time.naive_utc(),
-        //     sample_interval
-        // )
-        // .fetch_all(&*self.postgres)
-        // .await?;
-
-        // log::info!(
-        //     "Retrieved {} GPS track points for vehicle {} (original: {}, sampled: {}, interval: {})",
-        //     track_points.len(),
-        //     vehicle_id,
-        //     total_points,
-        //     max_points,
-        //     sample_interval
-        // );
-
-        // Ok(track_points)
-
-        // 临时返回空数据
-        Ok(vec![])
+        Ok(track_points)
     }
 
     /// 查询传感器历史数据

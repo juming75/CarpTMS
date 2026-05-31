@@ -1,4 +1,5 @@
 use std::fmt;
+use std::error::Error;
 
 // 错误类型枚举
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -84,13 +85,13 @@ pub enum ErrorCode {
 }
 
 // 错误信息结构体
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct AppError {
     pub error_type: ErrorType,
     pub error_code: ErrorCode,
     pub message: String,
     pub details: Option<String>,
-    pub cause: Option<String>,
+    pub cause: Option<Box<dyn Error + Send + Sync>>,
     pub timestamp: chrono::DateTime<chrono::Utc>,
 }
 
@@ -100,16 +101,20 @@ impl AppError {
         error_code: ErrorCode,
         message: &str,
         details: Option<&str>,
-        cause: Option<&str>,
+        cause: Option<Box<dyn Error + Send + Sync>>,
     ) -> Self {
         Self {
             error_type,
             error_code,
             message: message.to_string(),
             details: details.map(|s| s.to_string()),
-            cause: cause.map(|s| s.to_string()),
+            cause,
             timestamp: chrono::Utc::now(),
         }
+    }
+
+    pub fn cause_message(&self) -> Option<String> {
+        self.cause.as_ref().map(|e| e.to_string())
     }
 
     pub fn internal_error(message: &str, cause: Option<&str>) -> Self {
@@ -118,8 +123,12 @@ impl AppError {
             ErrorCode::InternalError,
             message,
             None,
-            cause,
+            cause.map(|s| Box::new(SimpleError(s.to_string())) as Box<dyn Error + Send + Sync>),
         )
+    }
+
+    pub fn internal_error_with_source(message: &str, source: Box<dyn Error + Send + Sync>) -> Self {
+        Self::new(ErrorType::System, ErrorCode::InternalError, message, None, Some(source))
     }
 
     pub fn db_error(message: &str, cause: Option<&str>) -> Self {
@@ -128,8 +137,12 @@ impl AppError {
             ErrorCode::DbConnectionError,
             message,
             None,
-            cause,
+            cause.map(|s| Box::new(SimpleError(s.to_string())) as Box<dyn Error + Send + Sync>),
         )
+    }
+
+    pub fn db_error_with_source(message: &str, source: Box<dyn Error + Send + Sync>) -> Self {
+        Self::new(ErrorType::Database, ErrorCode::DbConnectionError, message, None, Some(source))
     }
 
     pub fn redis_error(message: &str, cause: Option<&str>) -> Self {
@@ -138,8 +151,12 @@ impl AppError {
             ErrorCode::RedisConnectionError,
             message,
             None,
-            cause,
+            cause.map(|s| Box::new(SimpleError(s.to_string())) as Box<dyn Error + Send + Sync>),
         )
+    }
+
+    pub fn redis_error_with_source(message: &str, source: Box<dyn Error + Send + Sync>) -> Self {
+        Self::new(ErrorType::Redis, ErrorCode::RedisConnectionError, message, None, Some(source))
     }
 
     pub fn network_error(message: &str, cause: Option<&str>) -> Self {
@@ -148,8 +165,12 @@ impl AppError {
             ErrorCode::NetworkConnectionError,
             message,
             None,
-            cause,
+            cause.map(|s| Box::new(SimpleError(s.to_string())) as Box<dyn Error + Send + Sync>),
         )
+    }
+
+    pub fn network_error_with_source(message: &str, source: Box<dyn Error + Send + Sync>) -> Self {
+        Self::new(ErrorType::Network, ErrorCode::NetworkConnectionError, message, None, Some(source))
     }
 
     pub fn validation_error(message: &str, details: Option<&str>) -> Self {
@@ -208,8 +229,12 @@ impl AppError {
             ErrorCode::ExternalServiceError,
             message,
             None,
-            cause,
+            cause.map(|s| Box::new(SimpleError(s.to_string())) as Box<dyn Error + Send + Sync>),
         )
+    }
+
+    pub fn external_service_error_with_source(message: &str, source: Box<dyn Error + Send + Sync>) -> Self {
+        Self::new(ErrorType::ExternalService, ErrorCode::ExternalServiceError, message, None, Some(source))
     }
 
     pub fn service_unavailable_error(message: &str, cause: Option<&str>) -> Self {
@@ -218,20 +243,41 @@ impl AppError {
             ErrorCode::ServiceUnavailable,
             message,
             None,
-            cause,
+            cause.map(|s| Box::new(SimpleError(s.to_string())) as Box<dyn Error + Send + Sync>),
         )
     }
 
-    // 无参数版本的 validation 方法
+    pub fn service_unavailable_error_with_source(message: &str, source: Box<dyn Error + Send + Sync>) -> Self {
+        Self::new(ErrorType::System, ErrorCode::ServiceUnavailable, message, None, Some(source))
+    }
+
     pub fn validation(message: &str) -> Self {
         Self::validation_error(message, None)
     }
 
-    // 无参数版本的 bad_request 方法
     pub fn bad_request(message: &str) -> Self {
         Self::validation_error(message, None)
     }
 }
+
+struct SimpleError(String);
+
+impl fmt::Display for SimpleError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.0)
+    }
+}
+
+impl fmt::Debug for SimpleError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "SimpleError({})", self.0)
+    }
+}
+
+impl Error for SimpleError {}
+
+unsafe impl Send for SimpleError {}
+unsafe impl Sync for SimpleError {}
 
 impl fmt::Display for AppError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -241,72 +287,66 @@ impl fmt::Display for AppError {
             self.error_type,
             self.error_code.clone() as u32,
             self.message
-        )
+        )?;
+        if let Some(ref cause) = self.cause {
+            write!(f, " - Cause: {}", cause)?;
+        }
+        Ok(())
     }
 }
 
 impl std::error::Error for AppError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        // cause 字段存储为 String，丢失了原始错误类型信息
-        // TODO: 将 cause 类型从 Option<String> 改为 Option<Box<dyn Error + Send + Sync>>
-        //       以支持完整的错误链追溯
-        None
+        self.cause.as_ref().map(|e| e.as_ref() as &(dyn std::error::Error + 'static))
     }
 }
 
 // 实现 From trait 用于错误转换
 impl From<sqlx::Error> for AppError {
     fn from(error: sqlx::Error) -> Self {
-        AppError::db_error("Database error", Some(&error.to_string()))
+        AppError::db_error_with_source("Database error", Box::new(error))
     }
 }
 
-// 实现 From trait 用于 redis 错误转换
 impl From<redis::RedisError> for AppError {
     fn from(error: redis::RedisError) -> Self {
-        AppError::redis_error("Redis error", Some(&error.to_string()))
+        AppError::redis_error_with_source("Redis error", Box::new(error))
     }
 }
 
-// 实现 From trait 用于 reqwest 错误转换
 impl From<reqwest::Error> for AppError {
     fn from(error: reqwest::Error) -> Self {
-        AppError::network_error("Network error", Some(&error.to_string()))
+        AppError::network_error_with_source("Network error", Box::new(error))
     }
 }
 
-// 实现 From trait 用于 anyhow::Error 错误转换
 impl From<anyhow::Error> for AppError {
     fn from(error: anyhow::Error) -> Self {
-        AppError::internal_error("Internal error", Some(&error.to_string()))
+        AppError::internal_error_with_source("Internal error", Box::new(error))
     }
 }
 
-// 实现 From trait 用于 EncryptionError 错误转换
 impl From<crate::utils::encryption::EncryptionError> for AppError {
     fn from(error: crate::utils::encryption::EncryptionError) -> Self {
-        AppError::internal_error("Encryption error", Some(&error.to_string()))
+        AppError::internal_error_with_source("Encryption error", Box::new(error))
     }
 }
 
-// 实现 From trait 用于 validator::ValidationErrors 错误转换
 impl From<validator::ValidationErrors> for AppError {
     fn from(error: validator::ValidationErrors) -> Self {
         AppError::validation(&error.to_string())
     }
 }
 
-// 实现 From trait 用于 jsonwebtoken::errors::Error 错误转换
 impl From<jsonwebtoken::errors::Error> for AppError {
     fn from(error: jsonwebtoken::errors::Error) -> Self {
         AppError::permission_error(&error.to_string())
     }
 }
 
-// 实现 From trait 用于 serde_json::Error 错误转换
 impl From<serde_json::Error> for AppError {
     fn from(error: serde_json::Error) -> Self {
-        AppError::internal_error("JSON serialization error", Some(&error.to_string()))
+        AppError::internal_error_with_source("JSON serialization error", Box::new(error))
     }
 }
 

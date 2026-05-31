@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="organization-unit-manage">
     <div class="page-header">
       <h2>组织单位管理</h2>
@@ -429,7 +429,7 @@ const handleSettings = async (row: OrganizationUnit) => {
   settingsDialogVisible.value = true;
   try {
     const resp = await api.get(`/api/organizations/${row.unit_id}/settings/unit_settings`);
-    const saved = (resp as any).unit_settings || {};
+    const saved = (resp as Record<string, unknown>).unit_settings || {};
     Object.assign(settingsFormData, saved);
   } catch { }
 };

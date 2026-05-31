@@ -709,7 +709,7 @@ mod tests {
         let request = protocol.build_register_request("11123456789012345678", 1, 3600);
 
         assert!(request.is_ok());
-        let request = request.unwrap();
+        let request = request.expect("register request should succeed after assert");
         assert!(request.contains("REGISTER"));
         assert!(request.contains("11123456789012345678"));
         assert!(request.contains("Expires: 3600"));

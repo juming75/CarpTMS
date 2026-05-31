@@ -530,7 +530,7 @@ const terminalSettings = ref<TerminalSetting[]>([
 
 // 获取设置图标
 const getSettingIcon = (type: string) => {
-  const iconMap: Record<string, any> = {
+  const iconMap: Record<string, ReturnType<typeof TrendCharts>> = {
     load: TrendCharts,
     terminal: Cpu,
     gps: Location,
@@ -642,10 +642,11 @@ const sendLEDText = async () => {
 
     ElMessage.success('LED文本发送成功！已下发到 ' + selectedVehicles.value.length + ' 辆车');
     resetLEDTextForm();
-  } catch (error: any) {
+  } catch (error: unknown) {
     if (error !== 'cancel') {
       logger.error('LED文本发送失败:', error);
-      ElMessage.error(error?.response?.data?.message || error?.message || 'LED文本发送失败');
+      const err = error as { response?: { data?: { message?: string } }; message?: string };
+      ElMessage.error(err?.response?.data?.message || err?.message || 'LED文本发送失败');
     }
   } finally {
     sendingLED.value = false;
@@ -688,10 +689,11 @@ const sendLoadParams = async () => {
     });
 
     ElMessage.success('载重参数下发成功！');
-  } catch (error: any) {
+  } catch (error: unknown) {
     if (error !== 'cancel') {
       logger.error('载重参数下发失败:', error);
-      ElMessage.error(error?.response?.data?.message || error?.message || '载重参数下发失败');
+      const err = error as { response?: { data?: { message?: string } }; message?: string };
+      ElMessage.error(err?.response?.data?.message || err?.message || '载重参数下发失败');
     }
   } finally {
     sendingLoadParams.value = false;
@@ -720,7 +722,7 @@ const loadCurrentLoadParams = async () => {
     const vehicleId = selectedVehicles.value[0];
     const res = await api.get(`/api/jt808/command/${vehicleId}/history`);
     const commands = res.data?.history || [];
-    const lastLoadCmd = commands.find((c: any) => c.command_type === '0x8103');
+    const lastLoadCmd = commands.find((c: { command_type: string }) => c.command_type === '0x8103');
     if (lastLoadCmd && lastLoadCmd.response) {
       const params = typeof lastLoadCmd.response === 'string' ? JSON.parse(lastLoadCmd.response) : lastLoadCmd.response;
       if (params.calibration_coefficient) loadParams.calibrationCoefficient = Number(params.calibration_coefficient);
@@ -769,10 +771,11 @@ const sendTerminalParams = async () => {
     });
 
     ElMessage.success('终端参数下发成功！');
-  } catch (error: any) {
+  } catch (error: unknown) {
     if (error !== 'cancel') {
       logger.error('终端参数下发失败:', error);
-      ElMessage.error(error?.response?.data?.message || error?.message || '终端参数下发失败');
+      const err = error as { response?: { data?: { message?: string } }; message?: string };
+      ElMessage.error(err?.response?.data?.message || err?.message || '终端参数下发失败');
     }
   } finally {
     sendingTerminalParams.value = false;
@@ -818,10 +821,11 @@ const sendGPSParams = async () => {
     });
 
     ElMessage.success('GPS参数下发成功！');
-  } catch (error: any) {
+  } catch (error: unknown) {
     if (error !== 'cancel') {
       logger.error('GPS参数下发失败:', error);
-      ElMessage.error(error?.response?.data?.message || error?.message || 'GPS参数下发失败');
+      const err = error as { response?: { data?: { message?: string } }; message?: string };
+      ElMessage.error(err?.response?.data?.message || err?.message || 'GPS参数下发失败');
     }
   } finally {
     sendingGPSParams.value = false;
@@ -876,10 +880,11 @@ const sendCommParams = async () => {
     });
 
     ElMessage.success('通信参数下发成功！终端可能需要重新连接。');
-  } catch (error: any) {
+  } catch (error: unknown) {
     if (error !== 'cancel') {
       logger.error('通信参数下发失败:', error);
-      ElMessage.error(error?.response?.data?.message || error?.message || '通信参数下发失败');
+      const err = error as { response?: { data?: { message?: string } }; message?: string };
+      ElMessage.error(err?.response?.data?.message || err?.message || '通信参数下发失败');
     }
   } finally {
     sendingCommParams.value = false;

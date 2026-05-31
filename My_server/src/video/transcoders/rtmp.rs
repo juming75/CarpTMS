@@ -26,6 +26,7 @@ use async_trait::async_trait;
 use log::{debug, error, info};
 use std::sync::Arc;
 use tokio::net::TcpListener;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::{mpsc, Mutex, RwLock};
 use tokio::task::JoinHandle;
 
@@ -222,11 +223,14 @@ impl RtmpTranscoder {
 
         info!("RTMP server listening on {}", addr);
 
-        // 简化版:仅绑定端口,实际握手逻辑需要更多代码
         tokio::spawn(async move {
-            while let Ok((_socket, addr)) = listener.accept().await {
+            while let Ok((socket, addr)) = listener.accept().await {
                 debug!("RTMP connection from {}", addr);
-                // TODO: 实现 RTMP 握手逻辑
+                tokio::spawn(async move {
+                    if let Err(e) = perform_rtmp_handshake(socket).await {
+                        error!("RTMP handshake failed for {}: {}", addr, e);
+                    }
+                });
             }
         });
 
@@ -343,6 +347,71 @@ impl StreamTranscoder for RtmpTranscoder {
     async fn status(&self) -> TranscoderStatus {
         *self.status.read().await
     }
+}
+
+async fn perform_rtmp_handshake(mut socket: tokio::net::TcpStream) -> Result<(), String> {
+    // RTMP Handshake: C0/S0 -> C1/S1 -> C2/S2
+    // C0/S0: 1 byte version (0x03)
+    // C1/S1: 4 bytes timestamp + 4 bytes zero + 1528 bytes random
+    // C2/S2: echo of C1/S1
+
+    // Step 1: Read C0 (1 byte, must be 0x03)
+    let mut c0 = [0u8; 1];
+    socket.read_exact(&mut c0).await.map_err(|e| format!("read C0: {}", e))?;
+    if c0[0] != 0x03 {
+        return Err(format!("invalid RTMP version: {}", c0[0]));
+    }
+    debug!("RTMP handshake: received C0 (version=3)");
+
+    // Step 2: Read C1 (1536 bytes: 4 timestamp + 4 zero + 1528 random)
+    let mut c1 = [0u8; 1536];
+    socket.read_exact(&mut c1).await.map_err(|e| format!("read C1: {}", e))?;
+    debug!("RTMP handshake: received C1 (1536 bytes)");
+
+    // Step 3: Send S0 + S1 + S2
+    // S0: version byte
+    let s0 = [0x03u8];
+
+    // S1: 4 bytes timestamp + 4 bytes zero + 1528 bytes random
+    let mut s1 = [0u8; 1536];
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default();
+    let ts = now.as_secs() as u32;
+    s1[0..4].copy_from_slice(&ts.to_be_bytes());
+    // bytes 4..8 are zero (already zero)
+    // bytes 8..1536: fill with pseudo-random data
+    for (i, byte) in s1[8..].iter_mut().enumerate() {
+        *byte = ((i as u64).wrapping_mul(6364136223846793005) >> 24) as u8;
+    }
+
+    // S2: echo back C1 exactly
+    let s2 = c1;
+
+    // Write S0 + S1 + S2 together
+    let mut response = Vec::with_capacity(1 + 1536 + 1536);
+    response.push(s0[0]);
+    response.extend_from_slice(&s1);
+    response.extend_from_slice(&s2);
+    socket.write_all(&response).await.map_err(|e| format!("write S0+S1+S2: {}", e))?;
+    debug!("RTMP handshake: sent S0+S1+S2 ({} bytes)", response.len());
+
+    // Step 4: Read C2 (1536 bytes, should echo S1)
+    let mut c2 = [0u8; 1536];
+    socket.read_exact(&mut c2).await.map_err(|e| format!("read C2: {}", e))?;
+    debug!("RTMP handshake: received C2 (1536 bytes)");
+
+    // Verify C2 timestamp matches S1 (first 4 bytes)
+    let c2_ts = u32::from_be_bytes([c2[0], c2[1], c2[2], c2[3]]);
+    if c2_ts != ts {
+        debug!(
+            "RTMP handshake: C2 timestamp mismatch (expected {}, got {}), continuing",
+            ts, c2_ts
+        );
+    }
+
+    info!("RTMP handshake completed successfully");
+    Ok(())
 }
 
 #[cfg(test)]

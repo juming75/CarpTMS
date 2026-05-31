@@ -428,7 +428,7 @@ const loadData = async () => {
     const serviceStatus = await api.get('/api/services/status');
     if (serviceStatus) {
       if (serviceStatus.services) {
-        services.value = serviceStatus.services.map((service: any) => ({
+        services.value = serviceStatus.services.map((service: Record<string, unknown>) => ({
           name: service.name,
           status: service.status === 'running' ? 'online' : 'offline',
           delay: service.response_time || 0,
@@ -760,7 +760,7 @@ const handleClearAllAlerts = () => {
 const handleProcessAlert = async (alert: Alert) => {
   try {
     // 调用API处理告警
-    // await alarmApi.process(alert.id, { status: 'processed' }) as any
+    // await alarmApi.process(alert.id, { status: 'processed' }) as Record<string, unknown>
     ElMessage.success(`告警 ${alert.title} 已处理`);
     // 从列表中移除
     displayedAlerts.value = displayedAlerts.value.filter((item) => item.id !== alert.id);
@@ -860,7 +860,7 @@ onUnmounted(() => {
     const layers = mapInstance.value.getLayers();
     if (layers && typeof layers.getArray === 'function') {
       const layerArray = layers.getArray().slice();
-      layerArray.forEach((layer: any) => {
+      layerArray.forEach((layer: Record<string, unknown>) => {
         if (layer && typeof layer.getSource === 'function') {
           const source = layer.getSource();
           if (source && typeof source.clear === 'function') {

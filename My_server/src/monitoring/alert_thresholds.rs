@@ -540,7 +540,7 @@ mod tests {
         let history = manager.get_alert_history(10).await;
         let acknowledged_alert = history.iter().find(|a| a.id == *alert_id);
         assert!(acknowledged_alert.is_some());
-        assert!(acknowledged_alert.unwrap().acknowledged);
+        assert!(acknowledged_alert.expect("acknowledged alert should exist").acknowledged);
     }
 
     #[tokio::test]

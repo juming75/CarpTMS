@@ -1,4 +1,4 @@
-﻿import { api } from './config';
+import { api } from './config';
 import type { ApiResponse } from '@/types';
 
 // ====== 认证 API ======
@@ -14,7 +14,7 @@ export const authApi = {
       
       // 标准化响应格式：后端返回 { code, message, data: { user } }
       // token 由后端 HttpOnly Cookie 管理
-      const res = response as any;
+      const res = response as Record<string, unknown>;
       const user = res.user || res.data?.user;
       
       if (user) {

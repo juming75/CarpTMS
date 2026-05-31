@@ -166,14 +166,14 @@ export const dataMaskFilters = {
 /**
  * 批量脱敏对象中的敏感字段
  */
-export function maskObjectFields<T extends Record<string, any>>(
+export function maskObjectFields<T extends Record<string, unknown>>(
   obj: T,
   fields: Array<{ field: keyof T; type: 'phone' | 'idCard' | 'bankCard' | 'email' | 'name' | 'address' | 'licensePlate' | 'password' | 'custom' }>
 ): T {
   const result = { ...obj };
   for (const { field, type } of fields) {
     if (result[field] !== null && result[field] !== undefined) {
-      (result as any)[field] = maskSensitiveData(String(result[field]), type);
+      (result as Record<string, unknown>)[field] = maskSensitiveData(String(result[field]), type);
     }
   }
   return result;
@@ -182,7 +182,15 @@ export function maskObjectFields<T extends Record<string, any>>(
 /**
  * 车辆信息脱敏
  */
-export function maskVehicleInfo(vehicle: any): any {
+interface VehicleInfo {
+  owner_name?: string | null;
+  owner_phone?: string | null;
+  owner_id_card?: string | null;
+  license_plate?: string | null;
+  [key: string]: unknown;
+}
+
+export function maskVehicleInfo(vehicle: VehicleInfo): VehicleInfo {
   return {
     ...vehicle,
     owner_name: vehicle.owner_name ? maskName(vehicle.owner_name) : null,
@@ -195,7 +203,16 @@ export function maskVehicleInfo(vehicle: any): any {
 /**
  * 司机信息脱敏
  */
-export function maskDriverInfo(driver: any): any {
+interface DriverInfo {
+  name?: string | null;
+  phone?: string | null;
+  id_card?: string | null;
+  emergency_contact_phone?: string | null;
+  emergency_contact_name?: string | null;
+  [key: string]: unknown;
+}
+
+export function maskDriverInfo(driver: DriverInfo): DriverInfo {
   return {
     ...driver,
     name: driver.name ? maskName(driver.name) : null,
@@ -209,7 +226,16 @@ export function maskDriverInfo(driver: any): any {
 /**
  * 用户信息脱敏
  */
-export function maskUserInfo(user: any): any {
+interface UserInfo {
+  username?: string | null;
+  phone?: string | null;
+  email?: string | null;
+  id_card?: string | null;
+  real_name?: string | null;
+  [key: string]: unknown;
+}
+
+export function maskUserInfo(user: UserInfo): UserInfo {
   return {
     ...user,
     username: user.username ? user.username[0] + '***' + user.username.slice(-1) : null,

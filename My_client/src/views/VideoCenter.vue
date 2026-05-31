@@ -505,6 +505,8 @@ import {
   Warning, Delete, Download, Bell, Setting, Connection
 } from '@element-plus/icons-vue';
 import { ElMessage } from 'element-plus';
+import { videoApi, alarmApi } from '@/api';
+import { logger } from '@/utils/logger';
 
 // ====== 布局 ======
 const layout = ref(4);
@@ -524,6 +526,34 @@ const talkEnabled = ref(false);
 const searchText = ref('');
 
 // ====== 设备树 ======
+interface VideoDeviceInfo {
+  id: number;
+  name: string;
+  channel?: number;
+  deviceNo?: string;
+  org?: string;
+  driver?: string;
+  vehicleStatus?: string;
+  signal?: string;
+  commTime?: string;
+  fuel?: string;
+  plateNumber?: string;
+  status?: string;
+}
+
+interface SelectedVehicleInfo {
+  name: string;
+  status: string;
+  driver: string;
+  vehicleStatus: string;
+  signal: string;
+  commTime: string;
+  deviceNo: string;
+  fuel: string;
+  org: string;
+  plateNumber: string;
+}
+
 interface TreeNode {
   id: string;
   label: string;
@@ -531,129 +561,111 @@ interface TreeNode {
   status?: 'online' | 'offline';
   count?: number;
   children?: TreeNode[];
-  device?: any;
+  device?: VideoDeviceInfo;
 }
 
-const deviceTree = ref<TreeNode[]>([
-  {
-    id: 'org-1',
-    label: '视频主动安全',
-    type: 'org',
-    count: 32,
-    children: [
-      {
-        id: 'grp-1',
-        label: '测1215(离线)',
-        type: 'group',
-        count: 1,
-        children: []
-      },
-      {
-        id: 'grp-2',
-        label: '测试9C(离线,报警)',
-        type: 'group',
-        count: 1,
-        children: []
-      },
-      {
-        id: 'grp-3',
-        label: '粤A2L568(离线,报警)',
-        type: 'group',
-        count: 1,
-        children: []
-      },
-      {
-        id: 'grp-4',
-        label: '粤A2L567(离线,报警)',
-        type: 'group',
-        count: 1,
-        children: []
-      },
-      {
-        id: 'grp-5',
-        label: '粤N68917(离线,停车)',
-        type: 'group',
-        count: 1,
-        children: []
-      },
-      {
-        id: 'grp-6',
-        label: '苏AF28648(停车)',
-        type: 'group',
-        count: 1,
-        children: [
-          { id: 'dev-1-ch1', label: 'CH1', type: 'device', status: 'online' as const, device: { id: 1, name: '苏AF28648', channel: 1, deviceNo: '595074203044', org: '视频主动安全', driver: '张三', vehicleStatus: '停车', signal: '良好', commTime: '2026-04-26 11:35:43', fuel: '0L', plateNumber: '苏AF28648' } },
-          { id: 'dev-1-ch2', label: 'CH2', type: 'device', status: 'online' as const, device: { id: 1, name: '苏AF28648', channel: 2, deviceNo: '595074203044', org: '视频主动安全' } },
-          { id: 'dev-1-ch3', label: 'CH3', type: 'device', status: 'online' as const, device: { id: 1, name: '苏AF28648', channel: 3, deviceNo: '595074203044', org: '视频主动安全' } },
-          { id: 'dev-1-ch4', label: 'CH4', type: 'device', status: 'online' as const, device: { id: 1, name: '苏AF28648', channel: 4, deviceNo: '595074203044', org: '视频主动安全' } },
-        ]
-      },
-    ]
-  },
-  {
-    id: 'org-2',
-    label: 'XX3895(离线)',
-    type: 'org',
-    count: 1,
-    children: []
-  },
-  {
-    id: 'org-3',
-    label: '场内(粤H00000)(离线)',
-    type: 'org',
-    count: 1,
-    children: []
-  },
-  {
-    id: 'org-4',
-    label: 'XXA12345(离线)',
-    type: 'org',
-    count: 1,
-    children: []
-  },
-  {
-    id: 'org-5',
-    label: '粤A00000(离线)',
-    type: 'org',
-    count: 1,
-    children: []
-  },
-  {
-    id: 'org-6',
-    label: '鄂A12345(离线)',
-    type: 'org',
-    count: 1,
-    children: []
-  },
-  {
-    id: 'org-7',
-    label: '湘A68888(离线,报警)',
-    type: 'org',
-    count: 1,
-    children: []
-  },
-  {
-    id: 'org-8',
-    label: '苏AF28615(离线)',
-    type: 'org',
-    count: 1,
-    children: []
-  },
-  {
-    id: 'org-9',
-    label: '陕A66666(离线)',
-    type: 'org',
-    count: 1,
-    children: []
-  },
-  {
-    id: 'org-10',
-    label: '鄂A5677GH(离线)',
-    type: 'org',
-    count: 1,
-    children: []
+const deviceTree = ref<TreeNode[]>([]);
+const treeLoading = ref(false);
+
+async function loadDeviceTree() {
+  treeLoading.value = true;
+  try {
+    const response = await videoApi.getStreams() as { organizations?: Array<Record<string, unknown>>; items?: Array<Record<string, unknown>> };
+    const data = response as Record<string, unknown>;
+    if (data && data.organizations) {
+      deviceTree.value = (data.organizations as Array<Record<string, unknown>>).map(mapOrgToTreeNode);
+    } else if (data && data.items) {
+      deviceTree.value = groupStreamsToTree(data.items as Array<Record<string, unknown>>);
+    } else if (Array.isArray(data)) {
+      deviceTree.value = groupStreamsToTree(data as Array<Record<string, unknown>>);
+    }
+  } catch (error) {
+    logger.error('加载设备树失败:', error);
+  } finally {
+    treeLoading.value = false;
   }
-]);
+}
+
+function mapOrgToTreeNode(org: Record<string, unknown>): TreeNode {
+  const children = (org.children as Array<Record<string, unknown>> | undefined) || [];
+  const devices = (org.devices as Array<Record<string, unknown>> | undefined) || [];
+  const deviceNodes: TreeNode[] = devices.map((dev) => mapDeviceToTreeNode(dev));
+  const groupNodes: TreeNode[] = children.map((child) => mapOrgToTreeNode(child));
+  const allChildren = [...groupNodes, ...deviceNodes];
+  const count = allChildren.reduce((acc, n) => acc + (n.type === 'device' ? 1 : (n.count || 0)), 0);
+  return {
+    id: String(org.id || `org-${Math.random().toString(36).slice(2, 8)}`),
+    label: String(org.name || org.label || ''),
+    type: 'org',
+    count,
+    children: allChildren,
+  };
+}
+
+function mapDeviceToTreeNode(dev: Record<string, unknown>): TreeNode {
+  const channels = (dev.channels as number[]) || [1];
+  const status = dev.status === 'online' ? 'online' as const : 'offline' as const;
+  const deviceInfo: VideoDeviceInfo = {
+    id: Number(dev.id || 0),
+    name: String(dev.name || dev.plate_number || ''),
+    channel: channels[0],
+    deviceNo: String(dev.device_no || ''),
+    org: String(dev.org_name || ''),
+    driver: String(dev.driver || ''),
+    vehicleStatus: String(dev.vehicle_status || ''),
+    signal: String(dev.signal || ''),
+    commTime: String(dev.comm_time || ''),
+    fuel: String(dev.fuel || ''),
+    plateNumber: String(dev.plate_number || ''),
+    status,
+  };
+  if (channels.length <= 1) {
+    return {
+      id: `dev-${dev.id}-ch${channels[0] || 1}`,
+      label: `CH${channels[0] || 1}`,
+      type: 'device',
+      status,
+      device: deviceInfo,
+    };
+  }
+  return {
+    id: `grp-dev-${dev.id}`,
+    label: String(dev.name || dev.plate_number || ''),
+    type: 'group',
+    count: channels.length,
+    children: channels.map((ch) => ({
+      id: `dev-${dev.id}-ch${ch}`,
+      label: `CH${ch}`,
+      type: 'device' as const,
+      status,
+      device: { ...deviceInfo, channel: ch },
+    })),
+  };
+}
+
+function groupStreamsToTree(items: Array<Record<string, unknown>>): TreeNode[] {
+  const orgMap = new Map<string, Array<Record<string, unknown>>>();
+  for (const item of items) {
+    const orgName = String(item.org_name || '未分组');
+    if (!orgMap.has(orgName)) orgMap.set(orgName, []);
+    orgMap.get(orgName)!.push(item);
+  }
+  const result: TreeNode[] = [];
+  let orgIndex = 0;
+  for (const [orgName, devices] of orgMap) {
+    orgIndex++;
+    const deviceNodes = devices.map((dev) => mapDeviceToTreeNode(dev));
+    const count = deviceNodes.reduce((acc, n) => acc + (n.type === 'device' ? 1 : (n.count || 0)), 0);
+    result.push({
+      id: `org-${orgIndex}`,
+      label: orgName,
+      type: 'org',
+      count,
+      children: deviceNodes,
+    });
+  }
+  return result;
+}
 
 const treeProps = {
   children: 'children',
@@ -662,7 +674,7 @@ const treeProps = {
 
 // ====== 视频槽位 ======
 interface VideoSlot {
-  device: any | null;
+  device: VideoDeviceInfo | null;
   channel?: number;
   streamActive: boolean;
   connecting: boolean;
@@ -672,6 +684,7 @@ interface VideoSlot {
   isRecording: boolean;
   hasAlarm: boolean;
   alarmCount: number;
+  streamUrl: string | null;
   ws: WebSocket | null;
 }
 
@@ -690,6 +703,7 @@ function createEmptySlot(): VideoSlot {
     isRecording: false,
     hasAlarm: false,
     alarmCount: 0,
+    streamUrl: null,
     ws: null,
   };
 }
@@ -698,7 +712,7 @@ function createEmptySlot(): VideoSlot {
 const selectedDevices = ref<string[]>([]);
 
 // ====== 选中车辆信息 ======
-const selectedVehicleInfo = ref<any>(null);
+const selectedVehicleInfo = ref<SelectedVehicleInfo | null>(null);
 
 // ====== 统计数据 ======
 const totalDevices = computed(() => countDevices(deviceTree.value));
@@ -725,20 +739,61 @@ function countOnlineDevices(nodes: TreeNode[]): number {
 }
 
 // ====== 车辆监控表格数据 ======
-const monitoredVehicles = ref([
-  { plateNumber: '595074203044', status: '行驶', commTime: '2026-04-26 11:35:43', locTime: '2026-04-26 09:05:41', locStatus: '已定位', deviceNo: '595074203044', orgName: '视频主动安全' },
-  { plateNumber: '59079187300', status: '离线', commTime: '2026-04-26 03:27:19', locTime: '2026-04-09 23:26:50', locStatus: '已定位', deviceNo: '59079187300', orgName: '视频主动安全' },
-  { plateNumber: '成功123', status: '离线', commTime: '2026-03-27 14:45:14', locTime: '2026-03-27 14:46:48', locStatus: '未定位', deviceNo: '18270774105', orgName: '视频主动安全' },
-  { plateNumber: '测1215', status: '离线', commTime: '2026-01-14 23:01:57', locTime: '', locStatus: '未定位', deviceNo: '595073917844', orgName: '视频主动安全' },
-  { plateNumber: '', status: '离线', commTime: '', locTime: '', locStatus: '', deviceNo: '24120400558', orgName: '' },
-]);
+interface MonitoredVehicle {
+  plateNumber: string;
+  status: string;
+  commTime: string;
+  locTime: string;
+  locStatus: string;
+  deviceNo: string;
+  orgName: string;
+}
 
-// ====== 报警列表 ======
-const alarmList = ref([
-  { time: '2026-04-26 11:30:00', plateNumber: '粤A2L568', alarmType: '超速报警', content: '车辆当前速度85km/h，超过限速60km/h', status: '未处理' },
-  { time: '2026-04-26 10:15:00', plateNumber: '粤A2L567', alarmType: '疲劳驾驶', content: '连续驾驶超过4小时未休息', status: '已处理' },
-  { time: '2026-04-26 09:45:00', plateNumber: '苏AF28648', alarmType: '越界报警', content: '车辆驶出电子围栏区域', status: '未处理' },
-]);
+const monitoredVehicles = ref<MonitoredVehicle[]>([]);
+
+async function loadMonitoredVehicles() {
+  try {
+    const response = await videoApi.getStreams() as Record<string, unknown>;
+    const items = (response.items || response.list || (Array.isArray(response) ? response : [])) as Array<Record<string, unknown>>;
+    monitoredVehicles.value = items.map((item) => ({
+      plateNumber: String(item.plate_number || item.name || ''),
+      status: String(item.vehicle_status || (item.status === 'online' ? '行驶' : '离线')),
+      commTime: String(item.comm_time || ''),
+      locTime: String(item.loc_time || ''),
+      locStatus: item.loc_status ? String(item.loc_status) : (item.status === 'online' ? '已定位' : '未定位'),
+      deviceNo: String(item.device_no || ''),
+      orgName: String(item.org_name || ''),
+    }));
+  } catch (error) {
+    logger.error('加载监控车辆列表失败:', error);
+  }
+}
+
+interface AlarmItem {
+  time: string;
+  plateNumber: string;
+  alarmType: string;
+  content: string;
+  status: string;
+}
+
+const alarmList = ref<AlarmItem[]>([]);
+
+async function loadAlarmList() {
+  try {
+    const response = await alarmApi.getAll({ page: 1, page_size: 50 }) as Record<string, unknown>;
+    const items = (response.items || response.list || (Array.isArray(response) ? response : [])) as Array<Record<string, unknown>>;
+    alarmList.value = items.map((item) => ({
+      time: String(item.alert_time || item.time || item.create_time || ''),
+      plateNumber: String(item.plate_number || item.vehicle_name || ''),
+      alarmType: String(item.alert_type || item.alarm_type || ''),
+      content: String(item.description || item.content || ''),
+      status: String(item.processing_result ? '已处理' : '未处理'),
+    }));
+  } catch (error) {
+    logger.error('加载报警列表失败:', error);
+  }
+}
 
 function getAlarmTypeColor(type: string) {
   if (type.includes('超速')) return 'danger';
@@ -814,16 +869,10 @@ function toggleFullscreen() {
   }
 }
 
-// @ts-expect-error reserved for closing all video streams
-function _closeAllStreams() {
-  videoSlots.value.forEach(slot => {
-    if (slot.ws) slot.ws.close();
-  });
-  videoSlots.value = Array.from({ length: 36 }, () => createEmptySlot());
-  ElMessage.success('已关闭所有视频');
-}
-
 function refreshDevices() {
+  loadDeviceTree();
+  loadMonitoredVehicles();
+  loadAlarmList();
   ElMessage.success('刷新设备列表');
 }
 
@@ -873,20 +922,61 @@ function toggleCellFullscreen(index: number) {
   }
 }
 
-function playToDevice(device: any, cellIndex: number) {
+async function playToDevice(device: VideoDeviceInfo, cellIndex: number) {
   const slot = videoSlots.value[cellIndex];
   slot.device = device;
   slot.channel = device.channel;
   slot.connecting = true;
-  
-  // 模拟连接
-  setTimeout(() => {
+
+  try {
+    const streamInfo = await videoApi.playStream(device.id) as Record<string, unknown>;
+    const streamUrl = String(streamInfo.stream_url || streamInfo.url || streamInfo.play_url || '');
+    if (streamUrl) {
+      slot.streamUrl = streamUrl;
+      if (streamUrl.startsWith('ws://') || streamUrl.startsWith('wss://')) {
+        connectWebSocket(slot, streamUrl);
+      } else {
+        slot.streamActive = true;
+        slot.fps = 25;
+      }
+    } else {
+      slot.streamActive = true;
+      slot.fps = 25;
+    }
+  } catch (error) {
+    logger.error('播放视频流失败:', error);
+    slot.signalLost = true;
+  } finally {
     slot.connecting = false;
-    slot.streamActive = true;
-    slot.fps = 25;
-  }, 1000);
-  
+  }
+
   ElMessage.success(`已播放 ${device.name} CH${device.channel}`);
+}
+
+function connectWebSocket(slot: VideoSlot, url: string) {
+  if (slot.ws) {
+    slot.ws.close();
+  }
+  try {
+    const ws = new WebSocket(url);
+    ws.onopen = () => {
+      slot.streamActive = true;
+      slot.fps = 25;
+    };
+    ws.onmessage = () => {
+      slot.streamActive = true;
+    };
+    ws.onerror = () => {
+      slot.signalLost = true;
+      slot.streamActive = false;
+    };
+    ws.onclose = () => {
+      slot.streamActive = false;
+    };
+    slot.ws = ws;
+  } catch {
+    slot.signalLost = true;
+  }
 }
 
 function showCellPicker(_index: number) {
@@ -927,14 +1017,14 @@ function toggleAudio(index: number) {
   ElMessage.success(slot.muted ? '已静音' : '已开启声音');
 }
 
-function setCanvasRef(index: number, el: any) {
+function setCanvasRef(index: number, el: HTMLElement | null | undefined) {
   if (el && el instanceof HTMLCanvasElement) {
     canvasRefs.value.set(index, el);
   }
 }
 
 // ====== 车辆信息 ======
-function selectVehicleInfo(info: any) {
+function selectVehicleInfo(info: VideoDeviceInfo | SelectedVehicleInfo) {
   selectedVehicleInfo.value = {
     name: info.name || info.plateNumber || '未知',
     status: info.status || 'online',
@@ -949,20 +1039,20 @@ function selectVehicleInfo(info: any) {
   };
 }
 
-function playVehicle(info: any) {
+function playVehicle(info: VideoDeviceInfo | SelectedVehicleInfo) {
   ElMessage.info(`播放 ${info.name || info.plateNumber} 视频`);
 }
 
-function locateVehicle(info: any) {
+function locateVehicle(info: VideoDeviceInfo | SelectedVehicleInfo) {
   selectVehicleInfo(info);
   ElMessage.info(`定位 ${info.name || info.plateNumber}`);
 }
 
-function sendCommand(info: any) {
+function sendCommand(info: VideoDeviceInfo | SelectedVehicleInfo) {
   ElMessage.info(`发送指令到 ${info.name || info.plateNumber}`);
 }
 
-function viewHistory(info: any) {
+function viewHistory(info: SelectedVehicleInfo) {
   ElMessage.info(`查看 ${info.name || info.plateNumber} 历史轨迹`);
 }
 
@@ -985,6 +1075,9 @@ onMounted(() => {
   timeInterval = window.setInterval(() => {
     currentTime.value = new Date().toLocaleTimeString();
   }, 1000);
+  loadDeviceTree();
+  loadMonitoredVehicles();
+  loadAlarmList();
 });
 
 onUnmounted(() => {

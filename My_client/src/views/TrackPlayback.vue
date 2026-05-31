@@ -297,6 +297,138 @@ import Stroke from 'ol/style/Stroke';
 import Fill from 'ol/style/Fill';
 import Circle from 'ol/style/Circle';
 import { getTiandituKey, getTiandituVecUrl, getTiandituCvaUrl } from '@/utils/mapConfig';
+import type { TabsPaneContext } from 'element-plus';
+import type ImageTile from 'ol/ImageTile';
+
+interface VehicleOption {
+  vehicle_id: number;
+  vehicle_number: string;
+  [key: string]: unknown;
+}
+
+interface TrackPoint {
+  index: number;
+  time: string;
+  longitude: number;
+  latitude: number;
+  speed: number;
+  direction: string;
+  altitude: number;
+  status: string;
+  address: string;
+}
+
+interface LoadItem {
+  time: string;
+  load_weight: number;
+  rated_weight: number;
+  load_rate: number;
+  status: string;
+  location: string;
+}
+
+interface LoadingItem {
+  time: string;
+  type: string;
+  location: string;
+  weight_before: number;
+  weight_after: number;
+  change: number;
+  duration: string;
+}
+
+interface TripItem {
+  trip_no: number;
+  start_time: string;
+  load_time: string;
+  unload_time: string;
+  load_location: string;
+  unload_location: string;
+  load_weight: number;
+  distance: number;
+  duration: string;
+}
+
+interface TransportJob {
+  job_no: string;
+  start_time: string;
+  end_time: string;
+  type: string;
+  from_location: string;
+  to_location: string;
+  distance: number;
+  duration: string;
+  status: string;
+}
+
+interface AlertItem {
+  time: string;
+  level: string;
+  type: string;
+  message: string;
+  location: string;
+  status: string;
+}
+
+interface WeighingHistoryItem {
+  weighing_time?: string;
+  time?: string;
+  gross_weight?: number;
+  net_weight?: number;
+  site_id?: string;
+  speed?: number;
+  [key: string]: unknown;
+}
+
+interface TrackApiResponseItem {
+  track_time?: string;
+  time?: string;
+  longitude: number;
+  latitude: number;
+  speed?: number;
+  direction?: string;
+  altitude?: number;
+  status_text?: string;
+  status?: string;
+  address?: string;
+  [key: string]: unknown;
+}
+
+interface AlertApiResponseItem {
+  alert_time?: string;
+  created_at?: string;
+  time?: string;
+  severity?: string;
+  alert_type?: string;
+  type?: string;
+  message?: string;
+  description?: string;
+  location?: string;
+  address?: string;
+  resolved?: boolean;
+  [key: string]: unknown;
+}
+
+interface OrderApiResponseItem {
+  order_no?: string;
+  pickup_time?: string;
+  created_at?: string;
+  start_time?: string;
+  delivery_time?: string;
+  updated_at?: string;
+  end_time?: string;
+  order_type?: string;
+  type?: string;
+  pickup_address?: string;
+  from_location?: string;
+  delivery_address?: string;
+  to_location?: string;
+  distance?: number;
+  duration?: string;
+  status_text?: string;
+  status?: string;
+  [key: string]: unknown;
+}
 
 // ==================== 公共查询 ====================
 const queryForm = reactive({
@@ -305,37 +437,37 @@ const queryForm = reactive({
   endTime: ''
 });
 
-const vehicles = ref<any[]>([]);
+const vehicles = ref<VehicleOption[]>([]);
 const activeTab = ref('playback');
 const mapType = ref('tianditu');
 const playbackSpeed = ref(5);
 
 // ==================== 地图相关 ====================
-let map: any = null;
-let polylineLayer: any = null;
-let markerLayer: any = null;
+let map: Map | null = null;
+let polylineLayer: VectorLayer<VectorSource> | null = null;
+let markerLayer: VectorLayer<VectorSource> | null = null;
 let playbackTimer: number | null = null;
 let currentIndex = 0;
-const trackData = ref<any[]>([]);
+const trackData = ref<TrackPoint[]>([]);
 
 // ==================== 载重分析 ====================
 const loadLoading = ref(false);
-const loadData = ref<any[]>([]);
+const loadData = ref<LoadItem[]>([]);
 
 // ==================== 装载分析 ====================
 const loadingLoading = ref(false);
-const loadingData = ref<any[]>([]);
+const loadingData = ref<LoadingItem[]>([]);
 
 // ==================== 装卸趟次 ====================
 const tripsLoading = ref(false);
 const tripsData = reactive({
   total: 0,
-  list: [] as any[]
+  list: [] as TripItem[]
 });
 
 // ==================== 运输作业 ====================
 const transportLoading = ref(false);
-const transportJobs = ref<any[]>([]);
+const transportJobs = ref<TransportJob[]>([]);
 const transportSummary = reactive({
   totalDistance: 0,
   totalDuration: '0小时',
@@ -354,7 +486,7 @@ const alertsData = reactive({
   warning: 0,
   info: 0,
   resolved: 0,
-  list: [] as any[]
+  list: [] as AlertItem[]
 });
 
 // ==================== 查询 ====================
@@ -372,7 +504,7 @@ const handleReset = () => {
   queryForm.endTime = '';
 };
 
-const handleTabClick = (tab: any) => {
+const handleTabClick = (tab: TabsPaneContext) => {
   const name = tab.paneName || tab.props?.name;
   if (name && name !== 'playback') {
     loadDataByTab(name as string);
@@ -457,7 +589,7 @@ const initMap = async () => {
           source: new XYZ({
             url: '/api/map/tiles/{z}/{x}/{y}.png',
             maxZoom: 18,
-            tileLoadFunction: async (imageTile: any, src: string) => {
+            tileLoadFunction: async (imageTile: ImageTile, src: string) => {
               try {
                 const resp = await fetch(src);
                 if (resp.ok) {
@@ -487,9 +619,9 @@ const initMap = async () => {
 // ==================== 车辆加载 ====================
 const loadVehicles = async () => {
   try {
-    const response: any = await api.get('/api/vehicles');
-    const data = response.data || response;
-    vehicles.value = data.list || data.items || (Array.isArray(data) ? data : []);
+    const response: Record<string, unknown> = await api.get('/api/vehicles') as Record<string, unknown>;
+    const data = (response.data || response) as Record<string, unknown>;
+    vehicles.value = (data.list || data.items || (Array.isArray(data) ? data : [])) as VehicleOption[];
   } catch (error) {
     logger.error('获取车辆列表失败:', error);
   }
@@ -504,11 +636,11 @@ const loadTrackData = async () => {
     }
     const startTime = new Date(queryForm.startTime).toISOString();
     const endTime = new Date(queryForm.endTime).toISOString();
-    const response: any = await api.get('/api/tracks', { params: { vehicle_id: queryForm.vehicleId, start_time: startTime, end_time: endTime, page: 1, page_size: 1000 } });
-    const data = response.data || response;
-    const trackList = data.list || data || [];
+    const response: Record<string, unknown> = await api.get('/api/tracks', { params: { vehicle_id: queryForm.vehicleId, start_time: startTime, end_time: endTime, page: 1, page_size: 1000 } }) as Record<string, unknown>;
+    const data = (response.data || response) as Record<string, unknown>;
+    const trackList = (data.list || data || []) as TrackApiResponseItem[];
 
-    trackData.value = trackList.map((item: any, index: number) => ({
+    trackData.value = trackList.map((item: TrackApiResponseItem, index: number) => ({
       index: index + 1,
       time: item.track_time || item.time,
       longitude: item.longitude,
@@ -526,7 +658,7 @@ const loadTrackData = async () => {
   }
 };
 
-const drawTrack = (data: any[]) => {
+const drawTrack = (data: TrackPoint[]) => {
   if (!map || data.length === 0) return;
 
   if (polylineLayer) map.removeLayer(polylineLayer);
@@ -618,7 +750,7 @@ const clearMap = () => {
 const loadLoadData = async (startTime: string, endTime: string) => {
   loadLoading.value = true;
   try {
-    const response: any = await api.get('/api/weighing/history', {
+    const response: Record<string, unknown> = await api.get('/api/weighing/history', {
       params: {
         vehicle_id: queryForm.vehicleId,
         start_time: startTime,
@@ -626,10 +758,10 @@ const loadLoadData = async (startTime: string, endTime: string) => {
         page: 1,
         page_size: 1000
       }
-    });
-    const data = response.data?.data || response.data || response;
-    const items = data.list || data.items || [];
-    loadData.value = items.map((item: any) => ({
+    }) as Record<string, unknown>;
+    const data = ((response.data as Record<string, unknown>)?.data || response.data || response) as Record<string, unknown>;
+    const items = (data.list || data.items || []) as WeighingHistoryItem[];
+    loadData.value = items.map((item: WeighingHistoryItem) => ({
       time: item.weighing_time || item.time,
       load_weight: item.gross_weight || 0,
       rated_weight: 5000,
@@ -637,8 +769,9 @@ const loadLoadData = async (startTime: string, endTime: string) => {
       status: item.gross_weight && item.gross_weight > 5000 ? '超载' : '正常',
       location: item.site_id || ''
     }));
-  } catch (error: any) {
-    logger.warn('载重分析接口暂不可用:', error.message);
+  } catch (error: unknown) {
+    const msg = error instanceof Error ? error.message : String(error);
+    logger.warn('载重分析接口暂不可用:', msg);
     loadData.value = [];
   } finally {
     loadLoading.value = false;
@@ -649,7 +782,7 @@ const loadLoadData = async (startTime: string, endTime: string) => {
 const loadLoadingData = async (startTime: string, endTime: string) => {
   loadingLoading.value = true;
   try {
-    const response: any = await api.get('/api/weighing/history', {
+    const response: Record<string, unknown> = await api.get('/api/weighing/history', {
       params: {
         vehicle_id: queryForm.vehicleId,
         start_time: startTime,
@@ -657,13 +790,13 @@ const loadLoadingData = async (startTime: string, endTime: string) => {
         page: 1,
         page_size: 1000
       }
-    });
-    const data = response.data?.data || response.data || response;
-    const items = data.list || data.items || [];
+    }) as Record<string, unknown>;
+    const data = ((response.data as Record<string, unknown>)?.data || response.data || response) as Record<string, unknown>;
+    const items = (data.list || data.items || []) as WeighingHistoryItem[];
     loadingData.value = [];
     for (let i = 0; i < items.length; i++) {
-      const current = items[i];
-      const prev = i > 0 ? items[i - 1] : null;
+      const current: WeighingHistoryItem = items[i];
+      const prev: WeighingHistoryItem | null = i > 0 ? items[i - 1] : null;
       const weightBefore = prev ? prev.net_weight || 0 : 0;
       const weightAfter = current.net_weight || 0;
       const change = weightAfter - weightBefore;
@@ -679,8 +812,9 @@ const loadLoadingData = async (startTime: string, endTime: string) => {
         });
       }
     }
-  } catch (error: any) {
-    logger.warn('装载分析接口暂不可用:', error.message);
+  } catch (error: unknown) {
+    const msg = error instanceof Error ? error.message : String(error);
+    logger.warn('装载分析接口暂不可用:', msg);
     loadingData.value = [];
   } finally {
     loadingLoading.value = false;
@@ -691,7 +825,7 @@ const loadLoadingData = async (startTime: string, endTime: string) => {
 const loadTripsData = async (startTime: string, endTime: string) => {
   tripsLoading.value = true;
   try {
-    const response: any = await api.get('/api/weighing/history', {
+    const response: Record<string, unknown> = await api.get('/api/weighing/history', {
       params: {
         vehicle_id: queryForm.vehicleId,
         start_time: startTime,
@@ -699,9 +833,9 @@ const loadTripsData = async (startTime: string, endTime: string) => {
         page: 1,
         page_size: 1000
       }
-    });
-    const data = response.data?.data || response.data || response;
-    const items = data.list || data.items || [];
+    }) as Record<string, unknown>;
+    const data = ((response.data as Record<string, unknown>)?.data || response.data || response) as Record<string, unknown>;
+    const items = (data.list || data.items || []) as WeighingHistoryItem[];
     tripsData.list = [];
     let tripNo = 1;
     for (let i = 0; i < items.length - 1; i++) {
@@ -722,7 +856,7 @@ const loadTripsData = async (startTime: string, endTime: string) => {
       tripNo++;
     }
     tripsData.total = tripsData.list.length;
-  } catch (error: any) {
+  } catch (error: unknown) {
     logger.error('装卸趟次加载失败:', error);
     tripsData.list = [];
     tripsData.total = 0;
@@ -735,13 +869,14 @@ const loadTripsData = async (startTime: string, endTime: string) => {
 const loadTransportData = async (startTime: string, endTime: string) => {
   transportLoading.value = true;
   try {
-    const [orderResponse]: any = await Promise.all([
+    const [orderResponse] = await Promise.all([
       api.get('/api/orders', { params: { vehicle_id: queryForm.vehicleId, start_time: startTime, end_time: endTime, page: 1, page_size: 100 } }),
       api.get('/api/weighing/history', { params: { vehicle_id: queryForm.vehicleId, start_time: startTime, end_time: endTime, page: 1, page_size: 1000 } })
-    ]);
-    const orderData = orderResponse.data?.data || orderResponse.data || {};
-    const orders = orderData.list || orderData.items || [];
-    transportJobs.value = orders.map((order: any, index: number) => ({
+    ]) as [Record<string, unknown>, unknown];
+    const orderRespData = orderResponse.data as Record<string, unknown> | undefined;
+    const orderData = (orderRespData?.data || orderRespData || {}) as Record<string, unknown>;
+    const orders = (orderData.list || orderData.items || []) as OrderApiResponseItem[];
+    transportJobs.value = orders.map((order: OrderApiResponseItem, index: number) => ({
       job_no: order.order_no || `JOB${String(index + 1).padStart(3, '0')}`,
       start_time: order.pickup_time || order.created_at || order.start_time,
       end_time: order.delivery_time || order.updated_at || order.end_time,
@@ -752,7 +887,7 @@ const loadTransportData = async (startTime: string, endTime: string) => {
       duration: order.duration || '未知',
       status: order.status_text || order.status || '进行中'
     }));
-    const totalDistance = transportJobs.value.reduce((sum: number, job: any) => sum + (job.distance || 0), 0);
+    const totalDistance = transportJobs.value.reduce((sum: number, job: TransportJob) => sum + (job.distance || 0), 0);
     transportSummary.totalDistance = parseFloat(totalDistance.toFixed(1));
     transportSummary.totalDuration = `${transportJobs.value.length * 3}小时`;
     transportSummary.totalDrivingTime = `${transportJobs.value.length * 2}小时`;
@@ -760,7 +895,7 @@ const loadTransportData = async (startTime: string, endTime: string) => {
     transportSummary.avgSpeed = 35;
     transportSummary.maxSpeed = 72;
     transportSummary.jobCount = transportJobs.value.length;
-  } catch (error: any) {
+  } catch (error: unknown) {
     logger.error('运输作业加载失败:', error);
     transportJobs.value = [];
   } finally {
@@ -772,7 +907,7 @@ const loadTransportData = async (startTime: string, endTime: string) => {
 const loadAlertsData = async (startTime: string, endTime: string) => {
   alertsLoading.value = true;
   try {
-    const response: any = await api.get('/api/alerts', {
+    const response: Record<string, unknown> = await api.get('/api/alerts', {
       params: {
         vehicle_id: queryForm.vehicleId,
         start_time: startTime,
@@ -780,10 +915,10 @@ const loadAlertsData = async (startTime: string, endTime: string) => {
         page: 1,
         page_size: 1000
       }
-    });
-    const data = response.data?.data || response.data || response;
-    const items = data.list || data.items || (Array.isArray(data) ? data : []);
-    alertsData.list = items.map((item: any) => ({
+    }) as Record<string, unknown>;
+    const data = ((response.data as Record<string, unknown>)?.data || response.data || response) as Record<string, unknown>;
+    const items = (data.list || data.items || (Array.isArray(data) ? data : [])) as AlertApiResponseItem[];
+    alertsData.list = items.map((item: AlertApiResponseItem) => ({
       time: item.alert_time || item.created_at || item.time,
       level: item.severity === 'critical' ? '严重' : item.severity === 'warning' ? '一般' : '提示',
       type: item.alert_type || item.type || '未知',
@@ -792,13 +927,14 @@ const loadAlertsData = async (startTime: string, endTime: string) => {
       status: item.resolved ? '已处理' : '未处理'
     }));
     alertsData.total = alertsData.list.length;
-    alertsData.critical = alertsData.list.filter((a: any) => a.level === '严重').length;
-    alertsData.warning = alertsData.list.filter((a: any) => a.level === '一般').length;
-    alertsData.info = alertsData.list.filter((a: any) => a.level === '提示').length;
-    alertsData.resolved = alertsData.list.filter((a: any) => a.status === '已处理').length;
-  } catch (error: any) {
+    alertsData.critical = alertsData.list.filter((a: AlertItem) => a.level === '严重').length;
+    alertsData.warning = alertsData.list.filter((a: AlertItem) => a.level === '一般').length;
+    alertsData.info = alertsData.list.filter((a: AlertItem) => a.level === '提示').length;
+    alertsData.resolved = alertsData.list.filter((a: AlertItem) => a.status === '已处理').length;
+  } catch (error: unknown) {
     logger.error('告警分析加载失败:', error);
-    if (error.response?.status === 404) {
+    const errResp = (error as Record<string, unknown>)?.response as Record<string, unknown> | undefined;
+    if (errResp?.status === 404) {
       alertsData.list = [];
       alertsData.total = 0;
       alertsData.critical = 0;

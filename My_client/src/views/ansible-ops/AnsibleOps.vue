@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="ansible-ops">
     <!-- 页面标题 -->
     <div class="page-header">
@@ -486,7 +486,7 @@ const loadHosts = async () => {
     hosts.value = await listHosts();
     hostStats.online = hosts.value ? hosts.value.filter((h) => h.status === 'online').length : 0;
   } catch (error) {
-    logger.warn('主机列表接口暂不可用:', (error as any)?.message);
+    logger.warn('主机列表接口暂不可用:', (error as Error)?.message);
     hosts.value = [];
   }
 };
@@ -496,7 +496,7 @@ const loadGroups = async () => {
     groups.value = await listGroups();
     hostStats.total = groups.value ? groups.value.length : 0;
   } catch (error) {
-    logger.warn('服务器组接口暂不可用:', (error as any)?.message);
+    logger.warn('服务器组接口暂不可用:', (error as Error)?.message);
     groups.value = [];
   }
 };
@@ -505,7 +505,7 @@ const loadPlaybooks = async () => {
   try {
     playbooks.value = await listPlaybooks();
   } catch (error) {
-    logger.warn('剧本列表接口暂不可用:', (error as any)?.message);
+    logger.warn('剧本列表接口暂不可用:', (error as Error)?.message);
     playbooks.value = [];
   }
 };
@@ -545,9 +545,10 @@ const confirmExecutePlaybook = async () => {
     executionResult.value = result;
     resultDialogVisible.value = true;
     playbookDialogVisible.value = false;
-  } catch (error: any) {
+  } catch (error: unknown) {
     logger.error('执行 Playbook 失败:', error);
-    ElMessage.error(error.message || '执行 Playbook 失败');
+    const message = error instanceof Error ? error.message : '执行 Playbook 失败';
+    ElMessage.error(message || '执行 Playbook 失败');
   } finally {
     executing.value = false;
   }
@@ -569,9 +570,10 @@ const executeQuickCommand = async () => {
       inventory: commandForm.inventory,
     });
     ElMessage.success('命令执行完成');
-  } catch (error: any) {
+  } catch (error: unknown) {
     logger.error('执行命令失败:', error);
-    ElMessage.error(error.message || '执行命令失败');
+    const message = error instanceof Error ? error.message : '执行命令失败';
+    ElMessage.error(message || '执行命令失败');
   } finally {
     commandLoading.value = false;
   }

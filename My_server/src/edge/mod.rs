@@ -188,7 +188,7 @@ impl EdgeComputingService {
         let best_device = available_devices
             .iter()
             .max_by_key(|d| d.compute_capacity)
-            .unwrap();
+            .expect("available_devices should not be empty");
 
         Ok(best_device.id.clone())
     }

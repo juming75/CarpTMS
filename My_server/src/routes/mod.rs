@@ -39,6 +39,7 @@ pub mod pagination; // 分页工具模块
 pub mod protocol;
 pub mod reports;
 pub mod roles;
+pub mod security_siem;
 pub mod services;
 pub mod settings;
 pub mod statistics;
@@ -360,7 +361,9 @@ pub fn configure_routes(cfg: &mut web::ServiceConfig) {
                         // Feature Flags 路由
                         .configure(feature_flags::configure_routes)
                         // 统一调度路由
-                        .configure(crate::dispatch::routes::configure_dispatch_routes),
+                        .configure(crate::dispatch::routes::configure_dispatch_routes)
+                        // 安全 SIEM 路由
+                        .configure(security_siem::configure_security_siem_routes),
                 ),
         );
 

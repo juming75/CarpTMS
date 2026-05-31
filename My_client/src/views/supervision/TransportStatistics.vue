@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="transport-statistics">
     <el-breadcrumb separator="/" class="breadcrumb">
       <el-breadcrumb-item><span>�������</span></el-breadcrumb-item>
@@ -164,7 +164,7 @@ const timeChartRef = ref<HTMLElement | null>(null);
 // ���س�������
 const loadVehicles = async () => {
   try {
-    const response = await api.get('/api/vehicles') as any;
+    const response = await api.get('/api/vehicles') as Record<string, unknown>;
     if (response && response.items) {
       vehicles.value = response.items || [];
     }
@@ -179,7 +179,7 @@ const loadTransportStatisticsData = async () => {
   loading.value = true;
   try {
     // ������ѯ����
-    const params: Record<string, any> = {};
+    const params: Record<string, unknown> = {};
     if (searchForm.date) params.date = searchForm.date;
     if (searchForm.vehicleId) params.vehicle_id = searchForm.vehicleId;
     if (searchForm.groupBy) params.group_by = searchForm.groupBy;
@@ -188,7 +188,7 @@ const loadTransportStatisticsData = async () => {
     if (searchForm.route) params.route = searchForm.route;
     
     // ������ʵAPI��ȡ����ͳ������
-    const response = await api.get('/api/statistics/transport', { params }) as any;
+    const response = await api.get('/api/statistics/transport', { params }) as Record<string, unknown>;
     transportStatisticsData.value = response.data?.items || response.items || [];
     ElMessage.success('��������ͳ�����ݳɹ�');
   } catch (error) {

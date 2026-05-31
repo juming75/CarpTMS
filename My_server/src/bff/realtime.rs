@@ -7,6 +7,7 @@ use actix_web_actors::ws;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
+use tokio::sync::mpsc;
 
 /// WebSocket会话
 pub struct BffWebSocketSession {
@@ -119,37 +120,52 @@ pub struct RealtimePushMessage {
 
 /// 实时推送消息处理器
 pub struct RealtimePushHandler {
-    /// 订阅的客户端
-    subscribers: Arc<Mutex<HashMap<String, Vec<i32>>>>, // client_id -> vehicle_ids
+    subscribers: Arc<Mutex<HashMap<String, Vec<i32>>>>,
+    sessions: Arc<Mutex<HashMap<String, mpsc::UnboundedSender<String>>>>,
 }
 
 impl RealtimePushHandler {
     pub fn new() -> Self {
         Self {
             subscribers: Arc::new(Mutex::new(HashMap::new())),
+            sessions: Arc::new(Mutex::new(HashMap::new())),
         }
     }
 
-    /// 添加订阅
     pub fn subscribe(&self, client_id: String, vehicle_ids: Vec<i32>) {
         if let Ok(mut subs) = self.subscribers.lock() {
             subs.insert(client_id, vehicle_ids);
         }
     }
 
-    /// 取消订阅
     pub fn unsubscribe(&self, client_id: String) {
         if let Ok(mut subs) = self.subscribers.lock() {
             subs.remove(&client_id);
         }
     }
 
-    /// 推送消息到订阅的客户端
-    pub fn push_message(&self, vehicle_id: i32, _message: RealtimePushMessage) {
+    pub fn register_session(&self, client_id: String, sender: mpsc::UnboundedSender<String>) {
+        if let Ok(mut sessions) = self.sessions.lock() {
+            sessions.insert(client_id, sender);
+        }
+    }
+
+    pub fn unregister_session(&self, client_id: &str) {
+        if let Ok(mut sessions) = self.sessions.lock() {
+            sessions.remove(client_id);
+        }
+    }
+
+    pub fn push_message(&self, vehicle_id: i32, message: RealtimePushMessage) {
+        let msg_json = serde_json::to_string(&message).unwrap_or_default();
         if let Ok(subs) = self.subscribers.lock() {
             for (client_id, subscribed_vehicles) in subs.iter() {
                 if subscribed_vehicles.contains(&vehicle_id) {
-                    // TODO: 发送消息到WebSocket会话
+                    if let Ok(sessions) = self.sessions.lock() {
+                        if let Some(sender) = sessions.get(client_id) {
+                            let _ = sender.send(msg_json.clone());
+                        }
+                    }
                     log::debug!(
                         "Pushing message to client {} for vehicle {}",
                         client_id,

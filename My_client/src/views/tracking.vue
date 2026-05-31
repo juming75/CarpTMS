@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="tracking-management">
     <div class="tracking-header">
       <h2>轨迹回放</h2>
@@ -555,12 +555,12 @@ const playbackTimer = ref<number | null>(null);
 const trackType = ref('all'); // point: 点轨迹, motion: 运动轨迹, all: 全部轨迹
 
 // 数据列表
-const loadAnalysisData = ref<any[]>([]);
-const loadingPositionList = ref<any[]>([]);
-const loadingTripsList = ref<any[]>([]);
-const trackDataList = ref<any[]>([]);
-const transportJobList = ref<any[]>([]);
-const alarmEventList = ref<any[]>([]);
+const loadAnalysisData = ref<Record<string, unknown>[]>([]);
+const loadingPositionList = ref<Record<string, unknown>[]>([]);
+const loadingTripsList = ref<Record<string, unknown>[]>([]);
+const trackDataList = ref<Record<string, unknown>[]>([]);
+const transportJobList = ref<Record<string, unknown>[]>([]);
+const alarmEventList = ref<Record<string, unknown>[]>([]);
 
 // 图表引用
 const loadAnalysisChartRef = ref<HTMLElement | null>(null);
@@ -568,7 +568,7 @@ const loadAnalysisChartRef = ref<HTMLElement | null>(null);
 // 加载车辆列表
 const loadVehicles = async () => {
   try {
-    const response = await api.get('/api/vehicles') as any;
+    const response = await api.get('/api/vehicles') as Record<string, unknown>;
     vehicles.value = response.items || [];
   } catch (error) {
     logger.error('获取车辆列表失败:', error);

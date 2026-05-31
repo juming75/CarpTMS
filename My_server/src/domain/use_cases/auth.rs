@@ -299,7 +299,7 @@ mod tests {
         let result = use_cases.login(request).await;
 
         assert!(result.is_ok());
-        let token_response = result.unwrap();
+        let token_response = result.expect("login should succeed");
         assert!(!token_response.access_token.is_empty());
         assert!(!token_response.refresh_token.is_empty());
         assert!(!token_response.password_required); // 不需要修改密码
@@ -337,7 +337,7 @@ mod tests {
         let result = use_cases.login(request).await;
 
         assert!(result.is_ok());
-        let token_response = result.unwrap();
+        let token_response = result.expect("login with password_required should succeed");
         assert!(!token_response.access_token.is_empty());
         assert!(token_response.password_required); // 需要修改密码
 

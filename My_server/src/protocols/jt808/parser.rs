@@ -1329,7 +1329,7 @@ mod tests {
         // 时间 (2026-01-18 10:30:00)
         body[22..28].copy_from_slice(&[0x26, 0x01, 0x18, 0x10, 0x30, 0x00]);
 
-        let report = JT808Parser::parse_0x0200(&body).unwrap();
+        let report = JT808Parser::parse_0x0200(&body).expect("parse_0x0200 should succeed with valid body");
 
         assert_eq!(report.latitude, 22.5431);
         assert_eq!(report.longitude, 114.0579);
@@ -1346,16 +1346,16 @@ mod tests {
         // 转换为字节数组
         let mut data = Vec::new();
         for i in (0..hex_data.len()).step_by(2) {
-            let byte = u8::from_str_radix(&hex_data[i..i + 2], 16).unwrap();
+            let byte = u8::from_str_radix(&hex_data[i..i + 2], 16).expect("hex string should be valid");
             data.push(byte);
         }
 
         // 解析帧
-        let frame = JT808Parser::parse_frame(&data).unwrap();
+        let frame = JT808Parser::parse_frame(&data).expect("parse_frame should succeed with valid data");
         assert_eq!(frame.msg_id, 0x0200);
 
         // 解析消息体
-        let report = JT808Parser::parse_body(frame.msg_id, &frame.body).unwrap();
+        let report = JT808Parser::parse_body(frame.msg_id, &frame.body).expect("parse_body should succeed with valid frame");
 
         // 验证基本数据
         assert_eq!(report.alarm_flag, 0x09620000);
@@ -1369,8 +1369,8 @@ mod tests {
         assert!(report.sensor_data.total_weight_01kg.is_some());
 
         // 验证总重数据
-        let total_weight_kg = report.sensor_data.total_weight_kg.unwrap();
-        let total_weight_01kg = report.sensor_data.total_weight_01kg.unwrap();
+        let total_weight_kg = report.sensor_data.total_weight_kg.expect("total_weight_kg should be present");
+        let total_weight_01kg = report.sensor_data.total_weight_01kg.expect("total_weight_01kg should be present");
         println!("Total weight (1kg): {:.1} kg", total_weight_kg);
         println!("Total weight (0.1kg): {:.1} kg", total_weight_01kg);
         println!("Sensors: {:?}", report.sensor_data.sensors);

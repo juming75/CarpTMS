@@ -423,6 +423,22 @@ impl Clone for RealtimeCache {
     }
 }
 
+pub struct GetCacheStats;
+
+impl Message for GetCacheStats {
+    type Result = CacheStats;
+}
+
+impl Handler<GetCacheStats> for RealtimeCache {
+    type Result = ResponseActFuture<Self, CacheStats>;
+
+    fn handle(&mut self, _msg: GetCacheStats, _ctx: &mut Self::Context) -> Self::Result {
+        let cache = self.clone();
+
+        Box::pin(async move { cache.get_stats().await }.into_actor(self))
+    }
+}
+
 /// 缓存统计信息
 #[derive(Debug, Clone, Serialize)]
 pub struct CacheStats {

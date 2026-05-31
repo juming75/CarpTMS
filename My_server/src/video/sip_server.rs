@@ -464,17 +464,19 @@ impl Gb28181SipServer {
                 // P4: 简化解析逻辑，使用 unwrap_or
                 rtp_addr: "0.0.0.0:0".parse().unwrap_or_else(|e| {
                     tracing::warn!("Failed to parse default RTP addr: {}", e);
-                    "127.0.0.1:0"
-                        .parse()
-                        .unwrap_or_else(|_| "127.0.0.1:0".parse().unwrap())
+                    "127.0.0.1:0".parse().unwrap_or_else(|e2| {
+                        tracing::error!("Failed to parse fallback RTP addr: {}", e2);
+                        std::net::SocketAddr::from(([127, 0, 0, 1], 0))
+                    })
                 }),
 
                 rtp_port: self.config.rtp_port_start,
                 device_rtp_addr: rtp_ip.parse().unwrap_or_else(|e| {
                     tracing::warn!("Failed to parse device RTP addr '{}': {}", rtp_ip, e);
-                    "127.0.0.1:0"
-                        .parse()
-                        .unwrap_or_else(|_| "127.0.0.1:0".parse().unwrap())
+                    "127.0.0.1:0".parse().unwrap_or_else(|e2| {
+                        tracing::error!("Failed to parse fallback RTP addr: {}", e2);
+                        std::net::SocketAddr::from(([127, 0, 0, 1], 0))
+                    })
                 }),
 
                 device_rtp_port: rtp_port,

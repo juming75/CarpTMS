@@ -350,7 +350,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_email_address_validation() {
-        let valid_email = EmailAddress::new("test@example.com".to_string()).unwrap();
+        let valid_email = EmailAddress::new("test@example.com".to_string()).expect("valid email should parse");
         assert_eq!(valid_email.value, "test@example.com");
         
         let invalid_email = EmailAddress::new("invalid-email".to_string());
@@ -359,7 +359,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_phone_number_validation() {
-        let valid_phone = PhoneNumber::new("+1".to_string(), "1234567890".to_string()).unwrap();
+        let valid_phone = PhoneNumber::new("+1".to_string(), "1234567890".to_string()).expect("valid phone should parse");
         assert_eq!(valid_phone.country_code, "+1");
         assert_eq!(valid_phone.number, "1234567890");
         

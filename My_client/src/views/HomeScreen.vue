@@ -391,10 +391,10 @@ const fetchVehicles = async () => {
   try {
     logger.debug('开始获取车辆数据...');
     // vehicleApi.getAll() 已由拦截器解包，返回 { items: [], total, page, page_size }
-    const response = await vehicleApi.getAll() as any;
+    const response = await vehicleApi.getAll() as Record<string, unknown>;
     logger.debug('车辆数据API响应:', response);
 
-    let vehicleList: any[] = [];
+    let vehicleList: Record<string, unknown>[] = [];
     if (response && Array.isArray(response.list)) {
       vehicleList = response.list;
     } else if (response && Array.isArray(response.items)) {

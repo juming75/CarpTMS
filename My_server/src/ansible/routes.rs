@@ -7,10 +7,11 @@ use std::sync::Arc;
 use tokio::sync::RwLock;
 
 use super::{AnsibleExecutor, models::*};
+use super::executor::AnsibleExecutor as TaskExecutor;
 
-/// 应用状态
 pub struct AppState {
     pub executor: Arc<RwLock<AnsibleExecutor>>,
+    pub task_executor: Arc<RwLock<TaskExecutor>>,
 }
 
 /// 初始化 Ansible 路由配置
@@ -18,9 +19,11 @@ pub fn configure_routes(cfg: &mut web::ServiceConfig) {
     let ansible_dir = std::env::var("ANSIBLE_DIR")
         .unwrap_or_else(|_| "../ansible-ops".to_string());
     
-    let executor = AnsibleExecutor::new(ansible_dir);
+    let executor = AnsibleExecutor::new(ansible_dir.clone());
+    let task_executor = TaskExecutor::new(ansible_dir);
     let state = web::Data::new(AppState {
         executor: Arc::new(RwLock::new(executor)),
+        task_executor: Arc::new(RwLock::new(task_executor)),
     });
     
     cfg.app_data(state)
@@ -133,18 +136,34 @@ async fn execute_playbook(
 
 /// 获取执行状态
 async fn get_execution_status(
+    state: web::Data<AppState>,
     path: web::Path<String>,
 ) -> impl Responder {
     let execution_id = path.into_inner();
-    
-    // TODO: 从数据库或缓存获取执行状态
-    HttpResponse::Ok().json(serde_json::json!({
-        "code": 200,
-        "data": {
-            "execution_id": execution_id,
-            "status": "completed"
+    let task_id = match uuid::Uuid::parse_str(&execution_id) {
+        Ok(id) => id,
+        Err(_) => {
+            return HttpResponse::BadRequest().json(serde_json::json!({
+                "code": 400,
+                "message": "Invalid execution ID format"
+            }));
         }
-    }))
+    };
+
+    let executor = state.task_executor.read().await;
+    match executor.get_execution_status(task_id).await {
+        Some(execution) => HttpResponse::Ok().json(serde_json::json!({
+            "code": 200,
+            "data": execution
+        })),
+        None => HttpResponse::Ok().json(serde_json::json!({
+            "code": 200,
+            "data": {
+                "execution_id": execution_id,
+                "status": "not_found"
+            }
+        })),
+    }
 }
 
 /// 列出主机
@@ -291,10 +310,33 @@ async fn get_inventory() -> impl Responder {
 }
 
 /// 获取执行历史
-async fn get_execution_history() -> impl Responder {
-    // TODO: 从数据库获取历史记录
-    let history: Vec<ExecutionHistory> = vec![];
-    
+async fn get_execution_history(
+    state: web::Data<AppState>,
+) -> impl Responder {
+    let executor = state.task_executor.read().await;
+    let executions = executor.get_all_executions().await;
+
+    let history: Vec<ExecutionHistory> = executions.into_iter().map(|exec| {
+        let status = match exec.status.as_str() {
+            "running" => ExecutionStatus::Running,
+            "success" => ExecutionStatus::Success,
+            "failed" => ExecutionStatus::Failed,
+            "cancelled" => ExecutionStatus::Cancelled,
+            _ => ExecutionStatus::Pending,
+        };
+        ExecutionHistory {
+            id: exec.id.to_string(),
+            user_id: exec.executed_by.to_string(),
+            user_name: String::new(),
+            playbook_name: exec.playbook_name,
+            status,
+            hosts_count: 0,
+            started_at: exec.started_at.unwrap_or_default(),
+            finished_at: exec.finished_at,
+            summary: None,
+        }
+    }).collect();
+
     HttpResponse::Ok().json(serde_json::json!({
         "code": 200,
         "data": history

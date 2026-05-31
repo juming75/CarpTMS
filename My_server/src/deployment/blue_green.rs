@@ -211,19 +211,13 @@ pub struct HttpHealthChecker {
 }
 
 impl HttpHealthChecker {
-    pub fn new() -> Self {
+    pub fn new() -> Result<Self, DeploymentError> {
         let client = reqwest::Client::builder()
             .timeout(Duration::from_secs(30))
             .build()
-            .unwrap();
+            .map_err(|e| DeploymentError::Configuration(format!("Failed to build HTTP client: {}", e)))?;
 
-        Self { client }
-    }
-}
-
-impl Default for HttpHealthChecker {
-    fn default() -> Self {
-        Self::new()
+        Ok(Self { client })
     }
 }
 
@@ -590,13 +584,13 @@ mod tests {
 
     #[tokio::test]
     async fn test_health_checker() {
-        let health_checker = HttpHealthChecker::new();
+        let health_checker = HttpHealthChecker::new().expect("Failed to create HttpHealthChecker");
 
         // Test with invalid endpoint
         let result = health_checker
             .check_health("http://invalid.endpoint:9999/health")
             .await
-            .unwrap();
+            .expect("Health check should succeed");
         assert_eq!(result.status, HealthStatus::Unhealthy);
         assert!(result.error_message.is_some());
     }
@@ -611,9 +605,9 @@ mod tests {
             conditions: vec![],
         }];
 
-        load_balancer.update_routing(routing_rules).await.unwrap();
+        load_balancer.update_routing(routing_rules).await.expect("Updating routing rules should succeed");
 
-        let rules = load_balancer.get_routing_rules().await.unwrap();
+        let rules = load_balancer.get_routing_rules().await.expect("Getting routing rules should succeed");
         assert_eq!(rules.len(), 1);
         assert_eq!(rules[0].environment, DeploymentEnvironment::Blue);
         assert_eq!(rules[0].percentage, 100.0);
@@ -623,16 +617,16 @@ mod tests {
     async fn test_deployment_manager_initialization() {
         let config = DeploymentConfig::default();
         let load_balancer = Arc::new(SimpleLoadBalancer::new());
-        let health_checker = Arc::new(HttpHealthChecker::new());
+        let health_checker = Arc::new(HttpHealthChecker::new().expect("Failed to create HttpHealthChecker"));
 
         let manager = BlueGreenDeploymentManager::new(config, load_balancer, health_checker)
             .await
-            .unwrap();
+            .expect("Deployment manager creation should succeed");
 
-        let status = manager.get_status().await.unwrap();
+        let status = manager.get_status().await.expect("Getting deployment status should succeed");
         assert_eq!(status, DeploymentStatus::Live);
 
-        let history = manager.get_deployment_history().await.unwrap();
+        let history = manager.get_deployment_history().await.expect("Getting deployment history should succeed");
         assert_eq!(history.len(), 1);
     }
 }

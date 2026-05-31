@@ -187,7 +187,7 @@ import {
 } from '@element-plus/icons-vue';
 import { getDispatchDevices, sendDispatchCommand } from '@/api';
 
-const devices = ref<any[]>([]);
+const devices = ref<Record<string, unknown>[]>([]);
 const searchText = ref('');
 const activeTab = ref('all');
 const mainTab = ref('map');
@@ -196,7 +196,7 @@ const showCommandDialog = ref(false);
 const commandForm = ref({
   command_type: 'position_query',
 });
-const commandHistory = ref<any[]>([]);
+const commandHistory = ref<Record<string, unknown>[]>([]);
 
 const filteredDevices = computed(() => {
   let result = devices.value;
@@ -251,7 +251,7 @@ const commandStatusText = (status: string) => {
   return map[status] || status;
 };
 
-const toggleDevice = (device: any) => {
+const toggleDevice = (device: Record<string, unknown>) => {
   const key = `${device.device_type}-${device.id}`;
   const idx = selectedDevices.value.findIndex(id => id === key);
   if (idx > -1) {
@@ -267,8 +267,8 @@ const removeSelected = (idx: number) => {
 
 const refreshDevices = async () => {
   try {
-    const res: any = await getDispatchDevices();
-    devices.value = (res as any).data || (res.data as any) || [];
+    const res = await getDispatchDevices();
+    devices.value = res.data || [];
     ElMessage.success('设备列表已刷新');
   } catch (e) {
     ElMessage.error('获取设备列表失败');

@@ -356,11 +356,11 @@ mod tests {
     #[test]
     fn test_architecture_mode_from_str() {
         assert_eq!(
-            ArchitectureMode::from_str("monolith_ddd").unwrap(),
+            ArchitectureMode::from_str("monolith_ddd").expect("monolith_ddd should parse"),
             ArchitectureMode::MonolithDDD
         );
         assert_eq!(
-            ArchitectureMode::from_str("micro_ddd").unwrap(),
+            ArchitectureMode::from_str("micro_ddd").expect("micro_ddd should parse"),
             ArchitectureMode::MicroDDD
         );
     }

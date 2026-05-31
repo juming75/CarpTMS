@@ -68,7 +68,7 @@ export const vehicleTeamApi = {
   // 获取所有车队
   getAll: async (params?: Record<string, string | number | boolean>) => {
     try {
-      return await api.get<ApiResponse<{ list: any[]; total: number; page: number; page_size: number }>>(
+      return await api.get<ApiResponse<{ list: Record<string, unknown>[]; total: number; page: number; page_size: number }>>(
         '/api/vehicle-groups',
         { params }
       );
@@ -81,7 +81,7 @@ export const vehicleTeamApi = {
   // 获取单个车队
   getById: async (id: number) => {
     try {
-      return await api.get<ApiResponse<any>>(`/api/vehicle-groups/${id}`);
+      return await api.get<ApiResponse<Record<string, unknown>>>(`/api/vehicle-groups/${id}`);
     } catch (error) {
       logger.error(`获取车队 ${id} 失败:`, error);
       throw error;
@@ -89,9 +89,9 @@ export const vehicleTeamApi = {
   },
 
   // 创建车队
-  create: async (data: any) => {
+  create: async (data: Record<string, unknown>) => {
     try {
-      return await api.post<ApiResponse<any>>('/api/vehicle-groups', data);
+      return await api.post<ApiResponse<Record<string, unknown>>>('/api/vehicle-groups', data);
     } catch (error) {
       logger.error('创建车队失败:', error);
       throw error;
@@ -99,9 +99,9 @@ export const vehicleTeamApi = {
   },
 
   // 更新车队
-  update: async (id: number, data: Partial<any>) => {
+  update: async (id: number, data: Partial<Record<string, unknown>>) => {
     try {
-      return await api.put<ApiResponse<any>>(`/api/vehicle-groups/${id}`, data);
+      return await api.put<ApiResponse<Record<string, unknown>>>(`/api/vehicle-groups/${id}`, data);
     } catch (error) {
       logger.error(`更新车队 ${id} 失败:`, error);
       throw error;

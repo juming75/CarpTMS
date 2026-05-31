@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="calibration-container">
     <h2>标定管理</h2>
 
@@ -146,7 +146,7 @@ interface Calibration {
   is_calibrated: boolean;
   create_time: string;
   update_time: string;
-  calibration_points: any;
+  calibration_points: Record<string, unknown>;
   pa_raw: number;
   axle_number: number;
   is_left_wheel: boolean;
@@ -219,7 +219,7 @@ const formatDateTime = (datetime: string) => {
 async function fetchData() {
   loading.value = true;
   try {
-    const params: any = {
+    const params: Record<string, string | number> = {
       page: pagination.page,
       page_size: pagination.page_size,
     };
@@ -230,9 +230,10 @@ async function fetchData() {
     const data = res?.data ?? res;
     tableData.value = data?.list || [];
     pagination.total = data?.total || 0;
-  } catch (error: any) {
+  } catch (error: unknown) {
     logger.error('获取标定数据失败:', error);
-    if (error.response?.status === 401) {
+    const err = error as { response?: { status?: number } };
+    if (err.response?.status === 401) {
       ElMessage.error('请先登录');
     } else {
       ElMessage.error('获取标定数据失败');
@@ -324,7 +325,7 @@ async function handleDelete(row: Calibration) {
     await api.delete(`/api/weight-calibrations/${row.id}`);
     ElMessage.success('删除成功');
     fetchData();
-  } catch (error: any) {
+  } catch (error: unknown) {
     if (error !== 'cancel') {
       logger.error('删除失败:', error);
       ElMessage.error('删除失败');
@@ -375,11 +376,12 @@ async function handleSubmit() {
 
     dialogVisible.value = false;
     fetchData();
-  } catch (error: any) {
-    if (error.response?.status === 401) {
+  } catch (error: unknown) {
+    const err = error as { response?: { status?: number; data?: { message?: string } } };
+    if (err.response?.status === 401) {
       ElMessage.error('请先登录');
-    } else if (error.response?.status === 400) {
-      ElMessage.error(error.response.data?.message || '请求参数错误');
+    } else if (err.response?.status === 400) {
+      ElMessage.error(err.response.data?.message || '请求参数错误');
     } else {
       ElMessage.error(formData.id ? '更新失败' : '创建失败');
     }

@@ -11,10 +11,10 @@ pub fn log_error(error: &AppError, context: &str) {
         crate::errors::ErrorType::System
         | crate::errors::ErrorType::Database
         | crate::errors::ErrorType::Redis => {
-            log::error!("{}: {} - Cause: {:?}", context, error, error.cause);
+            log::error!("{}: {} - Cause: {:?}", context, error, error.cause_message());
         }
         crate::errors::ErrorType::Network | crate::errors::ErrorType::ExternalService => {
-            log::warn!("{}: {} - Cause: {:?}", context, error, error.cause);
+            log::warn!("{}: {} - Cause: {:?}", context, error, error.cause_message());
         }
         crate::errors::ErrorType::Validation | crate::errors::ErrorType::Permission => {
             log::info!("{}: {} - Details: {:?}", context, error, error.details);
@@ -24,9 +24,6 @@ pub fn log_error(error: &AppError, context: &str) {
         }
     }
 
-    // 记录错误到监控系统
-    // 使用 log crate 记录结构化错误日志，供外部监控系统（如 Loki、Prometheus）收集
-    // 错误格式: [ERROR] {context} error_code={code} error_type={type} message={message}
     log::error!(
         target: "error_monitor",
         "[ERROR] {} error_code={:?} error_type={:?} message={} cause={:?}",
@@ -34,7 +31,7 @@ pub fn log_error(error: &AppError, context: &str) {
         error.error_code,
         error.error_type,
         error.message,
-        error.cause
+        error.cause_message()
     );
 }
 

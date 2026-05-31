@@ -89,7 +89,9 @@ pub async fn metrics_endpoint() -> impl actix_web::Responder {
     let encoder = prometheus::TextEncoder::new();
     let metric_families = prometheus::default_registry().gather();
     let mut buffer = Vec::new();
-    encoder.encode(&metric_families, &mut buffer).unwrap();
+    if let Err(e) = encoder.encode(&metric_families, &mut buffer) {
+        log::error!("Failed to encode metrics: {}", e);
+    }
     
     actix_web::HttpResponse::Ok()
         .content_type("text/plain; version=0.0.4")

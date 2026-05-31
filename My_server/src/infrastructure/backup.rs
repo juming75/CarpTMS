@@ -182,7 +182,7 @@ impl BackupManager {
                 "--compress",
                 &self.config.compress_level.to_string(),
                 "--file",
-                backup_path.to_str().unwrap(),
+                backup_path.to_str().ok_or_else(|| BackupError::BackupFailed("Invalid backup path encoding".to_string()))?,
             ])
             .output()
             .map_err(|e| BackupError::BackupFailed(e.to_string()))?;
@@ -336,9 +336,10 @@ impl BackupManager {
         // 创建测试数据库
         let create_db = Command::new("psql")
             .args(&["--dbname", &self.database_url, "--command", &format!("CREATE DATABASE {};", test_db_name)])
-            .output();
+            .output()
+            .map_err(|e| BackupError::RecoveryFailed(e.to_string()))?;
 
-        if create_db.is_err() || !create_db.unwrap().status.success() {
+        if !create_db.status.success() {
             return Err(BackupError::RecoveryFailed("无法创建测试数据库".to_string()));
         }
 
@@ -348,11 +349,12 @@ impl BackupManager {
             .args(&[
                 "--dbname",
                 &format!("{}/{}", self.database_url, test_db_name),
-                backup_path.to_str().unwrap(),
+                backup_path.to_str().ok_or_else(|| BackupError::RecoveryFailed("Invalid backup path encoding".to_string()))?,
             ])
-            .output();
+            .output()
+            .map_err(|e| BackupError::RecoveryFailed(e.to_string()))?;
 
-        if restore_result.is_err() || !restore_result.unwrap().status.success() {
+        if !restore_result.status.success() {
             // 清理测试数据库
             Command::new("psql")
                 .args(&[
@@ -467,14 +469,14 @@ impl BackupManager {
             Some("s3") => {
                 // 使用 AWS CLI 或 S3 客户端
                 Command::new("aws")
-                    .args(&["s3", "cp", source.to_str().unwrap(), dest])
+                    .args(&["s3", "cp", source.to_str().ok_or_else(|| BackupError::ReplicationFailed("Invalid source path encoding".to_string()))?, dest])
                     .output()
                     .map_err(|e| BackupError::ReplicationFailed(e.to_string()))?;
             }
             Some("ftp") | Some("sftp") => {
                 // 使用 scp 或专门的 FTP 客户端
                 Command::new("scp")
-                    .args(&[source.to_str().unwrap(), dest])
+                    .args(&[source.to_str().ok_or_else(|| BackupError::ReplicationFailed("Invalid source path encoding".to_string()))?, dest])
                     .output()
                     .map_err(|e| BackupError::ReplicationFailed(e.to_string()))?;
             }

@@ -278,6 +278,267 @@ impl ProtocolParser for Jt808Parser {
     }
 }
 
+pub struct Jt1078Parser {
+    version: String,
+}
+
+impl Jt1078Parser {
+    pub fn new() -> Self {
+        Self { version: "1.0".to_string() }
+    }
+}
+
+#[async_trait]
+impl ProtocolParser for Jt1078Parser {
+    async fn parse(&self, data: &[u8]) -> Result<ParsedMessage, ProtocolError> {
+        if data.len() < 15 {
+            return Err(ProtocolError::Incomplete);
+        }
+        if data[0] == 0x7E {
+            let message_id = u16::from_be_bytes([data[1], data[2]]);
+            let msg_attr = u16::from_be_bytes([data[3], data[4]]);
+            let body_len = (msg_attr & 0x03FF) as usize;
+            let device_id_bytes = &data[5..11];
+            let device_id: String = device_id_bytes.iter().map(|b| format!("{:02X}", b)).collect();
+            let message_sn = u16::from_be_bytes([data[11], data[12]]);
+            let body_end = 13 + body_len;
+            if body_end + 2 > data.len() {
+                return Err(ProtocolError::Incomplete);
+            }
+            let body = Bytes::copy_from_slice(&data[13..body_end]);
+            let checksum = data[body_end];
+            Ok(ParsedMessage {
+                header: MessageHeader {
+                    protocol_type: ProtocolType::Jt1078,
+                    message_id,
+                    message_body_length: body_len as u16,
+                    encryption_type: 0,
+                    device_id,
+                    message_sn,
+                    version: Some(self.version.clone()),
+                },
+                body,
+                checksum,
+                direction: MessageDirection::Upstream,
+                timestamp: chrono::Utc::now(),
+                raw_data: Bytes::copy_from_slice(data),
+            })
+        } else {
+            Err(ProtocolError::Parse("Invalid JT1078 start flag".to_string()))
+        }
+    }
+
+    async fn serialize(&self, message: &ParsedMessage) -> Result<Vec<u8>, ProtocolError> {
+        let mut frame = vec![0x7E];
+        frame.extend_from_slice(&message.header.message_id.to_be_bytes());
+        frame.extend_from_slice(&message.header.message_body_length.to_be_bytes());
+        for b in message.header.device_id.as_bytes().iter().take(6) {
+            frame.push(*b);
+        }
+        frame.extend_from_slice(&message.header.message_sn.to_be_bytes());
+        frame.extend_from_slice(&message.body);
+        frame.push(calculate_checksum(&frame[1..]));
+        frame.push(0x7E);
+        Ok(frame)
+    }
+
+    async fn validate(&self, message: &ParsedMessage) -> Result<bool, ProtocolError> {
+        Ok(message.header.protocol_type == ProtocolType::Jt1078)
+    }
+
+    fn protocol_type(&self) -> ProtocolType {
+        ProtocolType::Jt1078
+    }
+
+    fn version(&self) -> &str {
+        &self.version
+    }
+}
+
+pub struct Gb32960Parser {
+    version: String,
+}
+
+impl Gb32960Parser {
+    pub fn new() -> Self {
+        Self { version: "1.0".to_string() }
+    }
+}
+
+#[async_trait]
+impl ProtocolParser for Gb32960Parser {
+    async fn parse(&self, data: &[u8]) -> Result<ParsedMessage, ProtocolError> {
+        if data.len() < 24 {
+            return Err(ProtocolError::Incomplete);
+        }
+        let command_marker = data[0];
+        let response_flag = data[1];
+        let message_id = u16::from_be_bytes([data[2], data[3]]);
+        let body_len = u16::from_be_bytes([data[20..22].try_into().map_err(|_| ProtocolError::Incomplete)?]) as usize;
+        let device_id = String::from_utf8_lossy(&data[4..20]).to_string();
+        let body_start = 24;
+        let body_end = body_start + body_len;
+        if body_end > data.len() {
+            return Err(ProtocolError::Incomplete);
+        }
+        let body = Bytes::copy_from_slice(&data[body_start..body_end]);
+        Ok(ParsedMessage {
+            header: MessageHeader {
+                protocol_type: ProtocolType::Gb32960,
+                message_id,
+                message_body_length: body_len as u16,
+                encryption_type: response_flag,
+                device_id,
+                message_sn: 0,
+                version: Some(self.version.clone()),
+            },
+            body,
+            checksum: 0,
+            direction: if command_marker == 0x01 { MessageDirection::Upstream } else { MessageDirection::Downstream },
+            timestamp: chrono::Utc::now(),
+            raw_data: Bytes::copy_from_slice(data),
+        })
+    }
+
+    async fn serialize(&self, message: &ParsedMessage) -> Result<Vec<u8>, ProtocolError> {
+        let mut frame = vec![0x01, 0xFE];
+        frame.extend_from_slice(&message.header.message_id.to_be_bytes());
+        frame.extend_from_slice(message.header.device_id.as_bytes());
+        frame.extend_from_slice(&message.header.message_body_length.to_be_bytes());
+        frame.extend_from_slice(&message.body);
+        frame.push(calculate_checksum(&frame));
+        Ok(frame)
+    }
+
+    async fn validate(&self, message: &ParsedMessage) -> Result<bool, ProtocolError> {
+        Ok(message.header.protocol_type == ProtocolType::Gb32960)
+    }
+
+    fn protocol_type(&self) -> ProtocolType {
+        ProtocolType::Gb32960
+    }
+
+    fn version(&self) -> &str {
+        &self.version
+    }
+}
+
+pub struct BsjParser {
+    version: String,
+}
+
+impl BsjParser {
+    pub fn new() -> Self {
+        Self { version: "1.0".to_string() }
+    }
+}
+
+#[async_trait]
+impl ProtocolParser for BsjParser {
+    async fn parse(&self, data: &[u8]) -> Result<ParsedMessage, ProtocolError> {
+        if data.len() < 10 {
+            return Err(ProtocolError::Incomplete);
+        }
+        let message_id = u16::from_be_bytes([data[0], data[1]]);
+        let body_len = data.len() - 4;
+        let body = Bytes::copy_from_slice(&data[2..2 + body_len]);
+        Ok(ParsedMessage {
+            header: MessageHeader {
+                protocol_type: ProtocolType::Bsj,
+                message_id,
+                message_body_length: body_len as u16,
+                encryption_type: 0,
+                device_id: String::new(),
+                message_sn: 0,
+                version: Some(self.version.clone()),
+            },
+            body,
+            checksum: 0,
+            direction: MessageDirection::Upstream,
+            timestamp: chrono::Utc::now(),
+            raw_data: Bytes::copy_from_slice(data),
+        })
+    }
+
+    async fn serialize(&self, message: &ParsedMessage) -> Result<Vec<u8>, ProtocolError> {
+        let mut frame = Vec::new();
+        frame.extend_from_slice(&message.header.message_id.to_be_bytes());
+        frame.extend_from_slice(&message.body);
+        frame.push(calculate_checksum(&frame));
+        Ok(frame)
+    }
+
+    async fn validate(&self, message: &ParsedMessage) -> Result<bool, ProtocolError> {
+        Ok(message.header.protocol_type == ProtocolType::Bsj)
+    }
+
+    fn protocol_type(&self) -> ProtocolType {
+        ProtocolType::Bsj
+    }
+
+    fn version(&self) -> &str {
+        &self.version
+    }
+}
+
+pub struct Db44Parser {
+    version: String,
+}
+
+impl Db44Parser {
+    pub fn new() -> Self {
+        Self { version: "1.0".to_string() }
+    }
+}
+
+#[async_trait]
+impl ProtocolParser for Db44Parser {
+    async fn parse(&self, data: &[u8]) -> Result<ParsedMessage, ProtocolError> {
+        if data.len() < 10 {
+            return Err(ProtocolError::Incomplete);
+        }
+        let message_id = u16::from_be_bytes([data[0], data[1]]);
+        let body_len = data.len() - 4;
+        let body = Bytes::copy_from_slice(&data[2..2 + body_len]);
+        Ok(ParsedMessage {
+            header: MessageHeader {
+                protocol_type: ProtocolType::Db44,
+                message_id,
+                message_body_length: body_len as u16,
+                encryption_type: 0,
+                device_id: String::new(),
+                message_sn: 0,
+                version: Some(self.version.clone()),
+            },
+            body,
+            checksum: 0,
+            direction: MessageDirection::Upstream,
+            timestamp: chrono::Utc::now(),
+            raw_data: Bytes::copy_from_slice(data),
+        })
+    }
+
+    async fn serialize(&self, message: &ParsedMessage) -> Result<Vec<u8>, ProtocolError> {
+        let mut frame = Vec::new();
+        frame.extend_from_slice(&message.header.message_id.to_be_bytes());
+        frame.extend_from_slice(&message.body);
+        frame.push(calculate_checksum(&frame));
+        Ok(frame)
+    }
+
+    async fn validate(&self, message: &ParsedMessage) -> Result<bool, ProtocolError> {
+        Ok(message.header.protocol_type == ProtocolType::Db44)
+    }
+
+    fn protocol_type(&self) -> ProtocolType {
+        ProtocolType::Db44
+    }
+
+    fn version(&self) -> &str {
+        &self.version
+    }
+}
+
 /// Protocol manager that coordinates all protocol parsers
 pub struct ProtocolManager {
     parsers: Arc<RwLock<HashMap<ProtocolType, Arc<dyn ProtocolParser>>>>,
@@ -289,14 +550,82 @@ impl ProtocolManager {
     pub async fn new(config: Arc<crate::platform::config::ConfigManager>) -> Result<Self, ProtocolError> {
         let mut parsers: HashMap<ProtocolType, Arc<dyn ProtocolParser>> = HashMap::new();
         
-        // Register default parsers
         parsers.insert(ProtocolType::Jt808, Arc::new(Jt808Parser::new()));
-        
-        // TODO: Add more parsers based on configuration
+
+        let enabled_protocols = config.get::<Vec<String>>("protocols.enabled")
+            .await
+            .unwrap_or_else(|_| vec![
+                "jt808".to_string(),
+                "jt1078".to_string(),
+                "gb32960".to_string(),
+                "bsj".to_string(),
+                "db44".to_string(),
+            ]);
+
+        for proto in &enabled_protocols {
+            let proto_lower = proto.to_lowercase();
+            let protocol_type = match proto_lower.as_str() {
+                "jt808" => {
+                    if parsers.contains_key(&ProtocolType::Jt808) {
+                        continue;
+                    }
+                    ProtocolType::Jt808
+                }
+                "jt1078" => ProtocolType::Jt1078,
+                "gb32960" | "gb/t32960" => ProtocolType::Gb32960,
+                "bsj" => ProtocolType::Bsj,
+                "db44" => ProtocolType::Db44,
+                other => ProtocolType::Custom(other.to_string()),
+            };
+
+            let parser: Arc<dyn ProtocolParser> = match protocol_type {
+                ProtocolType::Jt808 => Arc::new(Jt808Parser::new()),
+                ProtocolType::Jt1078 => Arc::new(Jt1078Parser::new()),
+                ProtocolType::Gb32960 => Arc::new(Gb32960Parser::new()),
+                ProtocolType::Bsj => Arc::new(BsjParser::new()),
+                ProtocolType::Db44 => Arc::new(Db44Parser::new()),
+                ProtocolType::Custom(ref name) => {
+                    log::warn!("Custom protocol '{}' has no built-in parser, skipping", name);
+                    continue;
+                }
+            };
+
+            if let Some(default_proto) = config.get::<String>("protocols.default")
+                .await.ok()
+                .and_then(|d| match d.to_lowercase().as_str() {
+                    "jt808" => Some(ProtocolType::Jt808),
+                    "jt1078" => Some(ProtocolType::Jt1078),
+                    "gb32960" => Some(ProtocolType::Gb32960),
+                    "bsj" => Some(ProtocolType::Bsj),
+                    "db44" => Some(ProtocolType::Db44),
+                    _ => None,
+                })
+            {
+                parsers.insert(protocol_type, parser);
+                return Ok(Self {
+                    parsers: Arc::new(RwLock::new(parsers)),
+                    default_protocol: default_proto,
+                });
+            }
+
+            parsers.insert(protocol_type, parser);
+        }
+
+        let default_protocol = config.get::<String>("protocols.default")
+            .await.ok()
+            .and_then(|d| match d.to_lowercase().as_str() {
+                "jt808" => Some(ProtocolType::Jt808),
+                "jt1078" => Some(ProtocolType::Jt1078),
+                "gb32960" => Some(ProtocolType::Gb32960),
+                "bsj" => Some(ProtocolType::Bsj),
+                "db44" => Some(ProtocolType::Db44),
+                _ => None,
+            })
+            .unwrap_or(ProtocolType::Jt808);
         
         Ok(Self {
             parsers: Arc::new(RwLock::new(parsers)),
-            default_protocol: ProtocolType::Jt808,
+            default_protocol,
         })
     }
     

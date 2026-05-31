@@ -6,7 +6,8 @@ use std::sync::Arc;
 
 use crate::application::services::audit_log_service::AuditLogService;
 use crate::application::services::settings_service::SettingsApplicationService;
-use crate::errors::{success_response_with_message, AppResult};
+use crate::errors::{success_response_with_message, AppError, AppResult};
+use crate::middleware::auth::Claims;
 
 // Re-export types from service for utoipa compatibility
 pub use crate::application::services::settings_service::{CommunicationSettings, SystemSettings};
@@ -69,10 +70,14 @@ pub async fn update_settings(
         .and_then(|h| h.to_str().ok())
         .map(|s| s.to_string());
 
-    // 暂时使用 None 作为 user_id，实际应该从认证中间件获取
+    let user_id = req
+        .extensions()
+        .get::<Claims>()
+        .and_then(|claims| claims.sub.parse::<i32>().ok());
+
     audit_log_service
         .log_settings_change(
-            None,
+            user_id,
             "system",
             Some(old_value),
             Some(new_value),
@@ -147,10 +152,14 @@ pub async fn update_communication_settings(
         .and_then(|h| h.to_str().ok())
         .map(|s| s.to_string());
 
-    // 暂时使用 None 作为 userId，实际应该从认证中间件获取
+    let user_id = req
+        .extensions()
+        .get::<Claims>()
+        .and_then(|claims| claims.sub.parse::<i32>().ok());
+
     audit_log_service
         .log_settings_change(
-            None,
+            user_id,
             "communication",
             Some(old_value),
             Some(new_value),
@@ -165,10 +174,67 @@ pub async fn update_communication_settings(
     ))
 }
 
+// 重置系统设置为默认值
+#[utoipa::path(
+    path = "/api/settings/reset",
+    post,
+    responses(
+        (status = 200, description = "Settings reset to defaults successfully"),
+        (status = 401, description = "Unauthorized"),
+        (status = 403, description = "Forbidden")
+    )
+)]
+pub async fn reset_settings(
+    req: HttpRequest,
+    service: web::Data<Arc<SettingsApplicationService>>,
+    audit_log_service: web::Data<AuditLogService>,
+) -> AppResult<HttpResponse> {
+    info!("Resetting system settings to defaults");
+
+    let old_settings = service.get_settings().await?;
+    let old_value = serde_json::to_value(old_settings)?;
+
+    let default_settings = SettingsApplicationService::default_system_settings();
+    let reset = service.update_settings(default_settings.clone()).await?;
+    let new_value = serde_json::to_value(&reset)?;
+
+    let ip_address = req
+        .connection_info()
+        .realip_remote_addr()
+        .map(|s| s.to_string());
+    let user_agent = req
+        .headers()
+        .get("user-agent")
+        .and_then(|h| h.to_str().ok())
+        .map(|s| s.to_string());
+
+    let user_id = req
+        .extensions()
+        .get::<Claims>()
+        .and_then(|claims| claims.sub.parse::<i32>().ok());
+
+    audit_log_service
+        .log_settings_change(
+            user_id,
+            "system",
+            Some(old_value),
+            Some(new_value),
+            ip_address,
+            user_agent,
+        )
+        .await?;
+
+    Ok(success_response_with_message(
+        "Settings reset to defaults successfully",
+        Some(reset),
+    ))
+}
+
 // 配置设置路由
 pub fn configure_settings_routes(cfg: &mut web::ServiceConfig) {
     cfg.route("/settings", web::get().to(get_settings))
         .route("/settings", web::put().to(update_settings))
+        .route("/settings/reset", web::post().to(reset_settings))
         .route(
             "/settings/communication",
             web::get().to(get_communication_settings),

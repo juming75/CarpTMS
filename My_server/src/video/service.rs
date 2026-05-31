@@ -378,8 +378,16 @@ impl VideoService {
             let mut ticker = tokio::time::interval(interval);
             loop {
                 ticker.tick().await;
-                // TODO: 清理长时间不活动的流
+                let before = stream_manager.get_statistics().await.total_streams;
                 stream_manager.cleanup_inactive_streams().await;
+                let after = stream_manager.get_statistics().await.total_streams;
+                if before != after {
+                    info!(
+                        "Cleaned up {} inactive streams (inactivity timeout: {}s)",
+                        before - after,
+                        interval.as_secs()
+                    );
+                }
             }
         });
 

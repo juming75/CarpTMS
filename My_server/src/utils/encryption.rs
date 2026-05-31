@@ -37,7 +37,9 @@ pub async fn get_encryption_key() -> Result<[u8; 32], EncryptionError> {
 pub fn get_encryption_key_blocking() -> Result<[u8; 32], EncryptionError> {
     tokio::runtime::Builder::new_current_thread()
         .build()
-        .unwrap()
+        .map_err(|e| EncryptionError {
+            message: format!("Failed to create tokio runtime: {}", e),
+        })?
         .block_on(get_encryption_key())
 }
 
@@ -111,7 +113,9 @@ pub async fn encrypt_string(s: &str) -> Result<String, EncryptionError> {
 pub fn encrypt_string_blocking(s: &str) -> Result<String, EncryptionError> {
     tokio::runtime::Builder::new_current_thread()
         .build()
-        .unwrap()
+        .map_err(|e| EncryptionError {
+            message: format!("Failed to create tokio runtime: {}", e),
+        })?
         .block_on(encrypt_string(s))
 }
 
@@ -130,7 +134,9 @@ pub async fn decrypt_string(s: &str) -> Result<String, EncryptionError> {
 pub fn decrypt_string_blocking(s: &str) -> Result<String, EncryptionError> {
     tokio::runtime::Builder::new_current_thread()
         .build()
-        .unwrap()
+        .map_err(|e| EncryptionError {
+            message: format!("Failed to create tokio runtime: {}", e),
+        })?
         .block_on(decrypt_string(s))
 }
 

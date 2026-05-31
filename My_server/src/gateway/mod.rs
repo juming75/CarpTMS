@@ -10,6 +10,7 @@ pub mod router;
 pub mod tcp_server;
 pub mod udp_server;
 pub mod websocket_manager;
+pub mod websocket_queue;
 pub mod websocket_server;
 
 // 导出 WebSocket 路由

@@ -212,13 +212,69 @@ impl AlertApplicationService {
         Ok(result)
     }
 
-    pub async fn process_alert(&self, alert_id: i32) -> AppResult<u64> {
-        let result =
-            sqlx::query("UPDATE alerts SET status = 1, processed_at = NOW() WHERE alert_id = $1")
-                .bind(alert_id)
-                .execute(&self.pool)
-                .await
-                .unwrap_or_default();
+    pub async fn process_alert(
+        &self,
+        alert_id: i32,
+        processing_result: Option<String>,
+        processing_notes: Option<String>,
+        processing_operator: Option<String>,
+    ) -> AppResult<u64> {
+        let result = sqlx::query(
+            "UPDATE alerts SET status = 1, processed_at = NOW(), \
+             processing_result = COALESCE($2, processing_result), \
+             processing_notes = COALESCE($3, processing_notes), \
+             processing_operator = COALESCE($4, processing_operator) \
+             WHERE alert_id = $1",
+        )
+        .bind(alert_id)
+        .bind(processing_result)
+        .bind(processing_notes)
+        .bind(processing_operator)
+        .execute(&self.pool)
+        .await
+        .map_err(|e| crate::errors::AppError::db_error("Failed to process alert", Some(&e.to_string())))?;
+
+        Ok(result.rows_affected())
+    }
+
+    pub async fn batch_process(
+        &self,
+        alert_ids: &[i32],
+        processing_result: Option<String>,
+        processing_notes: Option<String>,
+        processing_operator: Option<String>,
+    ) -> AppResult<u64> {
+        let mut total_affected: u64 = 0;
+        for &alert_id in alert_ids {
+            let affected = self
+                .process_alert(alert_id, processing_result.clone(), processing_notes.clone(), processing_operator.clone())
+                .await?;
+            total_affected += affected;
+        }
+        Ok(total_affected)
+    }
+
+    pub async fn quick_process_by_type(
+        &self,
+        alert_type: &str,
+        processing_result: Option<String>,
+        processing_notes: Option<String>,
+        processing_operator: Option<String>,
+    ) -> AppResult<u64> {
+        let result = sqlx::query(
+            "UPDATE alerts SET status = 1, processed_at = NOW(), \
+             processing_result = COALESCE($2, processing_result), \
+             processing_notes = COALESCE($3, processing_notes), \
+             processing_operator = COALESCE($4, processing_operator) \
+             WHERE alert_type = $1 AND status = 0",
+        )
+        .bind(alert_type)
+        .bind(processing_result)
+        .bind(processing_notes)
+        .bind(processing_operator)
+        .execute(&self.pool)
+        .await
+        .map_err(|e| crate::errors::AppError::db_error("Failed to quick process alerts by type", Some(&e.to_string())))?;
 
         Ok(result.rows_affected())
     }

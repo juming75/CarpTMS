@@ -262,10 +262,9 @@ mod tests {
         forwarder
             .send_to_session("session_1", message)
             .await
-            .unwrap();
+            .expect("send_to_session should succeed");
 
-        // 接收消息
-        let received = rx.recv().await.unwrap();
+        let received = rx.recv().await.expect("should receive message");
         assert_eq!(received.header.session_id, Some("session_1".to_string()));
     }
 
@@ -283,10 +282,9 @@ mod tests {
 
         // 广播消息
         let message = UnifiedMessage::heartbeat("session_1".to_string());
-        forwarder.broadcast(message).await.unwrap();
+        forwarder.broadcast(message).await.expect("broadcast should succeed");
 
-        // 两个连接都应该接收到消息
-        let _ = rx1.recv().await.unwrap();
-        let _ = rx2.recv().await.unwrap();
+        let _ = rx1.recv().await.expect("rx1 should receive broadcast message");
+        let _ = rx2.recv().await.expect("rx2 should receive broadcast message");
     }
 }

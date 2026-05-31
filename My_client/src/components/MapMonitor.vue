@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="map-container">
     <div ref="mapContainer" class="map-wrapper"></div>
     <div v-if="loading" class="map-loading">
@@ -198,7 +198,7 @@ const cleanupMap = () => {
   // 移除所有图层并清理
   if (mapInstance.value) {
     const layers = mapInstance.value.getLayers();
-    layers.forEach((layer: any) => {
+    layers.forEach((layer: import('ol/layer/Base').default) => {
       // 清理图层的 source
       if (layer.getSource) {
         const source = layer.getSource();

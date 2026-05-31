@@ -44,7 +44,7 @@ export interface RouteFormData {
   end_point: string;
   end_latitude: number | null;
   end_longitude: number | null;
-  waypoints: any | null;
+  waypoints: unknown[] | null;
   distance: number | null;
   estimated_duration: number | null;
   description: string;
