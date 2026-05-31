@@ -17,6 +17,7 @@ use std::env;
 use std::error::Error;
 use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
+use base64::Engine;
 use rand::RngCore;
 use rand::rngs::OsRng;
 
@@ -479,8 +480,8 @@ impl SecretManager {
         &self.config.redis_url
     }
 
-    /// ========== 密钥轮换相关方法 ==========
-    
+    // ========== 密钥轮换相关方法 ==========
+
     /// 设置轮换配置
     pub fn set_rotation_config(&self, config: KeyRotationConfig) {
         if let Ok(mut rotation) = self.rotation_config.write() {
@@ -497,7 +498,7 @@ impl SecretManager {
     pub fn generate_secure_key(length: usize) -> Result<String, Box<dyn Error + Send + Sync>> {
         let mut bytes = vec![0u8; length];
         OsRng.fill_bytes(&mut bytes);
-        Ok(base64::encode(&bytes))
+        Ok(base64::engine::general_purpose::STANDARD.encode(&bytes))
     }
 
     /// 手动轮换指定类型的密钥
