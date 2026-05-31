@@ -142,7 +142,8 @@ impl EncryptionProvider for RingEncryptionProvider {
     async fn encrypt(&self, data: &[u8]) -> Result<Vec<u8>, SecurityError> {
         let nonce_bytes = rand::generate(&rand::SystemRandom::new())
             .map_err(|e| SecurityError::Encryption(e.to_string()))?;
-        let nonce = aead::Nonce::assume_unique_for_key(nonce_bytes.expose());
+        let nonce_value = nonce_bytes.expose();
+        let nonce = aead::Nonce::assume_unique_for_key(nonce_value);
         
         let mut ciphertext = data.to_vec();
         self.key
@@ -150,7 +151,7 @@ impl EncryptionProvider for RingEncryptionProvider {
             .map_err(|e| SecurityError::Encryption(e.to_string()))?;
         
         // Prepend nonce to ciphertext
-        let mut result = nonce_bytes.expose().to_vec();
+        let mut result = nonce_value.to_vec();
         result.extend_from_slice(&ciphertext);
         
         Ok(result)

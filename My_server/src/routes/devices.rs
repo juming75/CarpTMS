@@ -680,18 +680,10 @@ pub async fn send_load_params(req: web::Json<LoadParamsRequest>) -> AppResult<Ht
     let mut params_map = std::collections::HashMap::new();
     params_map.insert("calibration_coefficient".to_string(), serde_json::json!(data.calibration_coefficient));
     params_map.insert("empty_weight".to_string(), serde_json::json!(data.empty_weight));
-    if let Some(ref val) = data.full_load_weight {
-        params_map.insert("full_load_weight".to_string(), serde_json::json!(val));
-    }
-    if let Some(ref val) = data.overload_threshold {
-        params_map.insert("overload_threshold".to_string(), serde_json::json!(val));
-    }
-    if let Some(ref val) = data.sampling_interval {
-        params_map.insert("sampling_interval".to_string(), serde_json::json!(val));
-    }
-    if let Some(ref val) = data.filter_factor {
-        params_map.insert("filter_factor".to_string(), serde_json::json!(val));
-    }
+    params_map.insert("full_load_weight".to_string(), serde_json::json!(data.full_load_weight));
+    params_map.insert("overload_threshold".to_string(), serde_json::json!(data.overload_threshold));
+    params_map.insert("sampling_interval".to_string(), serde_json::json!(data.sampling_interval));
+    params_map.insert("filter_factor".to_string(), serde_json::json!(data.filter_factor));
 
     for vehicle_id in &data.vehicle_ids {
         let flow_no = (Utc::now().timestamp_millis() & 0xFFFF) as u16;

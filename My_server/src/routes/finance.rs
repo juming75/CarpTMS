@@ -1,5 +1,5 @@
 use actix_web::{web, HttpResponse, Responder};
-use chrono::{Local, TimeZone, Utc};
+use chrono::{TimeZone, Utc};
 use log::{error, info, warn};
 use std::sync::Arc;
 

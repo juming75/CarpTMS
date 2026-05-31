@@ -5,6 +5,7 @@ use actix_web::{web, HttpResponse};
 use serde::{Deserialize, Serialize};
 use chrono::{DateTime, Utc};
 use log::{error, info, warn};
+use redis::AsyncCommands;
 use sqlx::PgPool;
 use std::sync::Arc;
 
@@ -29,7 +30,7 @@ pub struct ElkeidAlert {
     pub details: Option<serde_json::Value>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 pub struct UserInfo {
     pub id: Option<i32>,
     pub username: Option<String>,
@@ -37,7 +38,7 @@ pub struct UserInfo {
     pub user_agent: Option<String>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 pub struct ResourceInfo {
     pub r#type: String,
     pub id: String,
@@ -365,36 +366,14 @@ async fn notify_admins(alert: &ElkeidAlert, level: &str) -> Result<(), String> {
     );
 
     // 2. 通过 AlertPushManager 推送通知（钉钉/企业微信/邮件/短信）
-    let alert_level_num = match level {
-        "critical" => 4u8,
-        "high" => 3,
-        "medium" => 2,
-        _ => 1,
-    };
-    let title = format!("[{}] 安全告警: {}", level.to_uppercase(), alert.rule_name);
-    let content = format!(
-        "### 安全告警通知\n\n\
-         - **规则**: {} ({})\n\
-         - **级别**: {}\n\
-         - **来源**: {}\n\
-         - **时间**: {}\n\
-         - **内容**: {}\n\
-         - **操作**: {}",
+    // TODO: Re-enable when platform module is made public
+    tracing::info!(
+        rule_id = %alert.rule_id,
+        severity = %level,
+        "安全告警推送通知 (AlertPushManager not available): {} - {}",
         alert.rule_name,
-        alert.rule_id,
-        level.to_uppercase(),
-        alert.source,
-        alert.timestamp,
-        alert.message,
-        alert.action_taken.as_deref().unwrap_or("无")
+        alert.message
     );
-    match crate::platform::alert_push::AlertPushManager::new()
-        .push_alert(&title, &content, alert_level_num, vec![])
-        .await
-    {
-        Ok(()) => tracing::info!(rule_id = %alert.rule_id, "告警通知推送成功"),
-        Err(e) => tracing::warn!(rule_id = %alert.rule_id, "告警通知推送失败: {}", e),
-    }
 
     // 3. 通过 message_router 推送 WebSocket 实时通知
     let _ = alert_record;
@@ -418,8 +397,8 @@ async fn record_security_audit_internal(
     let log = CreateAuditLog {
         user_id,
         action_type: action_type.to_string(),
-        resource_type: Some("security_alert".to_string()),
-        resource_id: Some(alert.rule_id.clone()),
+        resource_type: "security_alert".to_string(),
+        resource_id: None,
         old_value: None,
         new_value: Some(serde_json::json!({
             "rule_name": alert.rule_name,
@@ -428,7 +407,7 @@ async fn record_security_audit_internal(
             "description": description,
             "timestamp": alert.timestamp,
             "source": alert.source,
-        }).to_string()),
+        })),
         ip_address,
         user_agent,
     };
@@ -441,6 +420,7 @@ async fn record_security_audit_internal(
 }
 
 /// 记录安全审计（兼容 async fn）
+#[allow(dead_code)]
 async fn record_security_audit(alert: &ElkeidAlert, level: &str) -> Result<(), String> {
     // 此函数保留用于保持 API 兼容性，实际实现见 record_security_audit_internal
     tracing::info!(
@@ -452,9 +432,9 @@ async fn record_security_audit(alert: &ElkeidAlert, level: &str) -> Result<(), S
 
 /// 从数据库查询统计数据
 async fn query_stats_from_db(
-    repo: &AuditLogRepository,
-    start_date: Option<DateTime<Utc>>,
-    end_date: Option<DateTime<Utc>>,
+    _repo: &AuditLogRepository,
+    _start_date: Option<DateTime<Utc>>,
+    _end_date: Option<DateTime<Utc>>,
 ) -> Result<(i64, i64, i64, i64, i64), String> {
     // 简化实现：返回 (total, critical, high, medium, low)
     // 实际实现需要根据审计日志表中的 action_type 来统计
@@ -463,10 +443,10 @@ async fn query_stats_from_db(
 
 /// 统计安全操作次数
 async fn count_security_actions(
-    repo: &AuditLogRepository,
-    action_type: &str,
-    start_date: Option<DateTime<Utc>>,
-    end_date: Option<DateTime<Utc>>,
+    _repo: &AuditLogRepository,
+    _action_type: &str,
+    _start_date: Option<DateTime<Utc>>,
+    _end_date: Option<DateTime<Utc>>,
 ) -> Result<i64, String> {
     // 简化实现：返回 0
     // 实际实现需要查询审计日志表

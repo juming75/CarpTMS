@@ -59,7 +59,7 @@ impl<E: std::error::Error> ErrorExt for E {
             },
             message,
             None,
-            Some(&self.to_string()),
+            None,
         )
     }
 }

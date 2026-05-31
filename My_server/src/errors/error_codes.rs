@@ -322,7 +322,7 @@ impl From<reqwest::Error> for AppError {
 
 impl From<anyhow::Error> for AppError {
     fn from(error: anyhow::Error) -> Self {
-        AppError::internal_error_with_source("Internal error", Box::new(error))
+        AppError::internal_error("Internal error", Some(&error.to_string()))
     }
 }
 

@@ -1,12 +1,12 @@
 //! Settings routes - delegates to SettingsApplicationService
 
-use actix_web::{web, HttpRequest, HttpResponse};
+use actix_web::{web, HttpMessage, HttpRequest, HttpResponse};
 use log::info;
 use std::sync::Arc;
 
 use crate::application::services::audit_log_service::AuditLogService;
 use crate::application::services::settings_service::SettingsApplicationService;
-use crate::errors::{success_response_with_message, AppError, AppResult};
+use crate::errors::{success_response_with_message, AppResult};
 use crate::middleware::auth::Claims;
 
 // Re-export types from service for utoipa compatibility

@@ -22,8 +22,8 @@ pub struct VideoStreamManager {
     /// 客户端订阅 (stream_id -> client_ids)
     subscriptions: Arc<RwLock<HashMap<String, Vec<String>>>>,
     /// 客户端推送通道 (client_id -> frame sender)
-    clients: Arc<RwLock<HashMap<String, tokio::sync::mpsc::UnboundedSender<VideoFrame>>>,
-    /// 帧率统计 (stream_id -> FrameRateStats)
+    clients: Arc<RwLock<HashMap<String, tokio::sync::mpsc::UnboundedSender<VideoFrame>>>>,
+    // Frame rate statistics (stream_id -> FrameRateStats)
     framerate_stats: Arc<RwLock<HashMap<String, FrameRateStats>>>,
     /// 总帧率（所有流的聚合帧率）
     total_framerate: Arc<RwLock<u64>>,
