@@ -46,20 +46,17 @@ pub async fn get_settings(
 pub async fn update_settings(
     req: HttpRequest,
     service: web::Data<Arc<SettingsApplicationService>>,
-    audit_log_service: web::Data<AuditLogService>,
+    _audit_log_service: web::Data<AuditLogService>,
     settings: web::Json<SystemSettings>,
 ) -> AppResult<HttpResponse> {
     info!("Updating system settings: {:?}", settings);
 
-    // 获取旧设置
     let old_settings = service.get_settings().await?;
     let old_value = serde_json::to_value(old_settings)?;
 
-    // 更新设置
-    let updated = service.update_settings(settings.into_inner()).await?;
-    let new_value = serde_json::to_value(&updated)?;
+    let settings_data = settings.into_inner();
+    let new_value = serde_json::to_value(&settings_data)?;
 
-    // 记录审计日志
     let ip_address = req
         .connection_info()
         .realip_remote_addr()
@@ -75,15 +72,17 @@ pub async fn update_settings(
         .get::<Claims>()
         .and_then(|claims| claims.sub.parse::<i32>().ok());
 
-    audit_log_service
-        .log_settings_change(
-            user_id,
-            "system",
-            Some(old_value),
-            Some(new_value),
-            ip_address,
-            user_agent,
-        )
+    let audit_ctx = crate::application::services::settings_service::AuditContext {
+        user_id,
+        setting_type: "system".to_string(),
+        old_value: Some(old_value),
+        new_value: Some(new_value),
+        ip_address,
+        user_agent,
+    };
+
+    let updated = service
+        .update_settings_with_audit(settings_data, &audit_ctx)
         .await?;
 
     Ok(success_response_with_message(
@@ -126,22 +125,17 @@ pub async fn get_communication_settings(
 pub async fn update_communication_settings(
     req: HttpRequest,
     service: web::Data<Arc<SettingsApplicationService>>,
-    audit_log_service: web::Data<AuditLogService>,
+    _audit_log_service: web::Data<AuditLogService>,
     settings: web::Json<CommunicationSettings>,
 ) -> AppResult<HttpResponse> {
     info!("Updating communication settings: {:?}", settings);
 
-    // 获取旧设置
     let old_settings = service.get_communication_settings().await?;
     let old_value = serde_json::to_value(old_settings)?;
 
-    // 更新设置
-    let updated = service
-        .update_communication_settings(settings.into_inner())
-        .await?;
-    let new_value = serde_json::to_value(&updated)?;
+    let settings_data = settings.into_inner();
+    let new_value = serde_json::to_value(&settings_data)?;
 
-    // 记录审计日志
     let ip_address = req
         .connection_info()
         .realip_remote_addr()
@@ -157,15 +151,17 @@ pub async fn update_communication_settings(
         .get::<Claims>()
         .and_then(|claims| claims.sub.parse::<i32>().ok());
 
-    audit_log_service
-        .log_settings_change(
-            user_id,
-            "communication",
-            Some(old_value),
-            Some(new_value),
-            ip_address,
-            user_agent,
-        )
+    let audit_ctx = crate::application::services::settings_service::AuditContext {
+        user_id,
+        setting_type: "communication".to_string(),
+        old_value: Some(old_value),
+        new_value: Some(new_value),
+        ip_address,
+        user_agent,
+    };
+
+    let updated = service
+        .update_communication_settings_with_audit(settings_data, &audit_ctx)
         .await?;
 
     Ok(success_response_with_message(
@@ -187,7 +183,7 @@ pub async fn update_communication_settings(
 pub async fn reset_settings(
     req: HttpRequest,
     service: web::Data<Arc<SettingsApplicationService>>,
-    audit_log_service: web::Data<AuditLogService>,
+    _audit_log_service: web::Data<AuditLogService>,
 ) -> AppResult<HttpResponse> {
     info!("Resetting system settings to defaults");
 
@@ -195,8 +191,7 @@ pub async fn reset_settings(
     let old_value = serde_json::to_value(old_settings)?;
 
     let default_settings = SettingsApplicationService::default_system_settings();
-    let reset = service.update_settings(default_settings.clone()).await?;
-    let new_value = serde_json::to_value(&reset)?;
+    let new_value = serde_json::to_value(&default_settings)?;
 
     let ip_address = req
         .connection_info()
@@ -213,15 +208,17 @@ pub async fn reset_settings(
         .get::<Claims>()
         .and_then(|claims| claims.sub.parse::<i32>().ok());
 
-    audit_log_service
-        .log_settings_change(
-            user_id,
-            "system",
-            Some(old_value),
-            Some(new_value),
-            ip_address,
-            user_agent,
-        )
+    let audit_ctx = crate::application::services::settings_service::AuditContext {
+        user_id,
+        setting_type: "system".to_string(),
+        old_value: Some(old_value),
+        new_value: Some(new_value),
+        ip_address,
+        user_agent,
+    };
+
+    let reset = service
+        .update_settings_with_audit(default_settings.clone(), &audit_ctx)
         .await?;
 
     Ok(success_response_with_message(

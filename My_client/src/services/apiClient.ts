@@ -1,4 +1,4 @@
-import axios, { type AxiosRequestConfig, type AxiosResponse } from 'axios';
+import axios, { type AxiosRequestConfig, type AxiosResponse, type AxiosError } from 'axios';
 import { ElMessage } from 'element-plus';
 import type { ApiResponse } from '@/types';
 import { apiCache } from './apiCache';
@@ -6,6 +6,7 @@ import { forceLogout } from './authService';
 import { trackAPICall } from '@/utils/performanceMonitor';
 import { logger } from '@/utils/logger';
 import { ErrorHandler } from './errorHandler';
+import { isRetryableError, queueRequest, replayPendingRequests } from '@/utils/requestRetry';
 
 declare module 'axios' {
   interface AxiosRequestConfig {
@@ -17,6 +18,8 @@ declare module 'axios' {
     _isAuthEndpoint?: boolean;
     _retry?: boolean;
     _startTime?: number;
+    _retryCount?: number;
+    _retryStartTime?: number;
   }
 }
 
@@ -228,10 +231,23 @@ api.interceptors.response.use(
 
     ErrorHandler.handle(new Error(errMsg));
 
-    const retryCount = config?.retryCount || 0;
-    const maxRetries = config?.retry || 0;
-    if (retryCount < maxRetries && error.response?.status && error.response.status >= 500) {
-      config!.retryCount = retryCount + 1;
+    if (!navigator.onLine && config) {
+      return queueRequest(config);
+    }
+
+    const axiosError = error as AxiosError;
+    const retryCount = config?._retryCount || 0;
+    const maxRetries = 3;
+    const baseDelay = 1000;
+
+    if (retryCount < maxRetries && isRetryableError(axiosError, [500, 502, 503, 504])) {
+      const delay = baseDelay * Math.pow(2, retryCount);
+      config!._retryCount = retryCount + 1;
+      logger.warn(
+        `[API Retry] ${delay}ms 后重试 (${retryCount + 1}/${maxRetries})`,
+        { url: config?.url, status: axiosError.response?.status }
+      );
+      await new Promise((resolve) => setTimeout(resolve, delay));
       return api(config!);
     }
 
@@ -239,5 +255,9 @@ api.interceptors.response.use(
     return rejectWith(errMsg);
   }
 );
+
+window.addEventListener('online', () => {
+  replayPendingRequests();
+});
 
 export { api };

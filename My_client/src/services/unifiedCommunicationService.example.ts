@@ -5,6 +5,10 @@
  * 来自动选择TCP或WebSocket协议进行通信
  */
 
+import { createLogger } from '@/utils/logger';
+
+const logger = createLogger('UnifiedComm');
+
 // import { initUnifiedCommunicationService, initForNewServer, initForLegacyServer } from './services/unifiedCommunicationService'
 // import type { CommunicationMessage } from './services/unifiedCommunicationService'
 
@@ -12,7 +16,7 @@
 // 示例 1: 使用新服务器（自动选择协议）
 // ============================================
 async function example1_AutoProtocol() {
-  console.log('=== 示例 1: 自动选择协议 ===');
+  logger.info('示例 1: 自动选择协议');
 
   // 初始化统一通信服务 - 自动选择TCP或WebSocket
   // const newService = initUnifiedCommunicationService({
@@ -70,14 +74,14 @@ async function example1_AutoProtocol() {
   //   console.error('错误:', error)
   // }
 
-  console.log('统一通信服务未实现');
+  logger.info('统一通信服务未实现');
 }
 
 // ============================================
 // 示例 2: 使用便捷函数初始化新服务器
 // ============================================
 async function example2_NewServerHelper() {
-  console.log('=== 示例 2: 使用便捷函数 ===');
+  logger.info('示例 2: 使用便捷函数');
 
   // 使用便捷函数初始化新服务器
   // const newService = initForNewServer('localhost', 8082, 'auto')
@@ -97,14 +101,14 @@ async function example2_NewServerHelper() {
   // // 断开连接
   // await newService.disconnect()
 
-  console.log('统一通信服务未实现');
+  logger.info('统一通信服务未实现');
 }
 
 // ============================================
 // 示例 3: 连接旧服务器（仅TCP）
 // ============================================
 async function example3_LegacyServer() {
-  console.log('=== 示例 3: 连接旧服务器 ===');
+  logger.info('示例 3: 连接旧服务器');
 
   // 使用便捷函数初始化旧服务器（仅支持TCP）
   // const legacyService = initForLegacyServer('203.170.59.153', 9808)
@@ -124,14 +128,14 @@ async function example3_LegacyServer() {
   // // 断开连接
   // await legacyService.disconnect()
 
-  console.log('统一通信服务未实现');
+  logger.info('统一通信服务未实现');
 }
 
 // ============================================
 // 示例 4: 协议切换
 // ============================================
 async function example4_ProtocolSwitch() {
-  console.log('=== 示例 4: 协议切换 ===');
+  logger.info('示例 4: 协议切换');
 
   // const service = initForNewServer('localhost', 8082, 'websocket')
 
@@ -147,7 +151,7 @@ async function example4_ProtocolSwitch() {
   // await service.switchProtocol('websocket')
   // console.log('最终协议:', service.getCurrentProtocol())
 
-  console.log('统一通信服务未实现');
+  logger.info('统一通信服务未实现');
 }
 
 // ============================================
@@ -169,23 +173,23 @@ class CarpTMSApp {
     // })
 
     // this.setupEventHandlers()
-    console.log('统一通信服务未实现');
+    logger.info('统一通信服务未实现');
   }
 
   // private setupEventHandlers() {
   //   // 监听连接状态
   //   this.service.on('connected', () => {
-  //     console.log('应用: 服务器已连接')
+  //     logger.info('应用: 服务器已连接')
   //     // 可以在这里显示连接状态UI
   //   })
 
   //   this.service.on('disconnected', () => {
-  //     console.warn('应用: 服务器已断开')
+  //     logger.warn('应用: 服务器已断开')
   //     // 可以在这里显示离线状态UI
   //   })
 
   //   this.service.on('error', (error) => {
-  //     console.error('应用: 连接错误', error)
+  //     logger.error('应用: 连接错误', error)
   //     // 可以在这里显示错误提示
   //   })
 
@@ -198,22 +202,22 @@ class CarpTMSApp {
   // private handleServerMessage(message: CommunicationMessage) {
   //   switch (message.type) {
   //     case 'vehicle_update':
-  //       console.log('车辆更新:', message.payload)
+  //       logger.info('车辆更新:', message.payload)
   //       // 更新车辆列表UI
   //       break
 
   //     case 'alert':
-  //       console.log('告警:', message.payload)
+  //       logger.info('告警:', message.payload)
   //       // 显示告警通知
   //       break
 
   //     case 'device_status':
-  //       console.log('设备状态:', message.payload)
+  //       logger.info('设备状态:', message.payload)
   //       // 更新设备状态
   //       break
 
   //     default:
-  //       console.log('未知消息类型:', message.type)
+  //       logger.info('未知消息类型:', message.type)
   //   }
   // }
 
@@ -226,11 +230,11 @@ class CarpTMSApp {
       //   payload: { username, password }
       // })
 
-      // console.log('登录响应:', response)
+      // logger.info('登录响应:', response)
       // return response
       throw new Error('统一通信服务未实现');
     } catch (error) {
-      console.error('登录失败:', error);
+      logger.error('登录失败:', error);
       throw error;
     }
   }
@@ -244,11 +248,11 @@ class CarpTMSApp {
       //   payload: {}
       // })
 
-      // console.log('车辆列表:', response)
+      // logger.info('车辆列表:', response)
       // return response
       throw new Error('统一通信服务未实现');
     } catch (error) {
-      console.error('获取车辆列表失败:', error);
+      logger.error('获取车辆列表失败:', error);
       throw error;
     }
   }
@@ -266,11 +270,11 @@ class CarpTMSApp {
       //   }
       // })
 
-      // console.log('命令响应:', response)
+      // logger.info('命令响应:', response)
       // return response
       throw new Error('统一通信服务未实现');
     } catch (error) {
-      console.error('发送命令失败:', error);
+      logger.error('发送命令失败:', error);
       throw error;
     }
   }

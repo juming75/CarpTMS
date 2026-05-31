@@ -305,14 +305,18 @@ impl FinanceRepository for FinanceRepositoryImpl {
         &self,
         invoice: FinanceInvoiceCreate,
     ) -> Result<FinanceInvoice, anyhow::Error> {
-        // 检查发票号是否已存在
+        let mut tx = self.db.begin().await.map_err(|e| {
+            anyhow::anyhow!("Failed to begin transaction: {}", e)
+        })?;
+
         let existing_count: i64 =
             sqlx::query_scalar("SELECT COUNT(*) FROM finance_invoices WHERE invoice_number = $1")
                 .bind(&invoice.invoice_number)
-                .fetch_one(&*self.db)
+                .fetch_one(&mut *tx)
                 .await?;
 
         if existing_count > 0 {
+            tx.rollback().await?;
             return Err(anyhow::anyhow!("Invoice number already exists"));
         }
 
@@ -325,8 +329,12 @@ impl FinanceRepository for FinanceRepositoryImpl {
         .bind(invoice.amount)
         .bind(invoice.invoice_date)
         .bind(invoice.description)
-        .fetch_one(&*self.db)
+        .fetch_one(&mut *tx)
         .await?;
+
+        tx.commit().await.map_err(|e| {
+            anyhow::anyhow!("Failed to commit transaction: {}", e)
+        })?;
 
         Self::parse_invoice_row(row)
     }
@@ -336,17 +344,21 @@ impl FinanceRepository for FinanceRepositoryImpl {
         invoice_id: i32,
         invoice: FinanceInvoiceUpdate,
     ) -> Result<Option<FinanceInvoice>, anyhow::Error> {
-        // 检查发票号是否已被其他发票使用
+        let mut tx = self.db.begin().await.map_err(|e| {
+            anyhow::anyhow!("Failed to begin transaction: {}", e)
+        })?;
+
         if let Some(ref invoice_number) = invoice.invoice_number {
             let existing_count: i64 = sqlx::query_scalar(
                 "SELECT COUNT(*) FROM finance_invoices WHERE invoice_number = $1 AND invoice_id != $2"
             )
             .bind(invoice_number)
             .bind(invoice_id)
-            .fetch_one(&*self.db)
+            .fetch_one(&mut *tx)
             .await?;
 
             if existing_count > 0 {
+                tx.rollback().await?;
                 return Err(anyhow::anyhow!("Invoice number already exists"));
             }
         }
@@ -366,8 +378,12 @@ impl FinanceRepository for FinanceRepositoryImpl {
         .bind(invoice.invoice_date)
         .bind(invoice.description)
         .bind(invoice_id)
-        .fetch_optional(&*self.db)
+        .fetch_optional(&mut *tx)
         .await?;
+
+        tx.commit().await.map_err(|e| {
+            anyhow::anyhow!("Failed to commit transaction: {}", e)
+        })?;
 
         let updated = row.map(Self::parse_invoice_row).transpose()?;
         Ok(updated)

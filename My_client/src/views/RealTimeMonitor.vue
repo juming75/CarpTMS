@@ -122,7 +122,7 @@
 
 <script setup lang="ts">
 // @ts-nocheck
-import { ref, onMounted, onUnmounted, nextTick, watch } from 'vue';
+import { ref, onMounted, onUnmounted, nextTick, watch, onErrorCaptured } from 'vue';
 import { ArrowUp, ArrowDown, Van, Loading } from '@element-plus/icons-vue';
 import { ElMessage } from 'element-plus';
 import { Map } from 'ol';
@@ -138,6 +138,8 @@ import { Style, Circle, Fill, Stroke } from 'ol/style';
 import api from '@/api';
 import { throttle, debounce, MemoryMonitor } from '@/utils/performance';
 import { getTiandituVecUrl, getTiandituCvaUrl } from '@/utils/mapConfig';
+import { logger } from '@/utils/logger';
+import { logService } from '@/services/logService';
 
 
 // 面板控制
@@ -150,6 +152,16 @@ const loading = ref(true);
 const mapContainer = ref<HTMLElement | null>(null);
 const mapInstance = ref<Map | null>(null);
 const nodeLayer = ref<VectorLayer | null>(null);
+
+onErrorCaptured((err, instance, info) => {
+  logger.error('[RealTimeMonitor] Component error:', err);
+  logService.error('[RealTimeMonitor] Component error captured', {
+    errorMessage: err.message,
+    componentName: instance?.$options?.name || 'Unknown',
+    info,
+  }, err);
+  return false;
+});
 
 // 后端车辆数据类型
 interface BackendVehicle {

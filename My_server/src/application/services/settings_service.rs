@@ -3,6 +3,15 @@
 //! Encapsulates all SQL for system settings, removing direct DB access from routes.
 
 use serde::{Deserialize, Serialize};
+
+pub struct AuditContext {
+    pub user_id: Option<i32>,
+    pub setting_type: String,
+    pub old_value: Option<serde_json::Value>,
+    pub new_value: Option<serde_json::Value>,
+    pub ip_address: Option<String>,
+    pub user_agent: Option<String>,
+}
 use sqlx::{PgPool, Row};
 use utoipa::ToSchema;
 
@@ -102,6 +111,61 @@ impl SettingsApplicationService {
         Ok(settings)
     }
 
+    pub async fn update_settings_with_audit(
+        &self,
+        settings: SystemSettings,
+        ctx: &AuditContext,
+    ) -> AppResult<SystemSettings> {
+        let mut tx = self.pool.begin().await.map_err(|e| {
+            crate::errors::AppError::db_error("Failed to begin transaction", Some(&e.to_string()))
+        })?;
+
+        let settings_json = serde_json::json!({
+            "server_url": settings.server_url,
+            "sync_interval": settings.sync_interval,
+            "auto_sync": settings.auto_sync,
+            "home_page_name": settings.home_page_name
+        });
+
+        sqlx::query(
+            "INSERT INTO system_settings (setting_key, setting_value, updated_at)
+             VALUES ($1, $2, NOW())
+             ON CONFLICT (setting_key)
+             DO UPDATE SET setting_value = $2, updated_at = NOW()",
+        )
+        .bind("system_config")
+        .bind(&settings_json)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| {
+            crate::errors::AppError::db_error("Failed to update settings", Some(&e.to_string()))
+        })?;
+
+        sqlx::query(
+            "INSERT INTO audit_logs (user_id, action_type, resource_type, resource_id, old_value, new_value, ip_address, user_agent)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)"
+        )
+        .bind(ctx.user_id)
+        .bind("UPDATE")
+        .bind(format!("SETTING_{}", ctx.setting_type.to_uppercase()))
+        .bind(None::<i32>)
+        .bind(&ctx.old_value)
+        .bind(&ctx.new_value)
+        .bind(&ctx.ip_address)
+        .bind(&ctx.user_agent)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| {
+            crate::errors::AppError::db_error("Failed to insert audit log", Some(&e.to_string()))
+        })?;
+
+        tx.commit().await.map_err(|e| {
+            crate::errors::AppError::db_error("Failed to commit transaction", Some(&e.to_string()))
+        })?;
+
+        Ok(settings)
+    }
+
     pub async fn get_communication_settings(&self) -> AppResult<CommunicationSettings> {
         // 检查表是否存在
         let table_exists = sqlx::query_scalar::<_, bool>(
@@ -167,6 +231,65 @@ impl SettingsApplicationService {
         .bind(settings_json)
         .execute(&self.pool)
         .await;
+
+        Ok(settings)
+    }
+
+    pub async fn update_communication_settings_with_audit(
+        &self,
+        settings: CommunicationSettings,
+        ctx: &AuditContext,
+    ) -> AppResult<CommunicationSettings> {
+        let mut tx = self.pool.begin().await.map_err(|e| {
+            crate::errors::AppError::db_error("Failed to begin transaction", Some(&e.to_string()))
+        })?;
+
+        let settings_json = serde_json::json!({
+            "server_ip": settings.server_ip,
+            "server_port": settings.server_port,
+            "heartbeat_interval": settings.heartbeat_interval,
+            "timeout": settings.timeout,
+            "reconnect_count": settings.reconnect_count,
+            "protocol": settings.protocol,
+            "compression": settings.compression,
+            "encryption": settings.encryption
+        });
+
+        sqlx::query(
+            "INSERT INTO system_settings (setting_key, setting_value, updated_at)
+             VALUES ($1, $2, NOW())
+             ON CONFLICT (setting_key)
+             DO UPDATE SET setting_value = $2, updated_at = NOW()",
+        )
+        .bind("communication_config")
+        .bind(&settings_json)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| {
+            crate::errors::AppError::db_error("Failed to update communication settings", Some(&e.to_string()))
+        })?;
+
+        sqlx::query(
+            "INSERT INTO audit_logs (user_id, action_type, resource_type, resource_id, old_value, new_value, ip_address, user_agent)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)"
+        )
+        .bind(ctx.user_id)
+        .bind("UPDATE")
+        .bind(format!("SETTING_{}", ctx.setting_type.to_uppercase()))
+        .bind(None::<i32>)
+        .bind(&ctx.old_value)
+        .bind(&ctx.new_value)
+        .bind(&ctx.ip_address)
+        .bind(&ctx.user_agent)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| {
+            crate::errors::AppError::db_error("Failed to insert audit log", Some(&e.to_string()))
+        })?;
+
+        tx.commit().await.map_err(|e| {
+            crate::errors::AppError::db_error("Failed to commit transaction", Some(&e.to_string()))
+        })?;
 
         Ok(settings)
     }

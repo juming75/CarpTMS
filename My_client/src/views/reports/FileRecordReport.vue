@@ -71,6 +71,7 @@
 import { ref, onMounted } from 'vue';
 import { ElMessage } from 'element-plus';
 import api from '@/api';
+import { logger } from '@/utils/logger';
 
 const searchForm = ref({
   dateRange: null as [Date, Date] | null,
@@ -153,7 +154,7 @@ const exportReport = async () => {
 };
 
 const viewFile = (row: Record<string, unknown>) => {
-  console.debug('查看文件:', row);
+  logger.debug('查看文件:', row);
   ElMessage.info('查看文件功能开发中');
 };
 

@@ -314,17 +314,23 @@ impl OrderRepository for PgOrderRepository {
 
     /// 删除订单
     async fn delete_order(&self, order_id: i32) -> Result<bool, anyhow::Error> {
-        // 先删除相关的订单项
-        let _item_result = sqlx::query(r#"DELETE FROM order_items WHERE order_id = $1"#)
+        let mut tx = self.pool.begin().await.map_err(|e| {
+            anyhow::anyhow!("Failed to begin transaction: {}", e)
+        })?;
+
+        sqlx::query(r#"DELETE FROM order_items WHERE order_id = $1"#)
             .bind(order_id)
-            .execute(&*self.pool)
+            .execute(&mut *tx)
             .await?;
 
-        // 再删除订单
         let order_result = sqlx::query(r#"DELETE FROM orders WHERE order_id = $1"#)
             .bind(order_id)
-            .execute(&*self.pool)
+            .execute(&mut *tx)
             .await?;
+
+        tx.commit().await.map_err(|e| {
+            anyhow::anyhow!("Failed to commit transaction: {}", e)
+        })?;
 
         Ok(order_result.rows_affected() > 0)
     }

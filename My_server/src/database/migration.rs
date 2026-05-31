@@ -22,11 +22,11 @@ use sqlx::PgPool;
 /// 存量迁移文件若未重命名（如 `01_create.sql`），`sqlx::migrate!` 会在编译时报错，
 /// 此时请运行 `scripts/rename_migrations.ps1` 修正文件名。
 ///
-/// 迁移失败不会阻塞服务启动，但会记录严重告警。
+/// 生产环境（APP_ENV=production）下迁移失败将阻止服务启动；
+/// 非生产环境仅记录告警并继续运行。
 pub async fn run_migrations(pool: &PgPool) -> Result<(), Box<dyn std::error::Error>> {
     info!("开始执行数据库迁移检查...");
 
-    // 迁移文件路径相对于 Cargo.toml 所在目录（My_server/）
     match sqlx::migrate!().run(pool).await {
         Ok(_) => {
             info!("数据库迁移检查完成");
@@ -40,6 +40,18 @@ pub async fn run_migrations(pool: &PgPool) -> Result<(), Box<dyn std::error::Err
                     "迁移文件名不符合 sqlx 格式。请运行: `cd My_server && .\\scripts\\rename_migrations.ps1`"
                 );
             }
+
+            let is_production = std::env::var("APP_ENV")
+                .map(|v| v == "production" || v == "prod")
+                .unwrap_or(false);
+
+            if is_production {
+                panic!(
+                    "FATAL: 数据库迁移失败，生产环境无法启动: {}",
+                    msg
+                );
+            }
+
             warn!("服务将以当前数据库状态继续运行，可能有 Schema 不匹配风险");
             Err(Box::new(e))
         }

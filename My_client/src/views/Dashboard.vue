@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="dashboard">
     <!-- 页面标题 -->
     <div class="dashboard-header">
@@ -205,9 +205,11 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue';
+import { ref, onMounted, onErrorCaptured } from 'vue';
 import { monitoringApi } from '@/api';
 import api from '@/api';
+import { logger } from '@/utils/logger';
+import { logService } from '@/services/logService';
 
 // 统计数据类型
 interface StatsData {
@@ -264,6 +266,16 @@ interface SwitchingHistoryItem {
 const monitoringStatus = ref<MonitoringStatus | null>(null);
 const switchingHistory = ref<SwitchingHistoryItem[]>([]);
 const monitoringLoading = ref(false);
+
+onErrorCaptured((err, instance, info) => {
+  logger.error('[Dashboard] Component error:', err);
+  logService.error('[Dashboard] Component error captured', {
+    errorMessage: err.message,
+    componentName: instance?.$options?.name || 'Unknown',
+    info,
+  }, err);
+  return false;
+});
 
 const fetchMonitoringStatus = async () => {
   monitoringLoading.value = true;

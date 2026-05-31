@@ -205,40 +205,32 @@ export class UserServiceV2 {
  * 在 main.ts 中替换原有的兼容层初始化代码
  */
 export async function setupCompatibilityLayerV2(): Promise<void> {
-  console.log('=== 开始初始化兼容层 V2 ===');
+  logService.info('开始初始化兼容层 V2');
 
-  // 初始化兼容层 V2
   const success = await initializeApiCompatibilityLayerV2();
 
   if (success) {
-    console.log('✅ 兼容层 V2 初始化成功');
-
-    // 可以在这里添加额外的初始化逻辑
-    // 例如：预加载车辆数据、初始化 WebSocket 等
-
-    console.log('✅ 兼容层 V2 已就绪');
+    logService.info('兼容层 V2 初始化成功');
+    logService.info('兼容层 V2 已就绪');
   } else {
-    console.warn('⚠️ 兼容层 V2 初始化失败，将使用降级模式');
-    // 可以在这里回退到旧版兼容层或降级服务
+    logService.warn('兼容层 V2 初始化失败，将使用降级模式');
   }
 
-  console.log('=== 兼容层 V2 初始化完成 ===');
+  logService.info('兼容层 V2 初始化完成');
 }
 
 // 导出全局函数，便于在浏览器控制台测试
 (window as unknown as Record<string, unknown>).testCompatibilityLayerV2 = async () => {
   try {
-    console.log('🧪 开始测试兼容层 V2');
+    logService.info('开始测试兼容层 V2');
 
-    // 测试登录
     const loginResult = await UserServiceV2.login('ED', '888888');
-    console.log('✅ 登录测试:', loginResult);
+    logService.info('登录测试:', { result: loginResult });
 
-    // 测试获取车辆列表
     const vehicles = await VehicleServiceV2.getVehicles();
-    console.log('✅ 车辆列表测试:', vehicles);
+    logService.info('车辆列表测试:', { result: vehicles });
 
-    console.log('🎉 所有测试通过！');
+    logService.info('所有测试通过');
 
     return {
       success: true,
@@ -246,7 +238,7 @@ export async function setupCompatibilityLayerV2(): Promise<void> {
       vehicles,
     };
   } catch (error) {
-    console.error('❌ 测试失败:', error);
+    logService.error('测试失败:', { error: error instanceof Error ? error.message : String(error) });
     return {
       success: false,
       error: error instanceof Error ? error.message : String(error),
