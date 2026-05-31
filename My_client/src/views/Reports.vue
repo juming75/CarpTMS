@@ -1,4 +1,4 @@
-﻿/* global Blob */
+/* global Blob */
 <template>
   <div class="reports">
     <!-- 显示子路由内容 -->

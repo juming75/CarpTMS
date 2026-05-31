@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿<template>
+<template>
   <div class="driver-management">
     <div class="driver-header">
       <h2>司机管理</h2>

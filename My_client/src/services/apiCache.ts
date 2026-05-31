@@ -1,4 +1,4 @@
-﻿import type { AxiosRequestConfig } from 'axios';
+import type { AxiosRequestConfig } from 'axios';
 
 // 缓存条目类型定义
 interface CacheItem<T> {

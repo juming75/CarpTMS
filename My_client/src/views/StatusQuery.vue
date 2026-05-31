@@ -1,4 +1,4 @@
-﻿/* global Blob */
+/* global Blob */
 <template>
   <div class="status-query">
     <el-card>

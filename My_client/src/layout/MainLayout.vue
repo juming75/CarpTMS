@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <el-container class="main-layout">
     <!-- 顶部导航栏 -->
     <el-header class="top-header">

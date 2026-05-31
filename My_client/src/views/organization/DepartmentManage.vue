@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="department-manage">
     <el-card>
       <template #header>

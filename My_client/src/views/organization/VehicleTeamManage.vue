@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="vehicle-team-manage">
     <el-card>
       <template #header>

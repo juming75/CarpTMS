@@ -1,4 +1,4 @@
-﻿import type { Vehicle } from '@/types';
+import type { Vehicle } from '@/types';
 
 // 本地存储键名常量
 const STORAGE_KEYS = {

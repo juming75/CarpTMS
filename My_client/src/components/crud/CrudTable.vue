@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="crud-table">
     <div class="table-header" v-if="showHeader">
       <span>{{ title }}</span>

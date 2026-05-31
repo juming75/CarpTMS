@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="map-window">
     <!-- 顶部标题栏 -->
     <div class="top-header">

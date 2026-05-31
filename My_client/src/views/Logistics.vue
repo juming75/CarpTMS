@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="logistics-tracking">
     <div class="logistics-header">
       <h2>物流跟踪</h2>

@@ -1,4 +1,4 @@
-﻿import { api } from './config';
+import { api } from './config';
 import type { ApiResponse, Vehicle } from '@/types';
 
 // ====== 车辆管理 API ======

@@ -1,4 +1,4 @@
-﻿// 监控服务
+// 监控服务
 // 集成性能监控、错误监控和用户行为监控
 /* global PerformanceEntry, RequestInit, PerformanceNavigationTiming, PerformancePaintTiming, MouseEvent, SubmitEvent, HTMLFormElement */
 

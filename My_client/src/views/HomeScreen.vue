@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="home-screen">
     <!-- 页面标题 -->
     <div class="screen-header">

@@ -1,4 +1,4 @@
-﻿// 日志级别类型
+// 日志级别类型
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error' | 'fatal';
 
 // 日志上下文类型

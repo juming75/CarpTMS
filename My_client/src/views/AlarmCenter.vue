@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="alarm-center">
     <!-- 顶部标题和统计 -->
     <div class="header-section">

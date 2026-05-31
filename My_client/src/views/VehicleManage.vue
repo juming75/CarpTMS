@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="vehicle-manage">
     <el-card>
       <!-- 工具栏 -->

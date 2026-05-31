@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <el-config-provider :locale="zhCn">
     <div id="app">
       <router-view />

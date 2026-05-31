@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="track-playback-container">
     <el-page-header @back="$router.back()" content="轨迹回放"></el-page-header>
 

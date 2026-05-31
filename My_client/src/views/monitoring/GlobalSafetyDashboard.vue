@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="global-dashboard">
     <!-- 顶部标题 -->
     <div class="dashboard-header">

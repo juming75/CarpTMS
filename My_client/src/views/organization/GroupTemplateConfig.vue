@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="group-template-config">
     <div class="page-header">
       <h2>组织模板配置</h2>

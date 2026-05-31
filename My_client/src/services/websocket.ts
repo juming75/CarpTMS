@@ -1,4 +1,4 @@
-﻿/* global Event, MessageEvent, CloseEvent, WebSocket */
+/* global Event, MessageEvent, CloseEvent, WebSocket */
 // 导入日志服务
 import { logService } from './logService';
 

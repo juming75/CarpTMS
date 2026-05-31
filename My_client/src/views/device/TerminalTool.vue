@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="terminal-tool-container">
     <!-- 页面标题 -->
     <h1 class="page-title">终端工具管理</h1>

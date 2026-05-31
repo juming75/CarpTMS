@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <!-- ====== 后端服务状态概览 ====== -->
   <el-card style="margin-bottom: 20px">
     <template #header>

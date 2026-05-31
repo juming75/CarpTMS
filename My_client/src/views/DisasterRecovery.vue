@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="disaster-recovery">
     <el-card class="status-card">
       <template #header>

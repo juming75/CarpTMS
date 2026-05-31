@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="area-statistics-report">
     <el-card shadow="hover">
       <template #header>

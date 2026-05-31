@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="fleet-job-report">
     <el-card shadow="hover">
       <template #header>

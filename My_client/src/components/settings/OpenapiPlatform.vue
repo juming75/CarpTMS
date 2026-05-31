@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <el-card style="margin-top: 20px">
     <template #header>
       <div class="card-header">

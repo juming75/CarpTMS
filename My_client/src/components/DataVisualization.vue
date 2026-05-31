@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="data-visualization">
     <el-row :gutter="20">
       <!-- 统计卡片 -->

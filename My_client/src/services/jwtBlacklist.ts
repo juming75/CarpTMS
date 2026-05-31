@@ -1,4 +1,4 @@
-﻿interface BlacklistedToken {
+interface BlacklistedToken {
   token: string;
   expiresAt: number;
   blacklistedAt: number;

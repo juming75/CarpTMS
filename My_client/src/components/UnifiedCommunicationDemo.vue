@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="unified-communication-demo">
     <el-card>
       <template #header>

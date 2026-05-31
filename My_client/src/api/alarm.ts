@@ -1,4 +1,4 @@
-﻿import { api } from './config';
+import { api } from './config';
 import type { ApiResponse, Alarm } from '@/types';
 
 // ====== 报警 API ======

@@ -1,4 +1,4 @@
-﻿import { api } from './config';
+import { api } from './config';
 import type { ApiResponse, Order } from '@/types';
 
 export const orderApi = {

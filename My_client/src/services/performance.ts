@@ -1,4 +1,4 @@
-﻿// 性能监控和优化工具
+// 性能监控和优化工具
 import { logger } from '@/utils/logger';
 
 // 获取性能时间戳的兼容方法
