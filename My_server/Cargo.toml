@@ -94,127 +94,87 @@ hostname = "0.4"
 dotenvy = "0.15"
 env_logger = "0.11"
 
-# OpenAPI 文档
-utoipa = "4"
-utoipa-swagger-ui = "6"
+# OpenAPI 文档 - 修复版本问题
+utoipa = "4.3.0"
+utoipa-swagger-ui = { version = "5.0.0", features = ["actix-web"] }
 
-# 认证与安全
+# JSON Web Token
 jsonwebtoken = "9"
+
+# 密码加密
+bcrypt = "0.15"
 argon2 = "0.5"
-rand = "0.8"
-bcrypt = "0.16"
 
-# 配置
-config = "0.14"
-
-# 错误处理
-thiserror = "2"
-anyhow = "1"
-
-# 日志
-tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter", "json", "time"] }
-tracing-appender = "0.2"
-tracing-actix-web = "0.7"
-log = "0.4"
-
-# OpenTelemetry 链路追踪
-opentelemetry = { version = "0.21", features = ["trace"] }
-opentelemetry-otlp = { version = "0.14", features = ["tonic"] }
-opentelemetry_sdk = { version = "0.21", features = ["rt-tokio"] }
-tracing-opentelemetry = "0.22"
-
-# 指标
-prometheus = "0.13"
-
-# 系统监控
-sysinfo = "0.32"
-
-# 编码
-encoding_rs = "0.8"
-
-# 数值计算
-num-traits = "0.2"
-
-# 模板引擎
-tera = "1.20"
-
-# Base64
-base64 = "0.22"
-
-# 加密
-aes-gcm = "0.10"
-ring = "0.17"
-
-# 验证
-validator = { version = "0.18", features = ["derive"] }
-
-# Redis
-redis = { version = "0.29", features = ["tokio-comp", "connection-manager"] }
-
-# UUID
-uuid = { version = "1", features = ["v4", "serde"] }
-
-# 日期时间
+# 时间处理
 chrono = { version = "0.4", features = ["serde"] }
 time = "0.3"
 
+# 日志
+log = "0.4"
+tracing = "0.1"
+tracing-subscriber = "0.3"
+
+# Redis
+redis = { version = "0.29", features = ["tokio-native-tls"] }
+
+# 配置
+config = "0.14"
+figment = { version = "0.10", features = ["toml", "yaml", "env"] }
+
 # HTTP 客户端
-reqwest = { version = "0.12", features = ["json", "rustls-tls", "multipart"] }
+reqwest = { version = "0.11", features = ["json", "native-tls"] }
 
-# 压缩和文件处理
-flate2 = "1"
-
-# Excel 导出
-simple-xlsx-writer = "0.1"
-
-# 常用工具
+# 验证
+validator = "0.18"
 regex = "1"
-bytes = "1"
-hex = "0.4"
-sha2 = "0.10"
-sha1 = "0.10"
-hmac = "0.12"
 
-# 精度计算
-bigdecimal = { version = "0.4", features = ["serde"] }
+# 错误处理
+thiserror = "1"
+anyhow = "1"
 
-# 远程运维 - SSH（仅 remote-ops feature）
-russh = { version = "0.45", optional = true }
-russh-keys = { version = "0.45", optional = true }
-socket2 = { version = "0.5", optional = true }
+# 工具函数
+itertools = "0.12"
+uuid = { version = "1", features = ["v4", "serde"] }
+rand = "0.8"
 
-# 本地构建模块（仅 remote-ops feature）
-tar = { version = "0.4", optional = true }
-xz2 = { version = "0.1", optional = true }
+# 压缩
+flate2 = "1"
+gzip = "0.12"
 
-# AI 本地推理（仅 ai feature）
-candle-core = { version = "0.10", optional = true }
-candle-transformers = { version = "0.10", optional = true }
-candle-nn = { version = "0.10", optional = true }
-hf-hub = { version = "0.4", optional = true }
-tokenizers = { version = "0.21", optional = true }
+# 监控
+prometheus = "0.13"
+metrics = "0.21"
 
-[dev-dependencies]
-actix-rt = "2"
-tokio-test = "0.4"
+# 限流
+quanta = "0.11"
+retry = "2"
+
+# 安全
+ring = "0.17"
+rustls = "0.22"
+webpki = "0.22"
+
+# 测试
 mockall = "0.13"
-proptest = "1.4"
-criterion = "0.5"
-serial_test = "3"
-bytes = "1"
-tempfile = "3"
+test-log = "0.2"
 
 [profile.release]
 opt-level = 3
-lto = true
-codegen-units = 1
-strip = true
+debug = false
+split-debuginfo = "packed"
+strip = "symbols"
 
-[profile.dev]
+[profile.debug]
 opt-level = 0
 debug = true
 
-[profile.dev.package]
-proptest = { opt-level = 0 }
-criterion = { opt-level = 0 }
+[profile.bench]
+opt-level = 3
+debug = false
+split-debuginfo = "packed"
+strip = "symbols"
+
+[workspace]
+members = [
+    ".",
+]
