@@ -121,7 +121,6 @@
 </template>
 
 <script setup lang="ts">
-// @ts-nocheck
 import { ref, onMounted, onUnmounted, nextTick, watch, onErrorCaptured } from 'vue';
 import { ArrowUp, ArrowDown, Van, Loading } from '@element-plus/icons-vue';
 import { ElMessage } from 'element-plus';

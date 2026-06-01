@@ -191,9 +191,9 @@
 </template>
 
 <script setup lang="ts">
-// @ts-nocheck
 import { ref, reactive, onMounted } from 'vue';
-import { ElMessage, ElMessageBox, FormInstance } from 'element-plus';
+import { ElMessage, ElMessageBox } from 'element-plus';
+import type { FormInstance } from 'element-plus';
 import { Plus, Refresh, Search } from '@element-plus/icons-vue';
 import api from '@/api';
 

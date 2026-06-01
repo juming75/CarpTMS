@@ -11,7 +11,6 @@
 </template>
 
 <script setup lang="ts">
-// @ts-nocheck
 const props = defineProps<{
   // 对话框可见性
   visible: boolean;

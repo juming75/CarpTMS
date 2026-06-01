@@ -254,7 +254,6 @@
 </template>
 
 <script setup lang="ts">
-// @ts-nocheck
 import { ref, onMounted, onUnmounted, nextTick } from 'vue';
 // 按需导入ECharts核心模块和需要的图表类型
 import * as echarts from 'echarts/core';

@@ -128,7 +128,6 @@
 </template>
 
 <script setup lang="ts">
-// @ts-nocheck
 import { ref, watch } from 'vue';
 import type { LocationFormData, TypeMap } from '../../types/location';
 

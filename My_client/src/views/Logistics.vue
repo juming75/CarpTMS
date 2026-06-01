@@ -314,7 +314,6 @@
 </template>
 
 <script setup lang="ts">
-// @ts-nocheck
 import { ref, onMounted, onUnmounted } from 'vue';
 import { ElMessage } from 'element-plus';
 import { Search, Location, DocumentAdd, Download } from '@element-plus/icons-vue';

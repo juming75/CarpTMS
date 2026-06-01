@@ -188,7 +188,6 @@
 </template>
 
 <script setup lang="ts">
-// @ts-nocheck
 // 全局声明
 declare function btoa(str: string): string;
 declare function atob(str: string): string;

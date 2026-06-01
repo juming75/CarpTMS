@@ -94,7 +94,6 @@
 </template>
 
 <script setup lang="ts">
-// @ts-nocheck
 /* global fetch */
 import { ref, reactive, onMounted } from 'vue';
 import { ElMessage } from 'element-plus';

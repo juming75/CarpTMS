@@ -87,7 +87,6 @@
 </template>
 
 <script setup lang="ts">
-// @ts-nocheck - OpenLayers 类型定义不兼容，忽略类型检查
 import { ref, onMounted, onUnmounted, watch } from 'vue';
 import { ZoomIn, ZoomOut, Refresh, Van, Position, Location } from '@element-plus/icons-vue';
 // import type { Vehicle } from '@/types/vehicle' // 暂时注释，模块不存在

@@ -95,7 +95,6 @@
 </template>
 
 <script setup lang="ts">
-// @ts-nocheck
 import { ref, onMounted, onUnmounted, computed } from 'vue';
 import { initUnifiedCommunicationService } from '@/services/unifiedCommunicationService';
 import type { CommunicationMessage } from '@/services/unifiedCommunicationService';

@@ -301,7 +301,6 @@ const getStatusTagType = (status: OrderStatus) => {
 };
 
 // 后端订单数据类型
-// @ts-ignore
 interface BackendOrder {
   order_id: number;
   order_no: string;

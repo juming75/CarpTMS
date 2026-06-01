@@ -195,7 +195,6 @@
 </template>
 
 <script setup lang="ts">
-// @ts-nocheck
 import { ref, computed, onMounted, onUnmounted, defineAsyncComponent, nextTick } from 'vue';
 import { ElMessage, ElScrollbar } from 'element-plus';
 // 图标懒加载

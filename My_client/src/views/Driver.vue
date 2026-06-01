@@ -376,7 +376,6 @@
 </template>
 
 <script setup lang="ts">
-// @ts-nocheck
 import { ref, computed, onMounted } from 'vue';
 import { ElMessage } from 'element-plus';
 import { Plus, Edit, Delete, Search, Refresh, View, Check, Close } from '@element-plus/icons-vue';

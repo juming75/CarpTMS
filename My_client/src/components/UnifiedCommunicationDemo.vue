@@ -69,7 +69,6 @@
 </template>
 
 <script setup lang="ts">
-// @ts-nocheck
 import { ref, onMounted, onUnmounted } from 'vue';
 import { ElMessage } from 'element-plus';
 import type { CommunicationMessage } from '@/services/unifiedCommunicationService';
