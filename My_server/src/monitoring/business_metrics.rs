@@ -410,8 +410,13 @@ impl BusinessMetricsMonitor {
         let mut aggregations_guard = aggregations.write().await;
 
         let now = Utc::now();
-        let start_time = now - chrono::Duration::from_std(config.aggregation_interval)
-            .expect("aggregation interval out of range");
+        let start_time = match chrono::Duration::from_std(config.aggregation_interval) {
+            Ok(d) => now - d,
+            Err(e) => {
+                warn!("Aggregation interval out of range: {}, using default 5m", e);
+                now - chrono::Duration::minutes(5)
+            }
+        };
 
         for (metric_name, metric_config) in &config.metrics {
             if !metric_config.enabled {
@@ -442,7 +447,7 @@ impl BusinessMetricsMonitor {
                     AggregationType::Percentile(p) => {
                         let mut values: Vec<f64> = window_points.iter().map(|p| p.value).collect();
                         values.sort_by(|a, b| a.partial_cmp(b)
-                            .expect("NaN value encountered in percentile calculation"));
+                            .unwrap_or(std::cmp::Ordering::Equal));
                         
                         let index = ((p / 100.0) * (values.len() - 1) as f64) as usize;
                         values.get(index).copied().unwrap_or(0.0)
@@ -474,8 +479,13 @@ impl BusinessMetricsMonitor {
         metrics_data: &Arc<RwLock<HashMap<String, Vec<MetricPoint>>>>,
     ) -> Result<(), BusinessMetricsError> {
         let mut data = metrics_data.write().await;
-        let cutoff_time = Utc::now() - chrono::Duration::from_std(config.retention_period)
-            .expect("retention period out of range");
+        let cutoff_time = match chrono::Duration::from_std(config.retention_period) {
+            Ok(d) => Utc::now() - d,
+            Err(e) => {
+                warn!("Retention period out of range: {}, using default 30d", e);
+                Utc::now() - chrono::Duration::days(30)
+            }
+        };
 
         for points in data.values_mut() {
             points.retain(|p| p.timestamp > cutoff_time);

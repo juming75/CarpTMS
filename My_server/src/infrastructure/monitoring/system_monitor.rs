@@ -245,6 +245,7 @@ impl SystemMonitor {
                     tracing::warn!("System monitor: skipping unvalidated table name: {}", table);
                     continue;
                 }
+                // SAFETY: table name is validated against ALLOWED_TABLES whitelist and is_safe_identifier check above
                 let count_query = format!("SELECT COUNT(*) FROM {}", table);
                 if let Ok(count) = sqlx::query_scalar::<_, i64>(&count_query)
                     .fetch_one(&pool)

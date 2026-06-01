@@ -12,6 +12,7 @@
 //! let (sql, params) = builder.build_count();
 //! ```
 
+use tracing::warn;
 
 /// 安全的 SQL 查询构建器
 /// 
@@ -65,7 +66,7 @@ impl SafeQueryBuilder {
     pub fn add_where<T: Into<SafeParam>>(&mut self, column: &str, op: &str, value: T) -> &mut Self {
         // 验证列名
         if !self.is_column_allowed(column) {
-            log::warn!("SQL 安全警告：列名未在白名单中: {}", column);
+            warn!("SQL 安全警告：列名未在白名单中: {}", column);
             return self;
         }
 
@@ -105,7 +106,7 @@ impl SafeQueryBuilder {
                 format!("{} IS NULL", column)
             }
             _ => {
-                log::warn!("SQL 安全警告：不支持的操作符: {}", op);
+                warn!("SQL 安全警告：不支持的操作符: {}", op);
                 return self;
             }
         };

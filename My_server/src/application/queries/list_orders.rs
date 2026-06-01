@@ -132,7 +132,7 @@ impl QueryHandler<ListOrdersQuery, PagedResult<OrderDto>> for ListOrdersQueryHan
                 crate::errors::AppError::db_error(&format!("Failed to count orders: {}", e), None)
             })?;
 
-        // 查询数据
+        // SAFETY: table/column names are hardcoded, not from user input; LIMIT/OFFSET use parameterized placeholders
         let data_sql = format!(
             r#"SELECT 
                 order_id, order_no, vehicle_id, driver_id, customer_name, customer_phone,

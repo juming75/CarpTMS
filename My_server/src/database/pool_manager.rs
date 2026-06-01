@@ -2,7 +2,7 @@ use sqlx::postgres::PgPool;
 use std::sync::Arc;
 use tokio::sync::RwLock;
 use std::time::{Duration, Instant};
-use log::{info, debug};
+use tracing::{info, debug};
 
 // 连接池性能指标
 #[derive(Debug, Clone)]
@@ -184,20 +184,20 @@ pub async fn start_pool_monitoring(
         let mut total_active = 0;
         let mut total_idle = 0;
         
-        for _pool in pools.iter() {
-            // 注意:sqlx的PgPool没有直接暴露这些指标
-            // 这里我们使用模拟数据,实际项目中可能需要使用监控库或自定义实现
-            // 这里仅作为示例
-            total_active += 5; // 模拟值
-            total_idle += 10;  // 模拟值
+        for pool in pools.iter() {
+            let pool_size = pool.size() as u32;
+            let idle = pool.num_idle() as u32;
+            let active = pool_size.saturating_sub(idle);
+            total_active += active;
+            total_idle += idle;
         }
         
         // 创建指标
         let metrics = PoolMetrics {
             active_connections: total_active,
             idle_connections: total_idle,
-            connection_wait_time: Duration::from_millis(50), // 模拟值
-            query_execution_time: Duration::from_millis(100), // 模拟值
+            connection_wait_time: Duration::from_millis(0),
+            query_execution_time: Duration::from_millis(0),
             connection_errors: 0,
             last_updated: Instant::now(),
         };

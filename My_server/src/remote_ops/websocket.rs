@@ -5,6 +5,7 @@
 use actix::{Actor, ActorContext, AsyncContext, Running, StreamHandler};
 use actix_web::{web, HttpRequest, HttpResponse};
 use actix_web_actors::ws;
+use log::warn;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -18,14 +19,14 @@ use crate::remote_ops::ssh::SshConnectionManager;
 pub struct TerminalSession {
     pub session_id: Uuid,
     pub server_id: Uuid,
-    pub ssh_tx: Option<mpsc::UnboundedSender<String>>,
-    pub ssh_rx: Option<mpsc::UnboundedReceiver<String>>,
+    pub ssh_tx: Option<mpsc::Sender<String>>,
+    pub ssh_rx: Option<mpsc::Receiver<String>>,
     pub hb: Instant,
 }
 
 impl TerminalSession {
-    pub fn new(server_id: Uuid) -> (Self, mpsc::UnboundedSender<String>) {
-        let (tx, rx) = mpsc::unbounded_channel();
+    pub fn new(server_id: Uuid) -> (Self, mpsc::Sender<String>) {
+        let (tx, rx) = mpsc::channel(256);
         (
             Self {
                 session_id: Uuid::new_v4(),
@@ -72,14 +73,17 @@ impl StreamHandler<Result<ws::Message, ws::ProtocolError>> for TerminalSession {
                 self.hb = Instant::now();
             }
             Ok(ws::Message::Text(text)) => {
-                // 转发用户输入到 SSH
                 if let Some(tx) = &self.ssh_tx {
-                    let _ = tx.send(text.to_string());
+                    if let Err(e) = tx.try_send(text.to_string()) {
+                        warn!("Failed to send SSH text: channel full or closed ({})", e);
+                    }
                 }
             }
             Ok(ws::Message::Binary(bin)) => {
                 if let Some(tx) = &self.ssh_tx {
-                    let _ = tx.send(format!("{:?}", bin));
+                    if let Err(e) = tx.try_send(format!("{:?}", bin)) {
+                        warn!("Failed to send SSH binary: channel full or closed ({})", e);
+                    }
                 }
             }
             Ok(ws::Message::Close(reason)) => {

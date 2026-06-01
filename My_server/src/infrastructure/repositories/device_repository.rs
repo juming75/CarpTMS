@@ -35,6 +35,7 @@ impl DeviceRepository for PgDeviceRepository {
 
         if let Some(device_id) = &query.device_id {
             if !device_id.is_empty() {
+                // SAFETY: column name 'device_id' is hardcoded, not from user input
                 where_clauses.push(format!("device_id LIKE ${}", param_index));
                 params.push(format!("%{}%", device_id));
                 param_index += 1;
@@ -43,6 +44,7 @@ impl DeviceRepository for PgDeviceRepository {
 
         if let Some(device_name) = &query.device_name {
             if !device_name.is_empty() {
+                // SAFETY: column name 'device_name' is hardcoded, not from user input
                 where_clauses.push(format!("device_name LIKE ${}", param_index));
                 params.push(format!("%{}%", device_name));
                 param_index += 1;
@@ -51,6 +53,7 @@ impl DeviceRepository for PgDeviceRepository {
 
         if let Some(device_type) = &query.device_type {
             if !device_type.is_empty() {
+                // SAFETY: column name 'device_type' is hardcoded, not from user input
                 where_clauses.push(format!("device_type = ${}", param_index));
                 params.push(device_type.clone());
                 param_index += 1;
@@ -59,6 +62,7 @@ impl DeviceRepository for PgDeviceRepository {
 
         if let Some(manufacturer) = &query.manufacturer {
             if !manufacturer.is_empty() {
+                // SAFETY: column name 'manufacturer' is hardcoded, not from user input
                 where_clauses.push(format!("manufacturer LIKE ${}", param_index));
                 params.push(format!("%{}%", manufacturer));
                 param_index += 1;
@@ -66,19 +70,20 @@ impl DeviceRepository for PgDeviceRepository {
         }
 
         if let Some(status) = query.status {
+            // SAFETY: column name 'status' is hardcoded, not from user input
             where_clauses.push(format!("status = ${}", param_index));
             params.push(status.to_string());
             param_index += 1;
         }
 
-        // 构建完整查询
+        // SAFETY: conditions contain only hardcoded column names with parameterized placeholders
         let where_sql = if where_clauses.is_empty() {
             "".to_string()
         } else {
             format!("WHERE {}", where_clauses.join(" AND "))
         };
 
-        // 查询总记录数
+        // SAFETY: table name 'devices' is hardcoded, not from user input
         let count_query = format!("SELECT COUNT(*) FROM devices {}", where_sql);
         let mut count_sqlx_query = sqlx::query_scalar::<_, i64>(&count_query);
 
@@ -89,7 +94,7 @@ impl DeviceRepository for PgDeviceRepository {
 
         let total_count = count_sqlx_query.fetch_one(&*self.pool).await?;
 
-        // 查询分页数据 - 优化：使用明确的列名
+        // SAFETY: table/column names are hardcoded, not from user input; LIMIT/OFFSET use parameterized placeholders
         let data_query = format!(
             r#"
             SELECT 

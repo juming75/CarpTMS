@@ -29,6 +29,7 @@ impl OrganizationService {
         if let Some(name) = &query.name {
             if !name.is_empty() {
                 let safe_name = name.chars().take(100).collect::<String>();
+                // SAFETY: column name 'name' is hardcoded, not from user input
                 conditions.push(format!("name LIKE ${}", params.len() + 1));
                 params.push(format!("%{}%", safe_name));
             }
@@ -37,17 +38,20 @@ impl OrganizationService {
         if let Some(org_type) = &query.r#type {
             if !org_type.is_empty() {
                 let safe_type = org_type.chars().take(50).collect::<String>();
+                // SAFETY: column name 'type' is hardcoded, not from user input
                 conditions.push(format!("type = ${}", params.len() + 1));
                 params.push(safe_type);
             }
         }
 
+        // SAFETY: conditions contain only hardcoded column names with parameterized placeholders
         let where_clause = if conditions.is_empty() {
             String::new()
         } else {
             format!("WHERE {}", conditions.join(" AND "))
         };
 
+        // SAFETY: table name 'organizations' is hardcoded, not from user input
         let count_sql = format!("SELECT COUNT(*) FROM organizations {}", where_clause);
         let mut count_query = sqlx::query_scalar::<_, i64>(&count_sql);
         for param in &params {
@@ -57,14 +61,17 @@ impl OrganizationService {
             AppError::db_error(&format!("Failed to count organizations: {}", e), None)
         })?;
 
+        let limit_idx = params.len() + 1;
+        let offset_idx = params.len() + 2;
         let data_sql = format!(
-            "SELECT * FROM organizations {} ORDER BY create_time DESC LIMIT {} OFFSET {}",
-            where_clause, page_size, offset
+            "SELECT * FROM organizations {} ORDER BY create_time DESC LIMIT ${} OFFSET ${}",
+            where_clause, limit_idx, offset_idx
         );
         let mut data_query = sqlx::query(&data_sql);
         for param in &params {
             data_query = data_query.bind(param);
         }
+        data_query = data_query.bind(page_size).bind(offset);
 
         let rows = data_query.fetch_all(&self.pool).await.map_err(|e| {
             AppError::db_error(&format!("Failed to list organizations: {}", e), None)

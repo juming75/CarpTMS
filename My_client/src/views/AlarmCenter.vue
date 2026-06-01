@@ -358,6 +358,7 @@ echarts.use([
 ]);
 import { WarningFilled, Refresh } from '@element-plus/icons-vue';
 import { alarmApi } from '@/api';
+import { logger } from '@/utils/logger';
 
 // 统计数据
 const unhandledAlarms = ref(0);
@@ -528,7 +529,7 @@ const fetchAlarmData = async () => {
 
     ElMessage.success('报警数据加载成功');
   } catch (error) {
-    console.error('获取报警数据失败:', error);
+    logger.error('获取报警数据失败:', error);
     ElMessage.error('获取报警数据失败，请检查网络连接');
   }
 };
@@ -782,7 +783,7 @@ const handleSubmitProcess = async () => {
       quickProcessItems.value[quickIndex].count--;
     }
   } catch (error) {
-    console.error('处理报警失败:', error);
+    logger.error('处理报警失败:', error);
     ElMessage.error('处理报警失败，请重试');
   }
 };
@@ -835,7 +836,7 @@ const handleQuickProcess = (type: string) => {
 
         ElMessage.success(`已处理${count}条报警`);
       } catch (error) {
-        console.error('快速处理失败:', error);
+        logger.error('快速处理失败:', error);
         ElMessage.error('快速处理失败，请重试');
       }
     })
@@ -894,7 +895,7 @@ const handleBatchProcess = () => {
 
         ElMessage.success(`已处理${processedCount}条报警`);
       } catch (error) {
-        console.error('批量处理失败:', error);
+        logger.error('批量处理失败:', error);
         ElMessage.error('批量处理失败，请重试');
       }
     })

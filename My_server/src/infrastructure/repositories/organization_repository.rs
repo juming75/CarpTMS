@@ -89,11 +89,13 @@ impl OrganizationRepository for OrganizationRepositoryImpl {
             return Ok(vec![]);
         }
 
+        // SAFETY: placeholders are generated from unit_ids.len(), column name 'unit_id' is hardcoded
         let placeholders = (1..=unit_ids.len())
             .map(|i| format!("${}", i))
             .collect::<Vec<_>>()
             .join(", ");
 
+        // SAFETY: table/column names are hardcoded, not from user input
         let query = format!(
             r#"SELECT 
                 unit_id, 
@@ -140,24 +142,27 @@ impl OrganizationRepository for OrganizationRepositoryImpl {
         let mut params = vec![];
 
         if let Some(name) = &query.name {
+            // SAFETY: column name 'name' is hardcoded, not from user input
             let param_idx = params.len() + 1;
             where_clauses.push(format!("name LIKE ${}", param_idx));
             params.push(format!("%{}%", name));
         }
 
         if let Some(r#type) = &query.r#type {
+            // SAFETY: column name 'type' is hardcoded, not from user input
             let param_idx = params.len() + 1;
             where_clauses.push(format!("type = ${}", param_idx));
             params.push(r#type.clone());
         }
 
+        // SAFETY: conditions contain only hardcoded column names with parameterized placeholders
         let where_clause = if where_clauses.is_empty() {
             String::new()
         } else {
             format!("WHERE {}", where_clauses.join(" AND "))
         };
 
-        // 构建计数查询
+        // SAFETY: table name 'organizations' is hardcoded, not from user input
         let count_query = format!("SELECT COUNT(*) FROM organizations {}", where_clause);
 
         log::info!("Count query: {}", count_query);
@@ -175,9 +180,8 @@ impl OrganizationRepository for OrganizationRepositoryImpl {
                 AppError::db_error("Failed to count organizations", Some(&e.to_string()))
             })?;
 
-        // 构建分页查询
-        let param_count = params.len();
-        let limit_param = param_count + 1;
+        // SAFETY: table/column names are hardcoded, not from user input; LIMIT/OFFSET use parameterized placeholders
+        let limit_param = params.len() + 1;
         let offset_param = limit_param + 1;
 
         let pagination_query = format!(

@@ -4,6 +4,7 @@ use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use sqlx::Row;
 use std::sync::Arc;
+use tracing::info;
 
 /// 用户权限信息
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -39,7 +40,7 @@ impl PermissionHandler {
 
     /// 查询用户权限
     pub async fn query_user_permissions(&self, user_id: &str) -> Result<Option<UserPermissions>> {
-        log::info!("Querying user permissions: {}", user_id);
+        info!("Querying user permissions: {}", user_id);
 
         let user = sqlx::query(
             "SELECT user_id, user_name, real_name, permission, veh_group_list
@@ -67,7 +68,7 @@ impl PermissionHandler {
         veh_group_list: &str,
         update_by: &str,
     ) -> Result<()> {
-        log::info!(
+        info!(
             "Updating user permissions: {} -> permission={}, veh_group_list={}",
             user_id,
             permission,
@@ -91,7 +92,7 @@ impl PermissionHandler {
 
     /// 查询所有用户权限
     pub async fn query_all_user_permissions(&self) -> Result<Vec<UserPermissions>> {
-        log::info!("Querying all user permissions");
+        info!("Querying all user permissions");
 
         let users = sqlx::query(
             "SELECT user_id, user_name, real_name, permission, veh_group_list
@@ -121,7 +122,7 @@ impl PermissionHandler {
         &self,
         group_id: &str,
     ) -> Result<Option<GroupPermissions>> {
-        log::info!("Querying group permissions: {}", group_id);
+        info!("Querying group permissions: {}", group_id);
 
         let group = sqlx::query(
             "SELECT group_id, group_name, user_type, permission
@@ -169,7 +170,7 @@ impl PermissionHandler {
 
     /// 查询所有用户组权限
     pub async fn query_all_group_permissions(&self) -> Result<Vec<GroupPermissions>> {
-        log::info!("Querying all group permissions");
+        info!("Querying all group permissions");
 
         let groups = sqlx::query(
             "SELECT group_id, group_name, user_type, permission

@@ -11,7 +11,7 @@
 //! ```
 //! 重命名后首次运行会自动创建 `_sqlx_migrations` 表来追踪已应用的迁移。
 
-use log::{error, info, warn};
+use tracing::{error, info, warn};
 use sqlx::PgPool;
 
 /// 执行数据库迁移

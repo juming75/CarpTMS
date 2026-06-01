@@ -7,7 +7,7 @@
 use actix_web::{get, web, Error, HttpResponse};
 use bytes::Bytes;
 use futures_util::Stream;
-use log::{debug, info, warn};
+use tracing::{debug, info, warn};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::pin::Pin;

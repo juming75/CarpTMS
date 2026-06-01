@@ -2,7 +2,7 @@
 //!
 //! 包含 main.rs 中除核心初始化外的所有服务初始化逻辑
 
-use log::{info, warn};
+use tracing::{info, warn, error};
 use std::sync::Arc;
 #[cfg(feature = "ai")]
 use std::sync::Mutex;
@@ -161,14 +161,14 @@ pub async fn finalize_setup(
     let video_service = match crate::init::services::start_video_service().await {
         Ok(service) => service,
         Err(e) => {
-            log::warn!("Video service initialization failed: {}. Video features will be disabled.", e);
+            warn!("Video service initialization failed: {}. Video features will be disabled.", e);
             match crate::video::VideoService::new(crate::video::VideoConfig {
                 enabled: false,
                 ..Default::default()
             }) {
                 Ok(svc) => Arc::new(svc),
                 Err(fb_err) => {
-                    log::error!("Fallback video service also failed: {}", fb_err);
+                    error!("Fallback video service also failed: {}", fb_err);
                     return Err(format!("Video service unavailable: {}", fb_err).into());
                 }
             }
@@ -395,18 +395,18 @@ fn start_client_api_server() {
                         let mut server =
                             crate::gateway::client_api_server::ClientApiServer::new(addr, 1000);
                         if let Err(e) = server.start().await {
-                            log::error!("Client API server failed to start: {:?}", e);
+                            error!("Client API server failed to start: {:?}", e);
                             return;
                         }
                         server.run().await;
                     }
                     Err(e) => {
-                        log::error!("Failed to parse client API server address: {:?}", e);
+                        error!("Failed to parse client API server address: {:?}", e);
                     }
                 }
             }),
             Err(e) => {
-                log::error!("Failed to build tokio runtime: {:?}", e);
+                error!("Failed to build tokio runtime: {:?}", e);
             }
         }
     });
@@ -426,13 +426,13 @@ fn start_truck_scale_server(pool: sqlx::PgPool) {
                 let pool = Arc::new(pool);
                 let mut server = TruckScaleServer::new(config, pool);
                 if let Err(e) = server.start().await {
-                    log::error!("Truck Scale server failed to start: {:?}", e);
+                    error!("Truck Scale server failed to start: {:?}", e);
                     return;
                 }
                 info!("Truck Scale server running");
             }),
             Err(e) => {
-                log::error!("Failed to build tokio runtime for Truck Scale: {:?}", e);
+                error!("Failed to build tokio runtime for Truck Scale: {:?}", e);
             }
         }
     });

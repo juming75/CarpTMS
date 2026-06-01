@@ -2,7 +2,7 @@
 // 将 JT808 设备数据存储到数据库
 
 use chrono::{DateTime, Utc};
-use log::{debug, info};
+use tracing::{debug, info};
 use sqlx::postgres::PgPool;
 
 /// 位置数据元组类型 (用于批量插入)

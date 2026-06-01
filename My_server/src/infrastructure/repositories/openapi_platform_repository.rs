@@ -89,24 +89,27 @@ impl OpenapiPlatformRepository for OpenapiPlatformRepositoryImpl {
         let mut params = vec![];
 
         if let Some(name) = &query.name {
+            // SAFETY: column name 'name' is hardcoded, not from user input
             let param_idx = params.len() + 1;
             where_clauses.push(format!("name LIKE ${}", param_idx));
             params.push(format!("%{}%", name));
         }
 
         if let Some(status) = &query.status {
+            // SAFETY: column name 'status' is hardcoded, not from user input
             let param_idx = params.len() + 1;
             where_clauses.push(format!("status = ${}", param_idx));
             params.push(status.clone());
         }
 
+        // SAFETY: conditions contain only hardcoded column names with parameterized placeholders
         let where_clause = if where_clauses.is_empty() {
             String::new()
         } else {
             format!("WHERE {}", where_clauses.join(" AND "))
         };
 
-        // 构建计数查询
+        // SAFETY: table name 'openapi_platforms' is hardcoded, not from user input
         let count_query = format!("SELECT COUNT(*) FROM openapi_platforms {}", where_clause);
 
         // 执行计数查询
@@ -121,7 +124,7 @@ impl OpenapiPlatformRepository for OpenapiPlatformRepositoryImpl {
                 AppError::db_error("Failed to count openapi platforms", Some(&e.to_string()))
             })?;
 
-        // 构建分页查询
+        // SAFETY: table/column names are hardcoded, not from user input; LIMIT/OFFSET use parameterized placeholders
         let param_count = params.len();
         let limit_param = param_count + 1;
         let offset_param = limit_param + 1;

@@ -2,7 +2,7 @@
 //!
 //! 负责创建和配置所有应用服务
 
-use log::info;
+use tracing::{info, debug, error, warn};
 use std::sync::Arc;
 
 use crate::domain::use_cases::driver::{DriverRepository, DriverUseCases};
@@ -93,10 +93,10 @@ impl ApplicationState {
                 interval.tick().await;
                 match sqlx::query("SELECT 1").execute(health_pool.as_ref()).await {
                     Ok(_) => {
-                        log::debug!("[DB Health] Check passed");
+                        debug!("[DB Health] Check passed");
                     }
                     Err(e) => {
-                        log::error!("[DB Health] Check failed: {}", e);
+                        error!("[DB Health] Check failed: {}", e);
                     }
                 }
             }
@@ -125,7 +125,7 @@ impl ApplicationState {
 
                 tokio::spawn(async move {
                     if let Err(e) = service_clone.start().await {
-                        log::error!("Failed to start video service: {}", e);
+                        error!("Failed to start video service: {}", e);
                     }
                 });
 
@@ -133,7 +133,7 @@ impl ApplicationState {
                 Ok(service)
             }
             Err(e) => {
-                log::warn!(
+                warn!(
                     "Failed to initialize video service: {}. Video features will be disabled.",
                     e
                 );
@@ -144,7 +144,7 @@ impl ApplicationState {
                 }) {
                     Ok(service) => Ok(Arc::new(service)),
                     Err(create_err) => {
-                        log::error!(
+                        error!(
                             "Failed to create disabled video service: {}. Video service unavailable.",
                             create_err
                         );

@@ -13,25 +13,17 @@ use super::audio_queue::{AudioMessage, AudioQueueManager};
 
 /// 终端TCP连接信息
 pub struct TerminalConnection {
-    /// 设备ID
     pub device_id: String,
-    /// TCP写入通道（用于向终端发送音频）
-    pub writer: mpsc::UnboundedSender<Vec<u8>>,
-    /// 连接是否活跃
+    pub writer: mpsc::Sender<Vec<u8>>,
     pub is_active: bool,
 }
 
 /// 客户端WebSocket连接信息
 pub struct ClientConnection {
-    /// 客户端ID
     pub client_id: String,
-    /// 关联的设备ID
     pub device_id: String,
-    /// WebSocket写入通道（用于向客户端发送终端音频）
-    pub writer: mpsc::UnboundedSender<AudioMessage>,
-    /// 音频通道号
+    pub writer: mpsc::Sender<AudioMessage>,
     pub channel: u8,
-    /// 连接是否活跃
     pub is_active: bool,
 }
 
@@ -78,7 +70,7 @@ impl AudioForwarder {
     pub async fn register_terminal(
         &self,
         device_id: String,
-        writer: mpsc::UnboundedSender<Vec<u8>>,
+        writer: mpsc::Sender<Vec<u8>>,
     ) -> Result<(), String> {
         let connection = TerminalConnection {
             device_id: device_id.clone(),
@@ -86,8 +78,7 @@ impl AudioForwarder {
             is_active: true,
         };
 
-        // 注册到队列管理器
-        let (tx, rx) = mpsc::unbounded_channel();
+        let (tx, rx) = mpsc::channel(256);
         self.queue_manager.register_device(&device_id, tx).await?;
 
         // 保存连接
@@ -118,7 +109,7 @@ impl AudioForwarder {
         &self,
         client_id: String,
         device_id: String,
-        writer: mpsc::UnboundedSender<AudioMessage>,
+        writer: mpsc::Sender<AudioMessage>,
         channel: u8,
     ) -> Result<(), String> {
         let connection = ClientConnection {
@@ -129,8 +120,7 @@ impl AudioForwarder {
             is_active: true,
         };
 
-        // 注册到队列管理器
-        let (tx, rx) = mpsc::unbounded_channel();
+        let (tx, rx) = mpsc::channel(128);
         self.queue_manager.register_client(&client_id, tx).await?;
 
         // 保存连接
@@ -171,7 +161,7 @@ impl AudioForwarder {
     async fn start_terminal_audio_forwarding(
         &self,
         device_id: String,
-        mut receiver: mpsc::UnboundedReceiver<AudioMessage>,
+        mut receiver: mpsc::Receiver<AudioMessage>,
     ) {
         let terminal_connections = self.terminal_connections.clone();
         let stats = self.stats.clone();
@@ -187,8 +177,15 @@ impl AudioForwarder {
                     }
 
                     // 转发音频数据到终端（对应C++中的write_data）
-                    if terminal.writer.send(message.data.clone()).is_err() {
-                        error!("Failed to send audio to terminal {}", device_id);
+                    if let Err(e) = terminal.writer.try_send(message.data.clone()) {
+                        match e {
+                            mpsc::error::TrySendError::Full(_) => {
+                                warn!("Terminal {} channel full, dropping audio frame", device_id);
+                            }
+                            mpsc::error::TrySendError::Closed(_) => {
+                                error!("Failed to send audio to terminal {}: channel closed", device_id);
+                            }
+                        }
                         let mut stats = stats.write().await;
                         stats.forward_errors += 1;
                     } else {
@@ -217,7 +214,7 @@ impl AudioForwarder {
     async fn start_client_audio_forwarding(
         &self,
         client_id: String,
-        mut receiver: mpsc::UnboundedReceiver<AudioMessage>,
+        mut receiver: mpsc::Receiver<AudioMessage>,
         _device_id: String,
         _channel: u8,
     ) {
@@ -235,8 +232,15 @@ impl AudioForwarder {
                     }
 
                     // 转发音频数据给客户端
-                    if client.writer.send(message.clone()).is_err() {
-                        error!("Failed to send audio to client {}", client_id);
+                    if let Err(e) = client.writer.try_send(message.clone()) {
+                        match e {
+                            mpsc::error::TrySendError::Full(_) => {
+                                warn!("Client {} channel full, dropping audio frame", client_id);
+                            }
+                            mpsc::error::TrySendError::Closed(_) => {
+                                error!("Failed to send audio to client {}: channel closed", client_id);
+                            }
+                        }
                         let mut stats = stats.write().await;
                         stats.forward_errors += 1;
                     } else {

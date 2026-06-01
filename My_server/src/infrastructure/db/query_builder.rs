@@ -1,5 +1,10 @@
 //! / SQL查询构建器 - 消除重复的SQL查询代码
 
+/// 检查标识符是否安全（防止SQL注入）
+fn is_safe_identifier(name: &str) -> bool {
+    !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
 /// 查询条件类型
 #[derive(Debug, Clone)]
 pub enum QueryCondition {
@@ -193,10 +198,21 @@ impl<'a> QueryBuilder<'a> {
 
     /// 构建查询SQL
     pub fn build_query(&mut self) -> (String, Vec<String>) {
+        if !is_safe_identifier(self.table_name) {
+            log::warn!("SQL安全警告：不安全的表名: {}", self.table_name);
+            return (String::new(), Vec::new());
+        }
+
         let fields = self
             .select_fields
             .as_ref()
-            .map(|f| f.join(", "))
+            .map(|f| {
+                f.iter()
+                    .filter(|field| is_safe_identifier(field))
+                    .map(|f| f.to_string())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            })
             .unwrap_or_else(|| "*".to_string());
 
         let mut sql = format!("SELECT {} FROM {}", fields, self.table_name);
@@ -217,11 +233,15 @@ impl<'a> QueryBuilder<'a> {
 
         // 构建ORDER BY子句
         if let Some((field, asc)) = &self.order_by {
-            sql.push_str(&format!(
-                " ORDER BY {} {}",
-                field,
-                if *asc { "ASC" } else { "DESC" }
-            ));
+            if !is_safe_identifier(field) {
+                log::warn!("SQL安全警告：不安全的排序字段名: {}", field);
+            } else {
+                sql.push_str(&format!(
+                    " ORDER BY {} {}",
+                    field,
+                    if *asc { "ASC" } else { "DESC" }
+                ));
+            }
         }
 
         // 构建LIMIT和OFFSET
@@ -241,6 +261,11 @@ impl<'a> QueryBuilder<'a> {
 
     /// 构建COUNT查询SQL
     pub fn build_count_query(&mut self) -> (String, Vec<String>) {
+        if !is_safe_identifier(self.table_name) {
+            log::warn!("SQL安全警告：不安全的表名: {}", self.table_name);
+            return (String::new(), Vec::new());
+        }
+
         let mut sql = format!("SELECT COUNT(*) FROM {}", self.table_name);
         let mut params = Vec::new();
         let mut param_index = 1;
@@ -267,31 +292,48 @@ impl<'a> QueryBuilder<'a> {
         start_index: usize,
     ) -> (String, Vec<String>) {
         match condition {
-            QueryCondition::Equals(field, _) => (format!("{} = ${}", field, start_index), vec![]),
+            QueryCondition::Equals(field, _) => {
+                if !is_safe_identifier(field) { return (String::new(), vec![]); }
+                (format!("{} = ${}", field, start_index), vec![])
+            }
             QueryCondition::NotEquals(field, _) => {
+                if !is_safe_identifier(field) { return (String::new(), vec![]); }
                 (format!("{} != ${}", field, start_index), vec![])
             }
-            QueryCondition::Like(field, _) => (format!("{} LIKE ${}", field, start_index), vec![]),
+            QueryCondition::Like(field, _) => {
+                if !is_safe_identifier(field) { return (String::new(), vec![]); }
+                (format!("{} LIKE ${}", field, start_index), vec![])
+            }
             QueryCondition::GreaterThan(field, _) => {
+                if !is_safe_identifier(field) { return (String::new(), vec![]); }
                 (format!("{} > ${}", field, start_index), vec![])
             }
-            QueryCondition::LessThan(field, _) => (format!("{} < ${}", field, start_index), vec![]),
+            QueryCondition::LessThan(field, _) => {
+                if !is_safe_identifier(field) { return (String::new(), vec![]); }
+                (format!("{} < ${}", field, start_index), vec![])
+            }
             QueryCondition::GreaterThanOrEqual(field, _) => {
+                if !is_safe_identifier(field) { return (String::new(), vec![]); }
                 (format!("{} >= ${}", field, start_index), vec![])
             }
             QueryCondition::LessThanOrEqual(field, _) => {
+                if !is_safe_identifier(field) { return (String::new(), vec![]); }
                 (format!("{} <= ${}", field, start_index), vec![])
             }
-            QueryCondition::Between(field, _, _) => (
-                format!(
-                    "{} BETWEEN ${} AND ${}",
-                    field,
-                    start_index,
-                    start_index + 1
-                ),
-                vec![],
-            ),
+            QueryCondition::Between(field, _, _) => {
+                if !is_safe_identifier(field) { return (String::new(), vec![]); }
+                (
+                    format!(
+                        "{} BETWEEN ${} AND ${}",
+                        field,
+                        start_index,
+                        start_index + 1
+                    ),
+                    vec![],
+                )
+            }
             QueryCondition::In(field, values) => {
+                if !is_safe_identifier(field) { return (String::new(), vec![]); }
                 let placeholders: Vec<String> = (0..values.len())
                     .map(|i| format!("${}", start_index + i))
                     .collect();
@@ -300,8 +342,14 @@ impl<'a> QueryBuilder<'a> {
                     vec![],
                 )
             }
-            QueryCondition::IsNull(field) => (format!("{} IS NULL", field), vec![]),
-            QueryCondition::IsNotNull(field) => (format!("{} IS NOT NULL", field), vec![]),
+            QueryCondition::IsNull(field) => {
+                if !is_safe_identifier(field) { return (String::new(), vec![]); }
+                (format!("{} IS NULL", field), vec![])
+            }
+            QueryCondition::IsNotNull(field) => {
+                if !is_safe_identifier(field) { return (String::new(), vec![]); }
+                (format!("{} IS NOT NULL", field), vec![])
+            }
         }
     }
 

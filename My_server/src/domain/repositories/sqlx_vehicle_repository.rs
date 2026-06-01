@@ -153,7 +153,7 @@ impl VehicleRepository for SqlxVehicleRepository {
             .await
             .map_err(|e| AppError::db_error(&format!("Failed to count vehicles: {}", e), None))?;
 
-        // 查询分页数据
+        // SAFETY: table/column names are hardcoded, not from user input; LIMIT/OFFSET use parameterized placeholders
         let data_query = format!(
             "SELECT * FROM vehicles {}
              ORDER BY vehicle_id DESC

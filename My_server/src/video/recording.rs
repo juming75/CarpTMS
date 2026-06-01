@@ -5,7 +5,7 @@
 
 use super::{video_manager::StreamError, VideoFrame, VideoFrameType};
 use chrono::{DateTime, Duration, Utc};
-use log::{error, info, warn};
+use tracing::{error, info, warn};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::PathBuf;

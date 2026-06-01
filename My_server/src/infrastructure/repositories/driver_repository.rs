@@ -38,6 +38,7 @@ impl DriverRepository for PgDriverRepository {
         if let Some(ref driver_name) = query.driver_name {
             if !driver_name.is_empty() {
                 param_count += 1;
+                // SAFETY: column name 'driver_name' is hardcoded, not from user input
                 conditions.push(format!("driver_name ILIKE ${}", param_count));
                 name_param = Some(format!("%{}%", driver_name));
             }
@@ -46,6 +47,7 @@ impl DriverRepository for PgDriverRepository {
         if let Some(ref license_number) = query.license_number {
             if !license_number.is_empty() {
                 param_count += 1;
+                // SAFETY: column name 'license_number' is hardcoded, not from user input
                 conditions.push(format!("license_number ILIKE ${}", param_count));
                 license_param = Some(format!("%{}%", license_number));
             }
@@ -54,18 +56,20 @@ impl DriverRepository for PgDriverRepository {
         if let Some(status) = query.status {
             if status >= 0 {
                 param_count += 1;
+                // SAFETY: column name 'status' is hardcoded, not from user input
                 conditions.push(format!("status = ${}", param_count));
                 status_param = Some(status);
             }
         }
 
+        // SAFETY: conditions contain only hardcoded column names with parameterized placeholders
         let where_clause = if conditions.is_empty() {
             String::new()
         } else {
             format!("WHERE {}", conditions.join(" AND "))
         };
 
-        // 计数查询
+        // SAFETY: table name 'drivers' is hardcoded, not from user input
         let count_sql = format!("SELECT COUNT(*) FROM drivers {}", where_clause);
         let total: i64 = {
             let mut count_q = sqlx::query_scalar::<_, i64>(&count_sql);
@@ -84,7 +88,7 @@ impl DriverRepository for PgDriverRepository {
                 .map_err(|e| anyhow::anyhow!("Failed to count drivers: {}", e))?
         };
 
-        // 数据查询
+        // SAFETY: table/column names are hardcoded, not from user input; LIMIT/OFFSET use parameterized placeholders
         let param_count_for_limit = param_count;
         let data_sql = format!(
             "SELECT driver_id, driver_name, license_number, phone_number, email, status, create_time, update_time, 

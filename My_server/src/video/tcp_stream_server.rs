@@ -17,7 +17,7 @@ use crate::protocols::jt1078::VideoDataType;
 use crate::video::{VideoFrame, VideoFrameType};
 
 /// 帧订阅者类型别名 - 简化复杂类型
-type FrameSubscribers = HashMap<String, Vec<mpsc::UnboundedSender<VideoFrame>>>;
+type FrameSubscribers = HashMap<String, Vec<mpsc::Sender<VideoFrame>>>;
 
 /// TCP推流客户端信息
 #[derive(Debug)]
@@ -33,7 +33,7 @@ pub struct TcpStreamClient {
     /// 最后活跃时间
     pub last_active: Instant,
     /// 数据发送器（用于转发视频帧）
-    pub frame_sender: Option<mpsc::UnboundedSender<VideoFrame>>,
+    pub frame_sender: Option<mpsc::Sender<VideoFrame>>,
 }
 
 /// TCP推流服务器配置
@@ -171,7 +171,7 @@ impl TcpStreamServer {
         mut stream: TcpStream,
         addr: SocketAddr,
         clients: Arc<RwLock<HashMap<String, TcpStreamClient>>>,
-        subscribers: Arc<RwLock<HashMap<String, Vec<mpsc::UnboundedSender<VideoFrame>>>>>,
+        subscribers: Arc<RwLock<HashMap<String, Vec<mpsc::Sender<VideoFrame>>>>>,
         stats: Arc<RwLock<TcpStreamStats>>,
         buffer_size: usize,
     ) -> Result<(), String> {
@@ -311,8 +311,15 @@ impl TcpStreamServer {
         let subs = subscribers.read().await;
         if let Some(subscriber_list) = subs.get(stream_id) {
             for subscriber in subscriber_list {
-                if subscriber.send(frame.clone()).is_err() {
-                    debug!("Subscriber for stream {} disconnected", stream_id);
+                if let Err(e) = subscriber.try_send(frame.clone()) {
+                    match e {
+                        mpsc::error::TrySendError::Full(_) => {
+                            warn!("Subscriber for stream {} channel full, dropping frame", stream_id);
+                        }
+                        mpsc::error::TrySendError::Closed(_) => {
+                            debug!("Subscriber for stream {} disconnected", stream_id);
+                        }
+                    }
                 }
             }
 
@@ -323,8 +330,8 @@ impl TcpStreamServer {
     }
 
     /// 订阅视频流
-    pub async fn subscribe_stream(&self, stream_id: &str) -> mpsc::UnboundedReceiver<VideoFrame> {
-        let (tx, rx) = mpsc::unbounded_channel();
+    pub async fn subscribe_stream(&self, stream_id: &str) -> mpsc::Receiver<VideoFrame> {
+        let (tx, rx) = mpsc::channel(512);
         let mut subs = self.frame_subscribers.write().await;
         subs.entry(stream_id.to_string())
             .or_insert_with(Vec::new)

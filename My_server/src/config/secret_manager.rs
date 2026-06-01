@@ -20,6 +20,7 @@ use std::time::{Duration, Instant};
 use base64::Engine;
 use rand::RngCore;
 use rand::rngs::OsRng;
+use tracing::{info, warn, debug};
 
 fn default_instant() -> Instant {
     Instant::now()
@@ -106,7 +107,7 @@ impl Default for SecretConfig {
                 if is_production {
                     panic!("FATAL: JWT_SECRET must be set in production mode");
                 }
-                log::warn!("WARNING: Using default JWT secret - NOT FOR PRODUCTION");
+                warn!("WARNING: Using default JWT secret - NOT FOR PRODUCTION");
                 "dev_only_jwt_secret_do_not_use_in_production".to_string()
             }
         };
@@ -117,7 +118,7 @@ impl Default for SecretConfig {
                 if is_production {
                     panic!("FATAL: JWT_REFRESH_SECRET must be set in production mode");
                 }
-                log::warn!("WARNING: Using default JWT refresh secret - NOT FOR PRODUCTION");
+                warn!("WARNING: Using default JWT refresh secret - NOT FOR PRODUCTION");
                 "dev_only_jwt_refresh_secret_do_not_use_in_production".to_string()
             }
         };
@@ -128,7 +129,7 @@ impl Default for SecretConfig {
                 if is_production {
                     panic!("FATAL: API_INTERNAL_KEY must be set in production mode");
                 }
-                log::warn!("WARNING: Using default API internal key - NOT FOR PRODUCTION");
+                warn!("WARNING: Using default API internal key - NOT FOR PRODUCTION");
                 "dev_only_api_key_do_not_use_in_production".to_string()
             }
         };
@@ -139,7 +140,7 @@ impl Default for SecretConfig {
                 if is_production {
                     panic!("FATAL: TERMINAL_AUTH_KEY must be set in production mode");
                 }
-                log::warn!("WARNING: Using default terminal auth key - NOT FOR PRODUCTION");
+                warn!("WARNING: Using default terminal auth key - NOT FOR PRODUCTION");
                 "dev_only_terminal_auth_key_do_not_use_in_production".to_string()
             }
         };
@@ -150,7 +151,7 @@ impl Default for SecretConfig {
                 if is_production {
                     panic!("FATAL: ENCRYPTION_KEY must be set in production mode");
                 }
-                log::warn!("WARNING: Using default encryption key - NOT FOR PRODUCTION");
+                warn!("WARNING: Using default encryption key - NOT FOR PRODUCTION");
                 "dev_only_encryption_key_do_not_use_in_production".to_string()
             }
         };
@@ -161,7 +162,7 @@ impl Default for SecretConfig {
                 if is_production {
                     panic!("FATAL: DATABASE_URL must be set in production mode");
                 }
-                log::warn!("WARNING: Using default database URL - NOT FOR PRODUCTION");
+                warn!("WARNING: Using default database URL - NOT FOR PRODUCTION");
                 "postgres://postgres:123@localhost:5432/CarpTMS_db".to_string()
             }
         };
@@ -172,7 +173,7 @@ impl Default for SecretConfig {
                 if is_production {
                     panic!("FATAL: REDIS_URL must be set in production mode");
                 }
-                log::warn!("WARNING: Using default Redis URL - NOT FOR PRODUCTION");
+                warn!("WARNING: Using default Redis URL - NOT FOR PRODUCTION");
                 "redis://localhost:6379".to_string()
             }
         };
@@ -237,18 +238,18 @@ impl SecretConfig {
             return Err("生产环境不能使用开发密钥！请设置安全的 JWT_SECRET".into());
         }
 
-        log::info!("生产环境密钥验证通过");
+        info!("生产环境密钥验证通过");
         Ok(())
     }
 
     /// 开发环境密钥验证（仅警告）
     fn validate_dev_secrets(&self) -> Result<(), Box<dyn Error>> {
         if self.jwt_secret.contains("dev_only") {
-            log::warn!("⚠️  使用开发密钥！仅用于本地开发，不要在生产环境使用！");
+            warn!("⚠️  使用开发密钥！仅用于本地开发，不要在生产环境使用！");
         }
 
         if self.jwt_secret.len() < 32 {
-            log::warn!("⚠️ JWT_SECRET 长度小于 32，可能不够安全");
+            warn!("⚠️ JWT_SECRET 长度小于 32，可能不够安全");
         }
 
         Ok(())
@@ -270,7 +271,7 @@ pub fn validate_production_config() -> Result<(), String> {
         || env::var("PRODUCTION_MODE").unwrap_or_default() == "true";
 
     if !is_production {
-        log::info!("Running in development mode - skipping production config validation");
+        info!("Running in development mode - skipping production config validation");
         return Ok(());
     }
 
@@ -323,7 +324,7 @@ pub fn validate_production_config() -> Result<(), String> {
     }
 
     if errors.is_empty() {
-        log::info!("Production config validation passed");
+        info!("Production config validation passed");
         Ok(())
     } else {
         let error_msg = format!("Production config validation failed:\n  - {}", errors.join("\n  - "));
@@ -435,7 +436,7 @@ impl SecretManager {
         last_rotation.insert(SecretType::TerminalAuthKey, Instant::now());
         last_rotation.insert(SecretType::EncryptionKey, Instant::now());
         
-        log::info!("密钥管理器初始化完成: {}", config.masked_info());
+        info!("密钥管理器初始化完成: {}", config.masked_info());
         
         Ok(Self {
             config,
@@ -536,7 +537,7 @@ impl SecretManager {
         // 更新config中的密钥值为最新版本
         self.update_config_secret(secret_type);
 
-        log::info!("密钥轮换成功 - 类型: {:?}, 新版本: {}", secret_type, new_version);
+        info!("密钥轮换成功 - 类型: {:?}, 新版本: {}", secret_type, new_version);
         Ok(new_version)
     }
 
@@ -546,7 +547,7 @@ impl SecretManager {
             if let Some(store) = stores.get(&secret_type) {
                 if let Some(active) = store.get_active_version() {
                     // 注意: 这里只更新内存中的版本引用,config字段是immutable的
-                    log::debug!("活跃密钥版本已更新 - 类型: {:?}, 版本: {}", 
+                    debug!("活跃密钥版本已更新 - 类型: {:?}, 版本: {}", 
                         secret_type, active.version);
                 }
             }

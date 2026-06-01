@@ -61,6 +61,7 @@
 import { ref, onMounted } from 'vue';
 import { ElMessage } from 'element-plus';
 import api from '@/api';
+import { logger } from '@/utils/logger';
 
 interface VehicleItem {
   vehicle_id: number;
@@ -93,7 +94,7 @@ const loadVehicles = async () => {
     const response = await api.get('/api/vehicles') as Record<string, unknown>;
     vehicles.value = (response?.items as VehicleItem[]) || [];
   } catch (error: unknown) {
-    console.error('加载车辆数据失败:', error);
+    logger.error('加载车辆数据失败:', error);
     ElMessage.error('加载车辆数据失败');
   }
 };
@@ -114,7 +115,7 @@ const loadReportData = async () => {
     reportData.value = (response?.items as FuelConsumptionReportItem[]) || [];
     ElMessage.success('加载报表数据成功');
   } catch (error: unknown) {
-    console.error('加载报表数据失败:', error);
+    logger.error('加载报表数据失败:', error);
     ElMessage.error('加载报表数据失败');
   } finally {
     loading.value = false;

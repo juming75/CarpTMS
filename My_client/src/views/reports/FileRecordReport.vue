@@ -103,7 +103,7 @@ const loadFileRecordsData = async () => {
     fileRecordsData.value = (response?.items as Record<string, unknown>[]) || [];
     total.value = (response?.total as number) || 0;
   } catch (error: unknown) {
-    console.error('加载文件记录数据失败:', error);
+    logger.error('加载文件记录数据失败:', error);
     ElMessage.error('加载文件记录数据失败');
   }
 };
@@ -148,7 +148,7 @@ const exportReport = async () => {
 
     ElMessage.success('导出报表成功');
   } catch (error: unknown) {
-    console.error('导出报表失败:', error);
+    logger.error('导出报表失败:', error);
     ElMessage.error('导出报表失败');
   }
 };

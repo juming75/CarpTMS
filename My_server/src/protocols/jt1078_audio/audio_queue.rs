@@ -101,9 +101,8 @@ pub struct DeviceConnection {
 /// 对应C++实现中的message_queue、uv_mutex_lock/unlock、uv_async_send
 pub struct AudioQueueManager {
     /// 设备ID到音频消息发送器的映射（用于转发到终端）
-    device_senders: Arc<RwLock<HashMap<String, mpsc::UnboundedSender<AudioMessage>>>>,
-    /// 客户端ID到音频消息发送器的映射（用于转发给客户端）
-    client_senders: Arc<RwLock<HashMap<String, mpsc::UnboundedSender<AudioMessage>>>>,
+    device_senders: Arc<RwLock<HashMap<String, mpsc::Sender<AudioMessage>>>>,
+    client_senders: Arc<RwLock<HashMap<String, mpsc::Sender<AudioMessage>>>>,
     /// 设备连接信息
     device_connections: Arc<RwLock<HashMap<String, DeviceConnection>>>,
     /// 配置
@@ -141,7 +140,7 @@ impl AudioQueueManager {
     pub async fn register_device(
         &self,
         device_id: &str,
-        sender: mpsc::UnboundedSender<AudioMessage>,
+        sender: mpsc::Sender<AudioMessage>,
     ) -> Result<(), String> {
         let mut device_senders = self.device_senders.write().await;
 
@@ -197,7 +196,7 @@ impl AudioQueueManager {
     pub async fn register_client(
         &self,
         client_id: &str,
-        sender: mpsc::UnboundedSender<AudioMessage>,
+        sender: mpsc::Sender<AudioMessage>,
     ) -> Result<(), String> {
         let mut client_senders = self.client_senders.write().await;
         client_senders.insert(client_id.to_string(), sender);
@@ -239,10 +238,18 @@ impl AudioQueueManager {
         // 查找设备连接并转发音频
         let device_senders = self.device_senders.read().await;
         if let Some(sender) = device_senders.get(&device_id) {
-            if sender.send(message.clone()).is_err() {
+            if let Err(e) = sender.try_send(message.clone()) {
                 let mut stats = self.stats.lock().await;
                 stats.error_frames += 1;
-                return Err(format!("Failed to send audio to device {}", device_id));
+                return Err(match e {
+                    mpsc::error::TrySendError::Full(_) => {
+                        warn!("Device {} audio channel full, dropping frame", device_id);
+                        format!("Device {} audio channel full", device_id)
+                    }
+                    mpsc::error::TrySendError::Closed(_) => {
+                        format!("Failed to send audio to device {}: channel closed", device_id)
+                    }
+                });
             }
 
             let mut stats = self.stats.lock().await;
@@ -287,10 +294,18 @@ impl AudioQueueManager {
         // 查找客户端连接并转发音频
         let client_senders = self.client_senders.read().await;
         if let Some(sender) = client_senders.get(&client_id) {
-            if sender.send(message.clone()).is_err() {
+            if let Err(e) = sender.try_send(message.clone()) {
                 let mut stats = self.stats.lock().await;
                 stats.error_frames += 1;
-                return Err(format!("Failed to send audio to client {}", client_id));
+                return Err(match e {
+                    mpsc::error::TrySendError::Full(_) => {
+                        warn!("Client {} audio channel full, dropping frame", client_id);
+                        format!("Client {} audio channel full", client_id)
+                    }
+                    mpsc::error::TrySendError::Closed(_) => {
+                        format!("Failed to send audio to client {}: channel closed", client_id)
+                    }
+                });
             }
 
             let mut stats = self.stats.lock().await;

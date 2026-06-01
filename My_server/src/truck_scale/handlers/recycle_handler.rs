@@ -4,6 +4,7 @@ use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use sqlx::Row;
 use std::sync::Arc;
+use tracing::info;
 
 /// 回收车辆信息
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -48,7 +49,7 @@ impl RecycleHandler {
 
     /// 查询回收车辆
     pub async fn query_recycled_vehicles(&self) -> Result<Vec<RecycledVehicle>> {
-        log::info!("Querying recycled vehicles");
+        info!("Querying recycled vehicles");
 
         let vehicles = sqlx::query(
             "SELECT vehicle_id, plate_no, update_time as delete_time, update_by as delete_by
@@ -74,7 +75,7 @@ impl RecycleHandler {
 
     /// 查询回收车组
     pub async fn query_recycled_groups(&self) -> Result<Vec<RecycledVehicleGroup>> {
-        log::info!("Querying recycled vehicle groups");
+        info!("Querying recycled vehicle groups");
 
         let groups = sqlx::query(
             "SELECT group_id, group_name, update_time as delete_time, update_by as delete_by
@@ -100,7 +101,7 @@ impl RecycleHandler {
 
     /// 查询回收用户
     pub async fn query_recycled_users(&self) -> Result<Vec<RecycledUser>> {
-        log::info!("Querying recycled users");
+        info!("Querying recycled users");
 
         let users = sqlx::query(
             "SELECT user_id, user_name, real_name, update_time as delete_time, update_by as delete_by
@@ -127,7 +128,7 @@ impl RecycleHandler {
 
     /// 恢复车辆
     pub async fn restore_vehicle(&self, vehicle_id: &str, restore_by: &str) -> Result<()> {
-        log::info!("Restoring vehicle: {} by {}", vehicle_id, restore_by);
+        info!("Restoring vehicle: {} by {}", vehicle_id, restore_by);
 
         sqlx::query(
             "UPDATE truck_scale_vehicles 
@@ -144,7 +145,7 @@ impl RecycleHandler {
 
     /// 恢复车组
     pub async fn restore_vehicle_group(&self, group_id: &str, restore_by: &str) -> Result<()> {
-        log::info!("Restoring vehicle group: {} by {}", group_id, restore_by);
+        info!("Restoring vehicle group: {} by {}", group_id, restore_by);
 
         sqlx::query(
             "UPDATE truck_scale_vehicle_groups 
@@ -161,7 +162,7 @@ impl RecycleHandler {
 
     /// 恢复用户
     pub async fn restore_user(&self, user_id: &str, restore_by: &str) -> Result<()> {
-        log::info!("Restoring user: {} by {}", user_id, restore_by);
+        info!("Restoring user: {} by {}", user_id, restore_by);
 
         sqlx::query(
             "UPDATE truck_scale_users 
@@ -178,7 +179,7 @@ impl RecycleHandler {
 
     /// 彻底删除车辆
     pub async fn permanently_delete_vehicle(&self, vehicle_id: &str) -> Result<()> {
-        log::info!("Permanently deleting vehicle: {}", vehicle_id);
+        info!("Permanently deleting vehicle: {}", vehicle_id);
 
         sqlx::query("DELETE FROM truck_scale_vehicles WHERE vehicle_id = $1")
             .bind(vehicle_id)
@@ -190,7 +191,7 @@ impl RecycleHandler {
 
     /// 彻底删除车组
     pub async fn permanently_delete_group(&self, group_id: &str) -> Result<()> {
-        log::info!("Permanently deleting vehicle group: {}", group_id);
+        info!("Permanently deleting vehicle group: {}", group_id);
 
         sqlx::query("DELETE FROM truck_scale_vehicle_groups WHERE group_id = $1")
             .bind(group_id)
@@ -202,7 +203,7 @@ impl RecycleHandler {
 
     /// 彻底删除用户
     pub async fn permanently_delete_user(&self, user_id: &str) -> Result<()> {
-        log::info!("Permanently deleting user: {}", user_id);
+        info!("Permanently deleting user: {}", user_id);
 
         sqlx::query("DELETE FROM truck_scale_users WHERE user_id = $1")
             .bind(user_id)

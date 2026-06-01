@@ -41,6 +41,7 @@ impl WeighingDataRepository for PgWeighingDataRepository {
         let mut param_index = 1;
 
         if let Some(vehicle_id) = query.vehicle_id {
+            // SAFETY: column name 'vehicle_id' is hardcoded, not from user input
             where_clauses.push(format!("vehicle_id = ${}", param_index));
             params.push(vehicle_id.to_string());
             param_index += 1;
@@ -48,6 +49,7 @@ impl WeighingDataRepository for PgWeighingDataRepository {
 
         if let Some(device_id) = &query.device_id {
             if !device_id.is_empty() {
+                // SAFETY: column name 'device_id' is hardcoded, not from user input
                 where_clauses.push(format!("device_id = ${}", param_index));
                 params.push(device_id.clone());
                 param_index += 1;
@@ -55,6 +57,7 @@ impl WeighingDataRepository for PgWeighingDataRepository {
         }
 
         if let (Some(start_time), Some(end_time)) = (query.start_time, query.end_time) {
+            // SAFETY: column name 'weighing_time' is hardcoded, not from user input
             where_clauses.push(format!(
                 "weighing_time BETWEEN ${}::timestamp AND ${}::timestamp",
                 param_index,
@@ -64,41 +67,46 @@ impl WeighingDataRepository for PgWeighingDataRepository {
             params.push(end_time.to_string());
             param_index += 2;
         } else if let Some(start_time) = query.start_time {
+            // SAFETY: column name 'weighing_time' is hardcoded, not from user input
             where_clauses.push(format!("weighing_time >= ${}::timestamp", param_index));
             params.push(start_time.to_string());
             param_index += 1;
         } else if let Some(end_time) = query.end_time {
+            // SAFETY: column name 'weighing_time' is hardcoded, not from user input
             where_clauses.push(format!("weighing_time <= ${}::timestamp", param_index));
             params.push(end_time.to_string());
             param_index += 1;
         }
 
         if let Some(status) = query.status {
+            // SAFETY: column name 'status' is hardcoded, not from user input
             where_clauses.push(format!("status = ${}", param_index));
             params.push(status.to_string());
             param_index += 1;
         }
 
         if let Some(min_net_weight) = query.min_net_weight {
+            // SAFETY: column name 'net_weight' is hardcoded, not from user input
             where_clauses.push(format!("net_weight >= ${}", param_index));
             params.push(min_net_weight.to_string());
             param_index += 1;
         }
 
         if let Some(max_net_weight) = query.max_net_weight {
+            // SAFETY: column name 'net_weight' is hardcoded, not from user input
             where_clauses.push(format!("net_weight <= ${}", param_index));
             params.push(max_net_weight.to_string());
             param_index += 1;
         }
 
-        // 构建完整查询
+        // SAFETY: conditions contain only hardcoded column names with parameterized placeholders
         let where_sql = if where_clauses.is_empty() {
             "".to_string()
         } else {
             format!("WHERE {}", where_clauses.join(" AND "))
         };
 
-        // 查询总记录数
+        // SAFETY: table name 'weighing_data' is hardcoded, not from user input
         let count_query = format!("SELECT COUNT(*) FROM weighing_data {}", where_sql);
         let mut count_sqlx_query = sqlx::query_scalar::<_, i64>(&count_query);
 
@@ -109,7 +117,7 @@ impl WeighingDataRepository for PgWeighingDataRepository {
 
         let total_count = count_sqlx_query.fetch_one(&*self.pool).await?;
 
-        // 查询分页数据（LEFT JOIN vehicles 表获取车牌号）
+        // SAFETY: table/column names are hardcoded, not from user input; LIMIT/OFFSET use parameterized placeholders
         let data_query = format!(
             "SELECT w.id, w.vehicle_id, w.device_id, COALESCE(v.license_plate, '') as vehicle_name,
                     w.weighing_time, w.gross_weight, w.tare_weight, w.net_weight,

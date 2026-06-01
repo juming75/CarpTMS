@@ -2,7 +2,7 @@
 // 修复了连接管理、流管理、消息发送等问题
 
 use actix::prelude::*;
-use log::{debug, error, info, warn};
+use tracing::{debug, error, info, warn};
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -14,7 +14,7 @@ use tokio::sync::{mpsc, Mutex, RwLock};
 use super::{DeviceConnected, DeviceData, DeviceDisconnected};
 
 // 消息发送任务
-type MessageSender = mpsc::UnboundedSender<Vec<u8>>;
+type MessageSender = mpsc::Sender<Vec<u8>>;
 
 // TCP客户端状态（修复版）
 pub struct TcpClientState {
@@ -58,7 +58,8 @@ impl TcpClientState {
     pub async fn send_message(&self, data: Vec<u8>) -> Result<(), String> {
         let sender = self.message_sender.lock().await;
         if let Some(sender) = sender.as_ref() {
-            if let Err(e) = sender.send(data) {
+            if let Err(e) = sender.send(data).await {
+                warn!("Failed to send message: {}", e);
                 return Err(format!("Failed to send message: {}", e));
             }
             Ok(())
@@ -227,7 +228,7 @@ async fn handle_connection(
     );
 
     // 创建消息发送channel
-    let (sender, mut receiver) = mpsc::unbounded_channel::<Vec<u8>>();
+    let (sender, mut receiver) = mpsc::channel::<Vec<u8>>(512);
 
     // 创建客户端状态
     let client_state = Arc::new(TcpClientState::new(

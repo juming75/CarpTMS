@@ -83,6 +83,7 @@ impl FinanceRepository for FinanceRepositoryImpl {
 
         if let Some(ref cost_type) = query.cost_type {
             if !cost_type.is_empty() {
+                // SAFETY: column name 'cost_type' is hardcoded, not from user input
                 let idx = string_params.len() + 1;
                 conditions.push(format!("cost_type = ${}", idx));
                 string_params.push(cost_type.clone());
@@ -91,6 +92,7 @@ impl FinanceRepository for FinanceRepositoryImpl {
 
         if let Some(ref start_date) = query.start_date {
             if !start_date.is_empty() {
+                // SAFETY: column name 'cost_date' is hardcoded, not from user input
                 let idx = string_params.len() + 1;
                 conditions.push(format!("cost_date >= ${}", idx));
                 string_params.push(start_date.clone());
@@ -99,18 +101,21 @@ impl FinanceRepository for FinanceRepositoryImpl {
 
         if let Some(ref end_date) = query.end_date {
             if !end_date.is_empty() {
+                // SAFETY: column name 'cost_date' is hardcoded, not from user input
                 let idx = string_params.len() + 1;
                 conditions.push(format!("cost_date <= ${}", idx));
                 string_params.push(end_date.clone());
             }
         }
 
+        // SAFETY: conditions contain only hardcoded column names with parameterized placeholders
         let where_clause = if conditions.is_empty() {
             String::new()
         } else {
             format!("WHERE {}", conditions.join(" AND "))
         };
 
+        // SAFETY: table name 'finance_costs' is hardcoded, not from user input
         let count_sql = format!("SELECT COUNT(*) FROM finance_costs {}", where_clause);
         let total: i64 = {
             let mut cq = sqlx::query_scalar::<_, i64>(&count_sql);
@@ -120,6 +125,7 @@ impl FinanceRepository for FinanceRepositoryImpl {
             cq.fetch_one(&*self.db).await?
         };
 
+        // SAFETY: table/column names are hardcoded, not from user input; LIMIT/OFFSET use parameterized placeholders
         let data_sql = format!(
             "SELECT cost_id, cost_type, amount, description, cost_date, create_time, update_time 
              FROM finance_costs {} ORDER BY create_time DESC LIMIT ${} OFFSET ${}",
@@ -225,6 +231,7 @@ impl FinanceRepository for FinanceRepositoryImpl {
 
         if let Some(ref invoice_number) = query.invoice_number {
             if !invoice_number.is_empty() {
+                // SAFETY: column name 'invoice_number' is hardcoded, not from user input
                 let idx = string_params.len() + 1;
                 conditions.push(format!("invoice_number ILIKE ${}", idx));
                 string_params.push(format!("%{}%", invoice_number));
@@ -233,6 +240,7 @@ impl FinanceRepository for FinanceRepositoryImpl {
 
         if let Some(ref start_date) = query.start_date {
             if !start_date.is_empty() {
+                // SAFETY: column name 'invoice_date' is hardcoded, not from user input
                 let idx = string_params.len() + 1;
                 conditions.push(format!("invoice_date >= ${}", idx));
                 string_params.push(start_date.clone());
@@ -241,18 +249,21 @@ impl FinanceRepository for FinanceRepositoryImpl {
 
         if let Some(ref end_date) = query.end_date {
             if !end_date.is_empty() {
+                // SAFETY: column name 'invoice_date' is hardcoded, not from user input
                 let idx = string_params.len() + 1;
                 conditions.push(format!("invoice_date <= ${}", idx));
                 string_params.push(end_date.clone());
             }
         }
 
+        // SAFETY: conditions contain only hardcoded column names with parameterized placeholders
         let where_clause = if conditions.is_empty() {
             String::new()
         } else {
             format!("WHERE {}", conditions.join(" AND "))
         };
 
+        // SAFETY: table name 'finance_invoices' is hardcoded, not from user input
         let count_sql = format!("SELECT COUNT(*) FROM finance_invoices {}", where_clause);
         let total: i64 = {
             let mut cq = sqlx::query_scalar::<_, i64>(&count_sql);
@@ -262,6 +273,7 @@ impl FinanceRepository for FinanceRepositoryImpl {
             cq.fetch_one(&*self.db).await?
         };
 
+        // SAFETY: table/column names are hardcoded, not from user input; LIMIT/OFFSET use parameterized placeholders
         let data_sql = format!(
             "SELECT invoice_id, invoice_number, amount, invoice_date, description, create_time, update_time 
              FROM finance_invoices {} ORDER BY create_time DESC LIMIT ${} OFFSET ${}",
@@ -408,6 +420,7 @@ impl FinanceRepository for FinanceRepositoryImpl {
 
         if let Some(ref start_date) = query.start_date {
             if !start_date.is_empty() {
+                // SAFETY: column name 'cost_date' is hardcoded, not from user input
                 let idx = cost_params.len() + 1;
                 cost_conditions.push(format!("cost_date >= ${}", idx));
                 cost_params.push(start_date.clone());
@@ -415,6 +428,7 @@ impl FinanceRepository for FinanceRepositoryImpl {
         }
         if let Some(ref end_date) = query.end_date {
             if !end_date.is_empty() {
+                // SAFETY: column name 'cost_date' is hardcoded, not from user input
                 let idx = cost_params.len() + 1;
                 cost_conditions.push(format!("cost_date <= ${}", idx));
                 cost_params.push(end_date.clone());
@@ -422,18 +436,21 @@ impl FinanceRepository for FinanceRepositoryImpl {
         }
         if let Some(ref cost_type) = query.cost_type {
             if !cost_type.is_empty() {
+                // SAFETY: column name 'cost_type' is hardcoded, not from user input
                 let idx = cost_params.len() + 1;
                 cost_conditions.push(format!("cost_type = ${}", idx));
                 cost_params.push(cost_type.clone());
             }
         }
 
+        // SAFETY: conditions contain only hardcoded column names with parameterized placeholders
         let cost_where = if cost_conditions.is_empty() {
             String::new()
         } else {
             format!("WHERE {}", cost_conditions.join(" AND "))
         };
 
+        // SAFETY: table name 'finance_costs' is hardcoded, not from user input
         let cost_sql = format!(
             "SELECT COALESCE(SUM(amount), 0) FROM finance_costs {}",
             cost_where
@@ -450,6 +467,7 @@ impl FinanceRepository for FinanceRepositoryImpl {
 
         if let Some(ref start_date) = query.start_date {
             if !start_date.is_empty() {
+                // SAFETY: column name 'invoice_date' is hardcoded, not from user input
                 let idx = inv_params.len() + 1;
                 inv_conditions.push(format!("invoice_date >= ${}", idx));
                 inv_params.push(start_date.clone());
@@ -457,18 +475,21 @@ impl FinanceRepository for FinanceRepositoryImpl {
         }
         if let Some(ref end_date) = query.end_date {
             if !end_date.is_empty() {
+                // SAFETY: column name 'invoice_date' is hardcoded, not from user input
                 let idx = inv_params.len() + 1;
                 inv_conditions.push(format!("invoice_date <= ${}", idx));
                 inv_params.push(end_date.clone());
             }
         }
 
+        // SAFETY: conditions contain only hardcoded column names with parameterized placeholders
         let inv_where = if inv_conditions.is_empty() {
             String::new()
         } else {
             format!("WHERE {}", inv_conditions.join(" AND "))
         };
 
+        // SAFETY: table name 'finance_invoices' is hardcoded, not from user input
         let invoice_sql = format!(
             "SELECT COALESCE(SUM(amount), 0) FROM finance_invoices {}",
             inv_where

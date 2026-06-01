@@ -164,16 +164,16 @@ impl OrderApplicationService {
 
         if let Some(order_no) = &query.order_no {
             if !order_no.is_empty() {
-                // 安全验证：限制 LIKE 模式的长度
                 let safe_no = order_no.chars().take(50).collect::<String>();
+                // SAFETY: column name 'order_no' is hardcoded, not from user input
                 conditions.push(format!("order_no LIKE ${}", params.len() + 1));
                 params.push(format!("%{}%", safe_no));
             }
         }
 
         if let Some(vehicle_id) = query.vehicle_id {
-            // 安全验证：确保是有效数字
             if vehicle_id > 0 {
+                // SAFETY: column name 'vehicle_id' is hardcoded, not from user input
                 conditions.push(format!("vehicle_id = ${}", params.len() + 1));
                 params.push(vehicle_id.to_string());
             }
@@ -181,28 +181,29 @@ impl OrderApplicationService {
 
         if let Some(customer_name) = &query.customer_name {
             if !customer_name.is_empty() {
-                // 安全验证：限制 LIKE 模式的长度
                 let safe_name = customer_name.chars().take(100).collect::<String>();
+                // SAFETY: column name 'customer_name' is hardcoded, not from user input
                 conditions.push(format!("customer_name LIKE ${}", params.len() + 1));
                 params.push(format!("%{}%", safe_name));
             }
         }
 
         if let Some(order_status) = query.order_status {
-            // 安全验证：确保是有效数字
             if order_status >= 0 {
+                // SAFETY: column name 'order_status' is hardcoded, not from user input
                 conditions.push(format!("order_status = ${}", params.len() + 1));
                 params.push(order_status.to_string());
             }
         }
 
+        // SAFETY: conditions contain only hardcoded column names with parameterized placeholders
         let where_clause = if conditions.is_empty() {
             String::new()
         } else {
             format!("WHERE {}", conditions.join(" AND "))
         };
 
-        // 构建参数化查询
+        // SAFETY: table name 'orders' is hardcoded, not from user input
         let count_sql = format!("SELECT COUNT(*) FROM orders {}", where_clause);
         let mut count_query = sqlx::query_scalar::<_, i64>(&count_sql);
         for param in &params {
@@ -218,9 +219,11 @@ impl OrderApplicationService {
             .map_err(|e| AppError::db_error(&format!("Failed to count orders: {}", e), None))?;
 
         // 查询数据 - 使用参数化查询
+        let limit_idx = params.len() + 1;
+        let offset_idx = params.len() + 2;
         let data_sql = format!(
-            "SELECT * FROM orders {} ORDER BY order_id DESC LIMIT {} OFFSET {}",
-            where_clause, page_size, offset
+            "SELECT * FROM orders {} ORDER BY order_id DESC LIMIT ${} OFFSET ${}",
+            where_clause, limit_idx, offset_idx
         );
         let mut data_query = sqlx::query(&data_sql);
         for param in &params {
@@ -230,6 +233,7 @@ impl OrderApplicationService {
                 data_query = data_query.bind(param);
             }
         }
+        data_query = data_query.bind(page_size).bind(offset);
 
         let rows = data_query
             .fetch_all(&self.pool)

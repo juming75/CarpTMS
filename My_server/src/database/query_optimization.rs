@@ -172,6 +172,7 @@ impl QueryOptimizer {
         let offset = (page.saturating_sub(1)) * effective_page_size;
 
         let count_query = format!("SELECT COUNT(*) FROM ({}) AS count_query", query);
+        // SAFETY: query is a developer-provided SQL string, not user input
         let mut count_sqlx_query = sqlx::query_scalar::<_, i64>(&count_query);
         for param in parameters {
             count_sqlx_query = count_sqlx_query.bind(param);
@@ -181,6 +182,7 @@ impl QueryOptimizer {
             .await
             .map_err(QueryOptimizationError::DatabaseError)?;
 
+        // SAFETY: effective_page_size is clamped to max_page_size, offset is computed from validated inputs
         let paginated_query = format!("{} LIMIT {} OFFSET {}", query, effective_page_size, offset);
 
         let data = self
@@ -242,6 +244,7 @@ impl QueryOptimizer {
                 })
                 .collect();
 
+            // SAFETY: table_name and columns are validated by is_safe_identifier() above
             let query = format!(
                 "INSERT INTO {} ({}) VALUES {}",
                 table_name,
@@ -280,6 +283,7 @@ impl QueryOptimizer {
             return Err(QueryOptimizationError::QueryAnalysisDisabled);
         }
 
+        // SAFETY: query is a developer-provided SQL string for analysis, not user input
         let explain_query = format!("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) {}", query);
 
         let start_time = Instant::now();

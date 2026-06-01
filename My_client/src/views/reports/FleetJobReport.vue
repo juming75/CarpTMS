@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="fleet-job-report">
     <el-card shadow="hover">
       <template #header>
@@ -62,6 +62,7 @@
 import { ref, onMounted } from 'vue';
 import { ElMessage } from 'element-plus';
 import api from '@/api';
+import { logger } from '@/utils/logger';
 
 interface FleetItem {
   id: number;
@@ -95,7 +96,7 @@ const loadFleets = async () => {
     const response = await api.get('/api/vehicle-groups') as Record<string, unknown>;
     fleets.value = (response?.items as FleetItem[]) || [];
   } catch (error: unknown) {
-    console.error('加载车队数据失败:', error);
+    logger.error('加载车队数据失败:', error);
     ElMessage.error('加载车队数据失败');
   }
 };
@@ -116,7 +117,7 @@ const loadReportData = async () => {
     reportData.value = (response?.items as FleetJobReportItem[]) || [];
     ElMessage.success('加载报表数据成功');
   } catch (error: unknown) {
-    console.error('加载报表数据失败:', error);
+    logger.error('加载报表数据失败:', error);
     ElMessage.error('加载报表数据失败');
   } finally {
     loading.value = false;

@@ -1,7 +1,7 @@
 //! / 传感器数据聚合器
 // 对传感器数据进行聚合统计
 
-use log::{debug, info};
+use tracing::{debug, info};
 use serde::{Deserialize, Serialize};
 
 /// 聚合方法
@@ -45,9 +45,9 @@ impl SensorAggregator {
         &self,
         data: &[crate::services::sensor::SensorData],
         method: AggregationMethod,
-    ) -> AggregatedSensorData {
+    ) -> Result<AggregatedSensorData, String> {
         if data.is_empty() {
-            panic!("Cannot aggregate empty data");
+            return Err("Cannot aggregate empty data".to_string());
         }
 
         let device_id = &data[0].device_id;
@@ -73,7 +73,7 @@ impl SensorAggregator {
             }
         };
 
-        AggregatedSensorData {
+        Ok(AggregatedSensorData {
             device_id: device_id.clone(),
             sensor_type: sensor_type.clone(),
             start_time,
@@ -81,7 +81,7 @@ impl SensorAggregator {
             value,
             method,
             count: data.len() as i64,
-        }
+        })
     }
 
     /// 按时间间隔聚合
@@ -105,8 +105,9 @@ impl SensorAggregator {
             if duration >= interval_seconds && !current_window.is_empty() {
                 // 聚合当前窗口
                 let window_data: Vec<crate::services::sensor::SensorData> = current_window.iter().map(|d| (*d).clone()).collect();
-                let aggregated_data = self.aggregate(&window_data, method);
-                aggregated.push(aggregated_data);
+                if let Ok(aggregated_data) = self.aggregate(&window_data, method) {
+                    aggregated.push(aggregated_data);
+                }
 
                 // 开始新窗口
                 current_window_start = record.timestamp;
@@ -119,8 +120,9 @@ impl SensorAggregator {
         // 处理最后一个窗口
         if !current_window.is_empty() {
             let window_data: Vec<crate::services::sensor::SensorData> = current_window.iter().map(|d| (*d).clone()).collect();
-            let aggregated_data = self.aggregate(&window_data, method);
-            aggregated.push(aggregated_data);
+            if let Ok(aggregated_data) = self.aggregate(&window_data, method) {
+                aggregated.push(aggregated_data);
+            }
         }
 
         debug!("Aggregated {} records into {} intervals", data.len(), aggregated.len());

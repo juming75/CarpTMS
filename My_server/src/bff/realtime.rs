@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use tokio::sync::mpsc;
+use tracing::{info, warn, debug};
 
 /// WebSocket会话
 pub struct BffWebSocketSession {
@@ -42,7 +43,7 @@ impl StreamHandler<Result<ws::Message, ws::ProtocolError>> for BffWebSocketSessi
                 }
             }
             Ok(ws::Message::Close(reason)) => {
-                log::info!("WebSocket client {} disconnected", self.client_id);
+                info!("WebSocket client {} disconnected", self.client_id);
                 ctx.close(reason);
                 ctx.stop();
             }
@@ -63,7 +64,7 @@ impl BffWebSocketSession {
                 // 订阅车辆实时数据
                 if let Some(vehicle_ids) = cmd.vehicle_ids {
                     self.vehicle_ids = vehicle_ids;
-                    log::info!(
+                    info!(
                         "Client {} subscribed to vehicles: {:?}",
                         self.client_id,
                         self.vehicle_ids
@@ -85,10 +86,10 @@ impl BffWebSocketSession {
             "unsubscribe" => {
                 // 取消订阅
                 self.vehicle_ids.clear();
-                log::info!("Client {} unsubscribed", self.client_id);
+                info!("Client {} unsubscribed", self.client_id);
             }
             _ => {
-                log::warn!("Unknown command: {}", cmd.action);
+                warn!("Unknown command: {}", cmd.action);
             }
         }
     }
@@ -164,14 +165,14 @@ impl RealtimePushHandler {
                     if let Ok(sessions) = self.sessions.lock() {
                         if let Some(sender) = sessions.get(client_id) {
                             if let Err(e) = sender.try_send(msg_json.clone()) {
-                                log::warn!(
+                                warn!(
                                     "Failed to push message to client {}: {}. Message dropped (backpressure).",
                                     client_id, e
                                 );
                             }
                         }
                     }
-                    log::debug!(
+                    debug!(
                         "Pushing message to client {} for vehicle {}",
                         client_id,
                         vehicle_id
@@ -224,7 +225,7 @@ pub async fn bff_websocket_route(
         .unwrap_or(&uuid::Uuid::new_v4().to_string())
         .clone();
 
-    log::info!("New WebSocket connection from client: {}", client_id);
+    info!("New WebSocket connection from client: {}", client_id);
 
     let session = BffWebSocketSession::new(client_id);
 

@@ -34,6 +34,7 @@ impl UserRepository for PgUserRepository {
 
         if let Some(user_name) = &query.user_name {
             if !user_name.is_empty() {
+                // SAFETY: column name 'user_name' is hardcoded, not from user input
                 where_clauses.push(format!("user_name LIKE ${}", param_index));
                 params.push(format!("%{}", user_name));
                 param_index += 1;
@@ -42,6 +43,7 @@ impl UserRepository for PgUserRepository {
 
         if let Some(full_name) = &query.full_name {
             if !full_name.is_empty() {
+                // SAFETY: column name 'real_name' is hardcoded, not from user input
                 where_clauses.push(format!("real_name LIKE ${}", param_index));
                 params.push(format!("%{}", full_name));
                 param_index += 1;
@@ -49,25 +51,27 @@ impl UserRepository for PgUserRepository {
         }
 
         if let Some(status) = query.status {
+            // SAFETY: column name 'status' is hardcoded, not from user input
             where_clauses.push(format!("status = ${}", param_index));
             params.push(status.to_string());
             param_index += 1;
         }
 
         if let Some(user_group_id) = query.user_group_id {
+            // SAFETY: column name 'user_group_id' is hardcoded, not from user input
             where_clauses.push(format!("user_group_id = ${}", param_index));
             params.push(user_group_id.to_string());
             param_index += 1;
         }
 
-        // 构建完整查询
+        // SAFETY: conditions contain only hardcoded column names with parameterized placeholders
         let where_sql = if where_clauses.is_empty() {
             "".to_string()
         } else {
             format!("WHERE {}", where_clauses.join(" AND "))
         };
 
-        // 查询总记录数
+        // SAFETY: table name 'users' is hardcoded, not from user input
         let count_query = format!("SELECT COUNT(*) FROM users {}", where_sql);
         let mut count_sqlx_query = sqlx::query_scalar::<_, i64>(&count_query);
 
@@ -78,7 +82,7 @@ impl UserRepository for PgUserRepository {
 
         let total_count = count_sqlx_query.fetch_one(&*self.pool).await?;
 
-        // 查询分页数据
+        // SAFETY: table/column names are hardcoded, not from user input; LIMIT/OFFSET use parameterized placeholders
         let data_query = format!(
             "SELECT * FROM users {}
              ORDER BY user_id DESC
