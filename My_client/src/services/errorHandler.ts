@@ -1,20 +1,77 @@
 /**
- * 错误处理器
- * 统一处理应用中的各种错误，提供友好的错误信息和恢复建议
+ * 统一错误处理器
+ * 与后端错误响应格式保持一致，提供友好的错误信息和恢复建议
  */
 
 import { logger } from '@/utils/logger';
 import { logService } from './logService';
+import { ElMessage, ElMessageBox } from 'element-plus';
 
-// 错误类型枚举
+// 错误类型枚举 - 与后端保持一致
 export enum ErrorType {
-  NETWORK = 'network',
-  AUTHENTICATION = 'authentication',
-  VALIDATION = 'validation',
+  SYSTEM = 'system',
   DATABASE = 'database',
-  PROTOCOL = 'protocol',
+  REDIS = 'redis',
+  NETWORK = 'network',
+  BUSINESS = 'business',
+  PERMISSION = 'permission',
+  VALIDATION = 'validation',
+  EXTERNAL_SERVICE = 'externalService',
+  RESOURCE = 'resource',
   UNKNOWN = 'unknown',
-  OTHER = 'other',
+}
+
+// 错误代码枚举 - 与后端保持一致
+export enum ErrorCode {
+  // 系统错误 (1000-1999)
+  INTERNAL_ERROR = 1000,
+  SERVICE_UNAVAILABLE = 1001,
+  GATEWAY_TIMEOUT = 1002,
+  TOO_MANY_REQUESTS = 1003,
+
+  // 数据库错误 (2000-2999)
+  DB_CONNECTION_ERROR = 2000,
+  DB_QUERY_ERROR = 2001,
+  DB_TRANSACTION_ERROR = 2002,
+  DB_CONSTRAINT_ERROR = 2003,
+  DB_TIMEOUT_ERROR = 2004,
+
+  // Redis错误 (3000-3999)
+  REDIS_CONNECTION_ERROR = 3000,
+  REDIS_OPERATION_ERROR = 3001,
+  REDIS_TIMEOUT_ERROR = 3002,
+
+  // 网络错误 (4000-4999)
+  NETWORK_CONNECTION_ERROR = 4000,
+  NETWORK_TIMEOUT_ERROR = 4001,
+  NETWORK_INVALID_RESPONSE = 4002,
+
+  // 业务逻辑错误 (5000-5999)
+  BUSINESS_LOGIC_ERROR = 5000,
+  RESOURCE_NOT_FOUND = 5001,
+  RESOURCE_CONFLICT = 5002,
+  OPERATION_FAILED = 5003,
+
+  // 权限错误 (6000-6999)
+  UNAUTHORIZED = 6000,
+  FORBIDDEN = 6001,
+  TOKEN_EXPIRED = 6002,
+  TOKEN_INVALID = 6003,
+
+  // 参数错误 (7000-7999)
+  INVALID_PARAMETERS = 7000,
+  MISSING_PARAMETERS = 7001,
+  INVALID_FORMAT = 7002,
+  OUT_OF_RANGE = 7003,
+
+  // 外部服务错误 (8000-8999)
+  EXTERNAL_SERVICE_ERROR = 8000,
+  EXTERNAL_SERVICE_TIMEOUT = 8001,
+  EXTERNAL_SERVICE_UNAVAILABLE = 8002,
+
+  // 资源错误 (9000-9999)
+  RESOURCE_EXHAUSTED = 9000,
+  DISK_FULL = 9001,
 }
 
 // 错误严重级别
@@ -23,6 +80,26 @@ export enum ErrorSeverity {
   MEDIUM = 'medium',
   HIGH = 'high',
   CRITICAL = 'critical',
+}
+
+// 后端错误响应格式
+export interface BackendErrorResponse {
+  code: number;
+  message: string;
+  error_type: string;
+  error_code: string;
+  details?: unknown;
+  timestamp: string;
+  request_id?: string;
+  recovery_suggestion?: string;
+}
+
+// API 响应格式
+export interface ApiResponse<T = unknown> {
+  code: number;
+  message: string;
+  data?: T;
+  error?: BackendErrorResponse;
 }
 
 // 应用错误类
@@ -35,6 +112,7 @@ export class AppError extends Error {
   public readonly originalError?: Error;
   public readonly timestamp: Date;
   public readonly requestId: string;
+  public readonly errorCode: number;
 
   constructor(
     message: string,
@@ -46,6 +124,7 @@ export class AppError extends Error {
       recoverySuggestion?: string;
       originalError?: Error;
       requestId?: string;
+      errorCode?: number;
     }
   ) {
     super(message);
@@ -58,8 +137,8 @@ export class AppError extends Error {
     this.originalError = options?.originalError;
     this.timestamp = new Date();
     this.requestId = options?.requestId || logService.generateRequestId();
+    this.errorCode = options?.errorCode || ErrorCode.INTERNAL_ERROR;
 
-    // 保持正确的堆栈跟踪
     if (Error.captureStackTrace) {
       Error.captureStackTrace(this, AppError);
     }
@@ -77,297 +156,261 @@ export class AppError extends Error {
       originalError: this.originalError?.message,
       timestamp: this.timestamp,
       requestId: this.requestId,
+      errorCode: this.errorCode,
     };
   }
-}
 
-// 网络错误
-export class NetworkError extends AppError {
-  constructor(message: string, options?: { originalError?: Error; url?: string; requestId?: string }) {
-    super(message, ErrorType.NETWORK, ErrorSeverity.HIGH, {
-      userMessage: '网络连接失败，请检查网络设置',
-      recoverySuggestion: '请检查网络连接，确保服务器地址正确，然后重试',
-      technicalDetails: options?.url ? `请求URL: ${options.url}` : undefined,
-      originalError: options?.originalError,
-      requestId: options?.requestId,
-    });
-    this.name = 'NetworkError';
+  // 从后端错误响应创建 AppError
+  static fromBackendResponse(response: BackendErrorResponse): AppError {
+    const errorType = ErrorHandler.parseErrorType(response.error_type);
+    const severity = ErrorHandler.getSeverity(errorType);
+    const errorCode = ErrorHandler.parseErrorCode(response.error_code);
+
+    return new AppError(
+      response.message,
+      errorType,
+      severity,
+      {
+        userMessage: ErrorHandler.getUserMessage(response.code, response.message),
+        technicalDetails: JSON.stringify(response.details),
+        recoverySuggestion: response.recovery_suggestion,
+        requestId: response.request_id,
+        errorCode: response.code,
+      }
+    );
   }
-}
 
-// 认证错误
-export class AuthenticationError extends AppError {
-  constructor(message: string, options?: { originalError?: Error; username?: string; requestId?: string }) {
-    super(message, ErrorType.AUTHENTICATION, ErrorSeverity.HIGH, {
-      userMessage: '认证失败，请检查用户名和密码',
-      recoverySuggestion: '请检查用户名和密码是否正确，如忘记密码请联系管理员',
-      technicalDetails: options?.username ? `用户名: ${options.username}` : undefined,
-      originalError: options?.originalError,
-      requestId: options?.requestId,
-    });
-    this.name = 'AuthenticationError';
-  }
-}
-
-// 验证错误
-export class ValidationError extends AppError {
-  constructor(message: string, options?: { originalError?: Error; field?: string; requestId?: string }) {
-    super(message, ErrorType.VALIDATION, ErrorSeverity.LOW, {
-      userMessage: '输入数据验证失败',
-      recoverySuggestion: '请检查输入数据是否符合要求',
-      technicalDetails: options?.field ? `字段: ${options.field}` : undefined,
-      originalError: options?.originalError,
-      requestId: options?.requestId,
-    });
-    this.name = 'ValidationError';
-  }
-}
-
-// 数据库错误
-export class DatabaseError extends AppError {
-  constructor(
-    message: string,
-    options?: { originalError?: Error; table?: string; operation?: string; requestId?: string }
-  ) {
-    super(message, ErrorType.DATABASE, ErrorSeverity.CRITICAL, {
-      userMessage: '数据库操作失败',
-      recoverySuggestion: '请稍后重试，如问题持续存在请联系技术支持',
-      technicalDetails:
-        options?.table && options?.operation ? `表: ${options.table}, 操作: ${options.operation}` : undefined,
-      originalError: options?.originalError,
-      requestId: options?.requestId,
-    });
-    this.name = 'DatabaseError';
-  }
-}
-
-// 协议错误
-export class ProtocolError extends AppError {
-  constructor(message: string, options?: { originalError?: Error; protocol?: string; requestId?: string }) {
-    super(message, ErrorType.PROTOCOL, ErrorSeverity.HIGH, {
-      userMessage: '协议通信失败',
-      recoverySuggestion: '请检查服务器状态，或尝试切换协议版本',
-      technicalDetails: options?.protocol ? `协议: ${options.protocol}` : undefined,
-      originalError: options?.originalError,
-      requestId: options?.requestId,
-    });
-    this.name = 'ProtocolError';
+  // 从 API 响应创建 AppError
+  static fromApiResponse(response: ApiResponse): AppError | null {
+    if (!response.error) return null;
+    return AppError.fromBackendResponse(response.error);
   }
 }
 
 // 错误处理器类
 export class ErrorHandler {
-  /**
-   * 处理错误
-   */
-  static handle(error: Error | AppError | unknown): AppError {
-    // 如果已经是 AppError，直接返回
-    if (error instanceof AppError) {
-      this.logError(error);
-      return error;
-    }
-
-    // 如果是普通 Error，转换为 AppError
-    if (error instanceof Error) {
-      const appError = this.convertToAppError(error);
-      this.logError(appError);
-      return appError;
-    }
-
-    // 未知错误
-    const unknownError = new AppError('发生未知错误', ErrorType.UNKNOWN, ErrorSeverity.MEDIUM, {
-      userMessage: '发生未知错误，请稍后重试',
-      technicalDetails: String(error),
-    });
-    this.logError(unknownError);
-    return unknownError;
+  // 解析错误类型
+  static parseErrorType(typeStr: string): ErrorType {
+    const normalized = typeStr.toUpperCase().replace(/-/g, '_');
+    return (ErrorType as Record<string, ErrorType>)[normalized] || ErrorType.UNKNOWN;
   }
 
-  /**
-   * 将普通 Error 转换为 AppError
-   */
-  private static convertToAppError(error: Error): AppError {
-    const message = error.message.toLowerCase();
-
-    // 忽略 ResizeObserver 错误（非关键错误）
-    if (message.includes('resizeobserver') && message.includes('loop completed with undelivered notifications')) {
-      // 直接返回一个非关键的 AppError，不显示给用户
-      return new AppError('ResizeObserver 错误', ErrorType.OTHER, ErrorSeverity.LOW, {
-        userMessage: '',
-        technicalDetails: error.message,
-        originalError: error,
-      });
-    }
-
-    // 网络错误
-    if (message.includes('network') || message.includes('fetch') || message.includes('connection')) {
-      return new NetworkError(error.message, { originalError: error });
-    }
-
-    // 认证错误
-    if (message.includes('unauthorized') || message.includes('forbidden') || message.includes('401')) {
-      return new AuthenticationError(error.message, { originalError: error });
-    }
-
-    // 验证错误
-    if (message.includes('validation') || message.includes('invalid')) {
-      return new ValidationError(error.message, { originalError: error });
-    }
-
-    // 数据库错误
-    if (message.includes('database') || message.includes('sqlite') || message.includes('sql')) {
-      return new DatabaseError(error.message, { originalError: error });
-    }
-
-    // 协议错误
-    if (message.includes('protocol') || message.includes('parse')) {
-      return new ProtocolError(error.message, { originalError: error });
-    }
-
-    // 默认未知错误
-    return new AppError(error.message, ErrorType.UNKNOWN, ErrorSeverity.MEDIUM, {
-      originalError: error,
-    });
+  // 解析错误代码
+  static parseErrorCode(codeStr: string): number {
+    const normalized = codeStr.toUpperCase().replace(/-/g, '_');
+    return (ErrorCode as Record<string, number>)[normalized] || ErrorCode.INTERNAL_ERROR;
   }
 
-  /**
-   * 记录错误
-   */
-  private static logError(error: AppError): void {
-    const logData = {
-      type: error.type,
-      severity: error.severity,
-      userMessage: error.userMessage,
-      technicalDetails: error.technicalDetails,
-      recoverySuggestion: error.recoverySuggestion,
-      originalError: error.originalError?.message,
-      requestId: error.requestId,
+  // 获取错误严重级别
+  static getSeverity(errorType: ErrorType): ErrorSeverity {
+    switch (errorType) {
+      case ErrorType.SYSTEM:
+      case ErrorType.DATABASE:
+      case ErrorType.REDIS:
+        return ErrorSeverity.CRITICAL;
+      case ErrorType.NETWORK:
+      case ErrorType.EXTERNAL_SERVICE:
+        return ErrorSeverity.HIGH;
+      case ErrorType.PERMISSION:
+      case ErrorType.RESOURCE:
+        return ErrorSeverity.MEDIUM;
+      case ErrorType.VALIDATION:
+      case ErrorType.BUSINESS:
+        return ErrorSeverity.LOW;
+      default:
+        return ErrorSeverity.MEDIUM;
+    }
+  }
+
+  // 获取用户友好的错误信息
+  static getUserMessage(code: number, defaultMessage: string): string {
+    const messages: Record<number, string> = {
+      [ErrorCode.UNAUTHORIZED]: '请先登录',
+      [ErrorCode.FORBIDDEN]: '没有权限访问此资源',
+      [ErrorCode.TOKEN_EXPIRED]: '会话已过期，请重新登录',
+      [ErrorCode.TOKEN_INVALID]: '登录状态无效，请重新登录',
+      [ErrorCode.RESOURCE_NOT_FOUND]: '请求的资源不存在',
+      [ErrorCode.RESOURCE_CONFLICT]: '资源冲突，请稍后重试',
+      [ErrorCode.INVALID_PARAMETERS]: '请检查输入参数',
+      [ErrorCode.MISSING_PARAMETERS]: '缺少必要参数',
+      [ErrorCode.TOO_MANY_REQUESTS]: '请求过于频繁，请稍后重试',
+      [ErrorCode.SERVICE_UNAVAILABLE]: '服务暂时不可用',
+      [ErrorCode.GATEWAY_TIMEOUT]: '网关超时',
+      [ErrorCode.DB_CONNECTION_ERROR]: '数据库连接失败',
+      [ErrorCode.REDIS_CONNECTION_ERROR]: '缓存服务不可用',
+      [ErrorCode.NETWORK_CONNECTION_ERROR]: '网络连接失败',
     };
+    return messages[code] || defaultMessage;
+  }
 
-    switch (error.severity) {
+  // 获取恢复建议
+  static getRecoverySuggestion(errorCode: number): string | undefined {
+    const suggestions: Record<number, string> = {
+      [ErrorCode.UNAUTHORIZED]: '请点击登录按钮重新登录',
+      [ErrorCode.TOKEN_EXPIRED]: '会话已过期，请重新登录',
+      [ErrorCode.DB_CONNECTION_ERROR]: '数据库连接失败，请联系管理员',
+      [ErrorCode.REDIS_CONNECTION_ERROR]: '缓存服务不可用，请稍后重试',
+      [ErrorCode.NETWORK_CONNECTION_ERROR]: '请检查网络连接',
+      [ErrorCode.RESOURCE_EXHAUSTED]: '系统资源不足，请稍后重试',
+      [ErrorCode.TOO_MANY_REQUESTS]: '请求过于频繁，请稍后重试',
+      [ErrorCode.SERVICE_UNAVAILABLE]: '服务暂时不可用，请稍后重试',
+      [ErrorCode.RESOURCE_NOT_FOUND]: '请检查请求地址是否正确',
+      [ErrorCode.INVALID_PARAMETERS]: '请检查输入参数是否正确',
+    };
+    return suggestions[errorCode];
+  }
+
+  // 显示错误提示
+  static showError(error: AppError | Error | string): void {
+    const appError = error instanceof AppError 
+      ? error 
+      : error instanceof Error 
+        ? new AppError(error.message, ErrorType.UNKNOWN, ErrorSeverity.MEDIUM)
+        : new AppError(error, ErrorType.UNKNOWN, ErrorSeverity.MEDIUM);
+
+    const title = this.getErrorTitle(appError.type);
+    const message = appError.recoverySuggestion 
+      ? `${appError.userMessage}\n\n${appError.recoverySuggestion}` 
+      : appError.userMessage;
+
+    switch (appError.severity) {
       case ErrorSeverity.CRITICAL:
-        logService.fatal(error.message, logData, error.originalError);
+        ElMessageBox.alert(message, title, {
+          type: 'error',
+          confirmButtonText: '确定',
+        });
         break;
       case ErrorSeverity.HIGH:
-        logService.error(error.message, logData, error.originalError);
+        ElMessage.error({
+          message,
+          duration: 10000,
+          showClose: true,
+        });
         break;
       case ErrorSeverity.MEDIUM:
-        logService.warn(error.message, logData);
+        ElMessage.warning({
+          message: appError.userMessage,
+          duration: 5000,
+        });
         break;
       case ErrorSeverity.LOW:
-        logService.debug(error.message, logData);
+        ElMessage.info({
+          message: appError.userMessage,
+          duration: 3000,
+        });
         break;
     }
   }
 
-  /**
-   * 异步错误处理包装器
-   */
-  static async wrapAsync<T>(
-    fn: () => Promise<T>,
-    context?: string
-  ): Promise<{ success: true; data: T } | { success: false; error: AppError }> {
-    try {
-      const data = await fn();
-      return { success: true, data };
-    } catch (error) {
-      const appError = this.handle(error);
-      if (context) {
-        logService.error(`异步操作失败: ${context}`, {
-          requestId: appError.requestId,
-          error: appError.message,
-        });
+  // 获取错误标题
+  static getErrorTitle(errorType: ErrorType): string {
+    const titles: Record<ErrorType, string> = {
+      [ErrorType.SYSTEM]: '系统错误',
+      [ErrorType.DATABASE]: '数据库错误',
+      [ErrorType.REDIS]: '缓存错误',
+      [ErrorType.NETWORK]: '网络错误',
+      [ErrorType.BUSINESS]: '业务错误',
+      [ErrorType.PERMISSION]: '权限错误',
+      [ErrorType.VALIDATION]: '参数错误',
+      [ErrorType.EXTERNAL_SERVICE]: '外部服务错误',
+      [ErrorType.RESOURCE]: '资源错误',
+      [ErrorType.UNKNOWN]: '未知错误',
+    };
+    return titles[errorType];
+  }
+
+  // 处理 Axios 错误
+  static handleAxiosError(error: unknown): AppError {
+    const axiosError = error as { response?: { data?: unknown; status?: number } };
+    
+    if (axiosError.response) {
+      const responseData = axiosError.response.data as ApiResponse;
+      
+      if (responseData.error) {
+        return AppError.fromBackendResponse(responseData.error);
       }
-      return { success: false, error: appError };
+
+      if (responseData.message) {
+        return new AppError(
+          responseData.message,
+          ErrorHandler.getErrorTypeFromStatusCode(axiosError.response.status || 500),
+          ErrorSeverity.HIGH,
+          {
+            errorCode: responseData.code,
+          }
+        );
+      }
+    }
+
+    return new AppError(
+      '网络请求失败',
+      ErrorType.NETWORK,
+      ErrorSeverity.HIGH,
+      {
+        recoverySuggestion: '请检查网络连接后重试',
+      }
+    );
+  }
+
+  // 从 HTTP 状态码获取错误类型
+  static getErrorTypeFromStatusCode(statusCode: number): ErrorType {
+    if (statusCode >= 500) return ErrorType.SYSTEM;
+    if (statusCode === 401) return ErrorType.PERMISSION;
+    if (statusCode === 403) return ErrorType.PERMISSION;
+    if (statusCode === 404) return ErrorType.RESOURCE;
+    if (statusCode >= 400) return ErrorType.VALIDATION;
+    return ErrorType.UNKNOWN;
+  }
+
+  // 记录错误日志
+  static logError(error: AppError, context?: string): void {
+    logger.error({
+      message: error.message,
+      type: error.type,
+      severity: error.severity,
+      requestId: error.requestId,
+      errorCode: error.errorCode,
+      context,
+      timestamp: error.timestamp,
+      technicalDetails: error.technicalDetails,
+    });
+  }
+
+  // 全局错误处理
+  static handle(error: unknown, context?: string): void {
+    let appError: AppError;
+
+    if (error instanceof AppError) {
+      appError = error;
+    } else if (error instanceof Error) {
+      appError = new AppError(error.message, ErrorType.UNKNOWN, ErrorSeverity.MEDIUM, {
+        originalError: error,
+      });
+    } else {
+      appError = new AppError(String(error), ErrorType.UNKNOWN, ErrorSeverity.MEDIUM);
+    }
+
+    // 记录日志
+    this.logError(appError, context);
+
+    // 显示错误提示
+    this.showError(appError);
+
+    // 处理特殊错误
+    if (appError.errorCode === ErrorCode.UNAUTHORIZED || appError.errorCode === ErrorCode.TOKEN_EXPIRED) {
+      this.handleUnauthorized();
     }
   }
 
-  /**
-   * 同步错误处理包装器
-   */
-  static wrapSync<T>(fn: () => T, context?: string): { success: true; data: T } | { success: false; error: AppError } {
-    try {
-      const data = fn();
-      return { success: true, data };
-    } catch (error) {
-      const appError = this.handle(error);
-      if (context) {
-        logService.error(`同步操作失败: ${context}`, {
-          requestId: appError.requestId,
-          error: appError.message,
-        });
-      }
-      return { success: false, error: appError };
-    }
-  }
-
-  /**
-   * 获取用户友好的错误信息
-   */
-  static getUserMessage(error: Error | AppError | unknown): string {
-    const appError = error instanceof AppError ? error : this.handle(error);
-    return appError.userMessage;
-  }
-
-  /**
-   * 获取恢复建议
-   */
-  static getRecoverySuggestion(error: Error | AppError | unknown): string | undefined {
-    const appError = error instanceof AppError ? error : this.handle(error);
-    return appError.recoverySuggestion;
-  }
-
-  /**
-   * 检查错误是否可恢复
-   */
-  static isRecoverable(error: Error | AppError | unknown): boolean {
-    const appError = error instanceof AppError ? error : this.handle(error);
-    return appError.severity !== ErrorSeverity.CRITICAL;
+  // 处理未授权错误
+  static handleUnauthorized(): void {
+    setTimeout(() => {
+      window.location.href = '/login';
+    }, 2000);
   }
 }
 
-// 全局错误处理
-if (typeof window !== 'undefined') {
-  // 判断是否为 ResizeObserver 无害错误
-  function isResizeObserverLoopError(err: unknown): boolean {
-    if (err instanceof Error) {
-      const msg = err.message?.toLowerCase() || '';
-      return msg.includes('resizeobserver') && msg.includes('loop completed with undelivered notifications');
-    }
-    return false;
-  }
-
-  // 浏览器环境：未捕获的 Promise rejection
-  window.addEventListener('unhandledrejection', (event) => {
-    // 完全忽略 ResizeObserver 无害错误，不打印任何日志
-    if (isResizeObserverLoopError(event.reason)) {
-      event.preventDefault();
-      return;
-    }
-    const error = ErrorHandler.handle(event.reason);
-    logger.warn('未处理的 Promise rejection:', error);
-
-    event.preventDefault();
-  });
-
-  window.addEventListener('error', (event) => {
-    if (isResizeObserverLoopError(event.error || new Error(event.message))) {
-      event.preventDefault();
-      return;
-    }
-    const error = ErrorHandler.handle(event.error || new Error(event.message));
-    logger.warn('未捕获的错误:', error);
-  });
-}
-
-// 导出便捷函数
-export const handleError = ErrorHandler.handle.bind(ErrorHandler);
-export const wrapAsync = ErrorHandler.wrapAsync.bind(ErrorHandler);
-export const wrapSync = ErrorHandler.wrapSync.bind(ErrorHandler);
-export const getUserMessage = ErrorHandler.getUserMessage.bind(ErrorHandler);
-export const getRecoverySuggestion = ErrorHandler.getRecoverySuggestion.bind(ErrorHandler);
-export const isRecoverable = ErrorHandler.isRecoverable.bind(ErrorHandler);
-
-export default ErrorHandler;
-
-
+// 全局错误处理函数
+export const handleError = (error: unknown, context?: string): void => {
+  ErrorHandler.handle(error, context);
+};
