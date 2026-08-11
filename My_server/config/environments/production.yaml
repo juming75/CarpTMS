@@ -1,0 +1,49 @@
+# 生产环境配置
+
+# 调试模式
+debug: false
+
+# 日志级别
+log_level: warn
+
+# 数据库配置覆盖
+database:
+  host: ${PROD_DB_HOST}
+  port: ${PROD_DB_PORT:5432}
+  database: ${PROD_DB_NAME:carptms_prod}
+  username: ${PROD_DB_USERNAME}
+  password: ${PROD_DB_PASSWORD}
+  pool_size: 20
+  ssl_mode: require
+
+# Redis 配置覆盖
+redis:
+  host: ${PROD_REDIS_HOST}
+  port: ${PROD_REDIS_PORT:6379}
+  password: ${PROD_REDIS_PASSWORD}
+  cluster: true
+
+# 安全配置覆盖
+security:
+  jwt:
+    secret: ${PROD_JWT_SECRET}
+    expires_in: 3600  # 1小时
+  rate_limit:
+    requests_per_minute: 100
+
+# AI 配置覆盖
+ai:
+  enabled: true
+  model_path: /models/production
+  gpu_enabled: ${AI_GPU_ENABLED:true}
+
+# 监控配置覆盖
+monitoring:
+  enabled: true
+  prometheus_port: 9090
+  grafana_enabled: true
+
+# 服务配置覆盖
+server:
+  workers: 8
+  timeout: 60

@@ -1,0 +1,480 @@
+name: CI/CD
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ============================================================
+  # 前端 (My_client) - Lint
+  # ============================================================
+  client-lint:
+    name: Client Lint
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: My_client
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: My_client/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run ESLint
+        run: npm run lint
+
+      - name: Check formatting
+        run: npm run format:check
+
+  # ============================================================
+  # 前端 (My_client) - Test
+  # ============================================================
+  client-test:
+    name: Client Test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: My_client
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: My_client/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run unit tests
+        run: npm run test
+
+      - name: Upload coverage
+        uses: codecov/codecov-action@v4
+        with:
+          directory: My_client/coverage
+          fail_ci_if_error: false
+
+  # ============================================================
+  # 前端 (My_client) - Build
+  # ============================================================
+  client-build:
+    name: Client Build
+    runs-on: ubuntu-latest
+    needs: [client-lint, client-test]
+    defaults:
+      run:
+        working-directory: My_client
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: My_client/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: client-dist
+          path: My_client/dist/
+
+  # ============================================================
+  # 后端 (My_server) - Format Check
+  # ============================================================
+  server-fmt:
+    name: Server Format Check
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: My_server
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            My_server/target
+          key: ${{ runner.os }}-cargo-fmt-${{ hashFiles('My_server/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-fmt-
+            ${{ runner.os }}-cargo-
+
+      - name: Run cargo fmt
+        run: cargo fmt --all -- --check
+
+  # ============================================================
+  # 后端 (My_server) - Clippy
+  # ============================================================
+  server-clippy:
+    name: Server Clippy
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: My_server
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            My_server/target
+          key: ${{ runner.os }}-cargo-clippy-${{ hashFiles('My_server/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-clippy-
+            ${{ runner.os }}-cargo-
+
+      - name: Run cargo clippy
+        run: cargo clippy --all-targets --all-features -- -D warnings
+
+  # ============================================================
+  # 后端 (My_server) - Test
+  # ============================================================
+  server-test:
+    name: Server Test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: My_server
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: carptms_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            My_server/target
+          key: ${{ runner.os }}-cargo-test-${{ hashFiles('My_server/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-test-
+            ${{ runner.os }}-cargo-
+
+      - name: Run cargo test
+        env:
+          DATABASE_URL: postgres://test:test@localhost:5432/carptms_test
+          RUST_LOG: warn
+        run: cargo test --all-features -- --nocapture
+
+  # ============================================================
+  # 后端 (My_server) - 覆盖率 (cargo-llvm-cov)
+  # ============================================================
+  server-coverage:
+    name: Server Coverage
+    runs-on: ubuntu-latest
+    needs: [server-test]
+    defaults:
+      run:
+        working-directory: My_server
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: llvm-tools-preview
+
+      - name: Install cargo-llvm-cov
+        run: cargo install cargo-llvm-cov
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            My_server/target
+          key: ${{ runner.os }}-cargo-cov-${{ hashFiles('My_server/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-cov-
+            ${{ runner.os }}-cargo-
+
+      - name: Generate coverage report
+        env:
+          DATABASE_URL: postgres://test:test@localhost:5432/carptms_test
+          RUST_LOG: warn
+        run: cargo llvm-cov --all-features --lcov --output-path lcov.info
+
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v4
+        with:
+          files: My_server/lcov.info
+          fail_ci_if_error: false
+          flags: server
+
+      - name: Upload coverage artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: server-coverage
+          path: My_server/lcov.info
+
+  # ============================================================
+  # 后端 (My_server) - Build
+  # ============================================================
+  server-build:
+    name: Server Build
+    runs-on: ubuntu-latest
+    needs: [server-fmt, server-clippy, server-test]
+    defaults:
+      run:
+        working-directory: My_server
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            My_server/target
+          key: ${{ runner.os }}-cargo-build-${{ hashFiles('My_server/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-build-
+            ${{ runner.os }}-cargo-
+
+      - name: Build release
+        run: cargo build --release
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: server-binary
+          path: My_server/target/release/carptms_server
+
+  # ============================================================
+  # 契约漂移检测 - 后端 utoipa 导出 vs 前端基线 openapi.json
+  # ============================================================
+  contract-drift:
+    name: API Contract Drift Check
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: My_server
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            My_server/target
+          key: ${{ runner.os }}-cargo-contract-${{ hashFiles('My_server/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-contract-
+            ${{ runner.os }}-cargo-
+
+      - name: Export OpenAPI from backend annotations
+        run: cargo run --bin export_openapi -- target/openapi_exported.json
+
+      - name: Compare with frontend baseline (paths + schemas)
+        run: node .github/scripts/check_contract_drift.cjs
+        working-directory: .
+
+  # ============================================================
+  # 安全审计 - Cargo Audit & NPM Audit
+  # ============================================================
+  security-audit:
+    name: Security Audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo registry
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: ${{ runner.os }}-cargo-audit-${{ hashFiles('**/Cargo.lock') }}
+
+      - name: Install cargo-audit
+        run: cargo install cargo-audit
+
+      - name: Run cargo audit
+        working-directory: My_server
+        run: cargo audit
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install frontend dependencies
+        working-directory: My_client
+        run: npm ci
+
+      - name: Run npm audit
+        working-directory: My_client
+        run: npm audit --audit-level=high
+
+  # ============================================================
+  # E2E 测试 - Playwright
+  # ============================================================
+  e2e-tests:
+    name: E2E Tests
+    runs-on: ubuntu-latest
+    needs: [server-build, client-build]
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_PASSWORD: test_password
+          POSTGRES_DB: carptms_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install Playwright
+        working-directory: My_client
+        run: |
+          npm ci
+          npx playwright install --with-deps
+
+      - name: Run E2E tests
+        working-directory: My_client
+        run: npx playwright test
+        env:
+          CI: true
+
+  # ============================================================
+  # 文档生成与发布 — cargo doc → GitHub Pages
+  # ============================================================
+  doc-publish:
+    name: Build & Publish Docs
+    runs-on: ubuntu-latest
+    needs: [server-build]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    defaults:
+      run:
+        working-directory: My_server
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            My_server/target
+          key: ${{ runner.os }}-cargo-doc-${{ hashFiles('My_server/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-doc-
+            ${{ runner.os }}-cargo-
+
+      - name: Build documentation
+        env:
+          RUSTDOCFLAGS: "--cfg docsrs"
+          DATABASE_URL: "postgres://dummy:dummy@localhost:5432/dummy"
+        run: |
+          cargo doc --no-deps --all-features
+          echo '<meta http-equiv="refresh" content="0; url=carptms/index.html">' > target/doc/index.html
+
+      - name: Upload docs artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: My_server/target/doc
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

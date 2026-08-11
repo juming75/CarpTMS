@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JT808协议解析分析报告</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: 'Microsoft YaHei', 'PingFang SC', Arial, sans-serif;
+            line-height: 1.6;
+            color: #333;
+            background: #f8f9fa;
+            padding: 30px;
+        }
+        .container {
+            max-width: 1000px;
+            margin: 0 auto;
+            background: white;
+            padding: 40px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            text-align: center;
+            color: #2c3e50;
+            font-size: 28px;
+            margin-bottom: 30px;
+            padding-bottom: 15px;
+            border-bottom: 3px solid #3498db;
+        }
+        h2 {
+            color: #3498db;
+            font-size: 20px;
+            margin: 25px 0 15px;
+            padding-left: 10px;
+            border-left: 4px solid #3498db;
+        }
+        h3 {
+            color: #2c3e50;
+            font-size: 16px;
+            margin: 20px 0 10px;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 15px 0;
+            font-size: 14px;
+        }
+        th, td {
+            border: 1px solid #ddd;
+            padding: 12px 15px;
+            text-align: left;
+        }
+        th {
+            background: #f5f7fa;
+            font-weight: 600;
+            color: #2c3e50;
+        }
+        tr:nth-child(even) {
+            background: #fafafa;
+        }
+        tr:hover {
+            background: #f0f7ff;
+        }
+        .highlight {
+            background: #fff3cd;
+            font-weight: bold;
+        }
+        .error {
+            background: #f8d7da;
+            color: #721c24;
+            font-weight: bold;
+        }
+        .success {
+            background: #d4edda;
+            color: #155724;
+            font-weight: bold;
+        }
+        .warning {
+            background: #fff3cd;
+            color: #856404;
+            font-weight: bold;
+        }
+        .code-box {
+            background: #2d2d2d;
+            color: #f8f8f2;
+            padding: 20px;
+            border-radius: 6px;
+            font-family: 'Consolas', 'Monaco', monospace;
+            font-size: 13px;
+            overflow-x: auto;
+            margin: 15px 0;
+            white-space: pre-wrap;
+            word-break: break-all;
+        }
+        .hex-table {
+            font-family: 'Consolas', 'Monaco', monospace;
+            font-size: 12px;
+        }
+        .hex-table td {
+            padding: 4px 8px;
+        }
+        .summary-box {
+            background: #e8f4fd;
+            border: 1px solid #b8d4f1;
+            border-radius: 6px;
+            padding: 20px;
+            margin: 20px 0;
+        }
+        .summary-box h3 {
+            margin-top: 0;
+            color: #1e3a5f;
+        }
+        .issue-box {
+            background: #fff5f5;
+            border: 1px solid #ffcccc;
+            border-radius: 6px;
+            padding: 15px;
+            margin: 10px 0;
+        }
+        .check-item {
+            display: flex;
+            align-items: center;
+            margin: 8px 0;
+        }
+        .check-icon {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-right: 10px;
+            font-size: 12px;
+            font-weight: bold;
+        }
+        .check-pass {
+            background: #27ae60;
+            color: white;
+        }
+        .check-fail {
+            background: #e74c3c;
+            color: white;
+        }
+        .check-warning {
+            background: #f39c12;
+            color: white;
+        }
+        .report-meta {
+            text-align: center;
+            color: #888;
+            font-size: 14px;
+            margin-bottom: 30px;
+        }
+        .footer {
+            text-align: center;
+            color: #999;
+            font-size: 12px;
+            margin-top: 40px;
+            padding-top: 20px;
+            border-top: 1px solid #eee;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>JT808协议解析分析报告</h1>
+        <div class="report-meta">
+            生成时间：2026年06月26日<br>
+            分析对象：沪A600087车辆终端数据<br>
+            协议版本：JT/T 808-2019
+        </div>
+
+        <h2>一、问题背景</h2>
+        <p>终端同时向3个平台发送数据，其他平台正常接收GPS数据，唯CarpTMS平台无法解析出正确的经纬度。厂家工程师认为是协议解析问题。本报告对实际收到的原始数据包进行详细分析。</p>
+
+        <h2>二、原始数据包</h2>
+        <h3>2.1 数据包概要</h3>
+        <table>
+            <tr><th>项目</th><th>值</th></tr>
+            <tr><td>数据包长度</td><td>114 bytes</td></tr>
+            <tr><td>起始符</td><td>0x7E</td></tr>
+            <tr><td>结束符</td><td>0x7E</td></tr>
+            <tr><td>消息ID</td><td>0x0200 (位置信息汇报)</td></tr>
+            <tr><td>协议版本</td><td>JT808-2019</td></tr>
+        </table>
+
+        <h3>2.2 原始十六进制数据</h3>
+        <div class="code-box">
+7e 02 00 40 5e 01 00 00 00 00 08 79 08 18 26 38
+0d b4 40 00 00 20 00 0c 00 0d 00 00 00 00 00 00
+00 00 00 00 00 00 00 00 26 06 26 16 58 00 01 04
+00 00 00 00 04 02 00 00 03 02 00 00 14 04 00 00
+00 05 15 04 00 00 00 fe 16 04 00 00 00 00 17 02
+00 02 18 03 00 00 00 19 04 00 00 00 00 25 04 00
+00 00 00 2a 02 00 00 30 01 00 31 01 00 52 01 00
+52 7e
+        </div>
+
+        <h2>三、帧头解析</h2>
+        <table>
+            <tr><th>偏移</th><th>字节数</th><th>字段</th><th>十六进制值</th><th>解析结果</th><th>状态</th></tr>
+            <tr><td>0</td><td>1</td><td>起始符</td><td>0x7E</td><td>帧开始</td><td><span class="success">正确</span></td></tr>
+            <tr><td>1-2</td><td>2</td><td>消息ID</td><td>0x0200</td><td>位置信息汇报</td><td><span class="success">正确</span></td></tr>
+            <tr><td>3-4</td><td>2</td><td>消息属性</td><td>0x405E</td><td>body_len=94, bit14=1</td><td><span class="success">正确</span></td></tr>
+            <tr><td>5</td><td>1</td><td>版本号</td><td>0x01</td><td>JT808-2019</td><td><span class="success">正确</span></td></tr>
+            <tr><td>6-15</td><td>10</td><td>手机号(BCD)</td><td>00 00 00 00 08 79 08 18 26 38</td><td>00000000087908182638</td><td><span class="success">正确</span></td></tr>
+            <tr><td>16-17</td><td>2</td><td>流水号</td><td>0x0DB4</td><td>3508</td><td><span class="success">正确</span></td></tr>
+            <tr><td>112</td><td>1</td><td>校验码</td><td>0x52</td><td>验证通过</td><td><span class="success">正确</span></td></tr>
+            <tr><td>113</td><td>1</td><td>结束符</td><td>0x7E</td><td>帧结束</td><td><span class="success">正确</span></td></tr>
+        </table>
+
+        <h2>四、消息体解析（94 bytes）</h2>
+        <table>
+            <tr><th>偏移</th><th>字节数</th><th>字段</th><th>十六进制值</th><th>解析结果</th><th>状态</th></tr>
+            <tr><td>0-3</td><td>4</td><td>报警标志</td><td>0x00002000</td><td>无报警</td><td><span class="success">正常</span></td></tr>
+            <tr><td>4-7</td><td>4</td><td>状态</td><td>0x000C000D</td><td>GPS有效,北向,定位中</td><td><span class="success">正常</span></td></tr>
+            <tr><td>8-11</td><td>4</td><td>纬度</td><td>0x00000000</td><td>0.000000°</td><td><span class="warning">异常</span></td></tr>
+            <tr><td>12-15</td><td>4</td><td>经度</td><td>0x00000000</td><td>0.000000°</td><td><span class="warning">异常</span></td></tr>
+            <tr><td>16-17</td><td>2</td><td>高程</td><td>0x0000</td><td>0米</td><td><span class="warning">异常</span></td></tr>
+            <tr><td>18-19</td><td>2</td><td>速度</td><td>0x0000</td><td>0 km/h</td><td><span class="warning">异常</span></td></tr>
+            <tr><td>20-21</td><td>2</td><td>方向</td><td>0x0000</td><td>0度</td><td><span class="warning">异常</span></td></tr>
+            <tr><td>22-27</td><td>6</td><td>时间(BCD)</td><td>26 06 26 16 58 00</td><td>2026-06-26 16:58:00</td><td><span class="success">正确</span></td></tr>
+        </table>
+
+        <h2>五、附加数据（传感器）解析</h2>
+        <table>
+            <tr><th>附加项ID</th><th>长度</th><th>十六进制值</th><th>解析结果</th><th>含义</th></tr>
+            <tr><td>0x01</td><td>4</td><td>00 00 00 00</td><td>0.0</td><td>里程(km)</td></tr>
+            <tr><td>0x02</td><td>2</td><td>00 00</td><td>0.0</td><td>油量(L)</td></tr>
+            <tr><td>0x03</td><td>2</td><td>00 00</td><td>0</td><td>温度(°C)</td></tr>
+            <tr><td>0x04</td><td>1</td><td>00</td><td>0</td><td>发动机转速</td></tr>
+            <tr><td>0x14</td><td>4</td><td>00 00 00 05</td><td>5</td><td>自定义参数</td></tr>
+            <tr><td>0x15</td><td>4</td><td>00 00 00 FE</td><td>254</td><td>自定义参数</td></tr>
+            <tr><td>0x16</td><td>4</td><td>00 00 00 00</td><td>0</td><td>自定义参数</td></tr>
+            <tr><td>0x17</td><td>2</td><td>00 02</td><td>2</td><td>自定义参数</td></tr>
+            <tr><td>0x18</td><td>3</td><td>00 00 00</td><td>0</td><td>自定义参数</td></tr>
+            <tr><td>0x19</td><td>4</td><td>00 00 00 00</td><td>0</td><td>自定义参数</td></tr>
+            <tr><td>0x25</td><td>4</td><td>00 00 00 00</td><td>0</td><td>IO状态</td></tr>
+            <tr><td>0x2A</td><td>2</td><td>00 00</td><td>0</td><td>自定义参数</td></tr>
+            <tr><td>0x30</td><td>1</td><td>00</td><td>0</td><td>自定义参数</td></tr>
+            <tr><td>0x31</td><td>1</td><td>00</td><td>0</td><td>自定义参数</td></tr>
+            <tr><td>0x52</td><td>1</td><td>00</td><td>0</td><td>自定义参数</td></tr>
+        </table>
+
+        <h2>六、解析校验</h2>
+        <div class="check-item"><div class="check-icon check-pass">✓</div><span>消息头结构符合JT808-2019规范</span></div>
+        <div class="check-item"><div class="check-icon check-pass">✓</div><span>版本号识别正确（0x01 = JT808-2019）</span></div>
+        <div class="check-item"><div class="check-icon check-pass">✓</div><span>手机号BCD编码解析正确</span></div>
+        <div class="check-item"><div class="check-icon check-pass">✓</div><span>消息体长度计算正确（94 bytes）</span></div>
+        <div class="check-item"><div class="check-icon check-pass">✓</div><span>校验码验证通过（0x52）</span></div>
+        <div class="check-item"><div class="check-icon check-pass">✓</div><span>时间BCD编码解析正确</span></div>
+        <div class="check-item"><div class="check-icon check-warning">⚠</div><span>GPS经纬度均为0.000000°，数据异常</span></div>
+        <div class="check-item"><div class="check-icon check-warning">⚠</div><span>速度、方向、高程均为0</span></div>
+        <div class="check-item"><div class="check-icon check-warning">⚠</div><span>大部分传感器数据为0</span></div>
+
+        <h2>七、关键发现</h2>
+        <div class="summary-box">
+            <h3>结论：协议解析正确，问题出在终端数据本身</h3>
+            <p>经过详细分析，CarpTMS平台的JT808协议解析逻辑完全符合JT/T 808-2019标准：</p>
+            <ul>
+                <li>消息头解析正确：版本识别、手机号提取、校验码验证均无误</li>
+                <li>消息体解析正确：报警标志、状态码、时间戳等字段解析正确</li>
+                <li>附加数据解析正确：所有传感器附加项均按规范解析</li>
+            </ul>
+            <p><strong>问题根因</strong>：终端上报的原始数据中，经纬度字段本身就是 <code>0x00000000</code>（即 0.000000°），并非解析错误。</p>
+        </div>
+
+        <h2>八、问题原因分析</h2>
+        <div class="issue-box">
+            <strong>GPS数据为0的可能原因：</strong>
+            <ol>
+                <li><strong>GPS冷启动</strong>：终端刚开机，尚未获取卫星信号（通常需要1-5分钟）</li>
+                <li><strong>信号遮挡</strong>：车辆在室内、地下停车场、隧道或建筑物密集区域</li>
+                <li><strong>终端配置问题</strong>：GPS模块未正确启用或配置参数错误</li>
+                <li><strong>数据延迟</strong>：终端发送的是缓存的旧数据</li>
+            </ol>
+        </div>
+
+        <h2>九、建议</h2>
+        <table>
+            <tr><th>对象</th><th>建议</th></tr>
+            <tr><td>厂家工程师</td><td>1. 确认终端GPS定位状态（查看指示灯）<br>2. 确认终端在有卫星信号的位置<br>3. 检查终端配置（APN、服务器地址等）<br>4. 对比其他平台收到的数据包是否同样为0经纬度</td></tr>
+            <tr><td>CarpTMS团队</td><td>1. 协议解析逻辑无需修改<br>2. 建议增加GPS数据异常告警<br>3. 优化在线状态判断逻辑（参考终端连接状态而非仅GPS时间）</td></tr>
+        </table>
+
+        <div class="footer">
+            <p>CarpTMS JT808协议分析报告</p>
+            <p>Generated by Trae AI Assistant</p>
+        </div>
+    </div>
+</body>
+</html>

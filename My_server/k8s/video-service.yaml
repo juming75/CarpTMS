@@ -1,0 +1,216 @@
+# 视频服务 (Video Service) — K8s Deployment
+# 职责: 视频流处理、RTMP/HLS/FLV/WebRTC 分发、录制
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: carptms-video-service
+  namespace: carptms
+  labels:
+    app: carptms-video-service
+    tier: media
+    version: "1.2.0"
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: carptms-video-service
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app: carptms-video-service
+        tier: media
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9090"
+        prometheus.io/path: "/metrics"
+    spec:
+      serviceAccountName: carptms-service
+      containers:
+      - name: video-service
+        image: carptms-server:latest
+        imagePullPolicy: IfNotPresent
+        command: ["/app/carptms_server"]
+        env:
+        - name: SERVICE_ROLE
+          value: "video-service"
+        - name: RUST_LOG
+          valueFrom:
+            configMapKeyRef:
+              name: carptms-config
+              key: RUST_LOG
+        - name: SERVER_PORT
+          value: "8084"
+        - name: VIDEO_ENABLED
+          valueFrom:
+            configMapKeyRef:
+              name: carptms-config
+              key: VIDEO_ENABLED
+        - name: JT1078_ENABLED
+          valueFrom:
+            configMapKeyRef:
+              name: carptms-config
+              key: JT1078_ENABLED
+        - name: REDIS_URL
+          valueFrom:
+            secretKeyRef:
+              name: carptms-secret
+              key: redis-url
+        - name: NATS_URL
+          valueFrom:
+            configMapKeyRef:
+              name: carptms-config
+              key: NATS_URL
+        ports:
+        - name: http
+          containerPort: 8084
+          protocol: TCP
+        - name: rtmp
+          containerPort: 1935
+          protocol: TCP
+        - name: hls
+          containerPort: 8085
+          protocol: TCP
+        - name: ws
+          containerPort: 8089
+          protocol: TCP
+        - name: metrics
+          containerPort: 9090
+          protocol: TCP
+        resources:
+          requests:
+            cpu: "500m"
+            memory: "512Mi"
+          limits:
+            cpu: "4000m"
+            memory: "4Gi"
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: http
+          initialDelaySeconds: 15
+          periodSeconds: 10
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: http
+          initialDelaySeconds: 30
+          periodSeconds: 30
+          failureThreshold: 3
+        # 视频流需要较长优雅关闭时间
+        lifecycle:
+          preStop:
+            exec:
+              command: ["/bin/sh", "-c", "sleep 20"]
+        # 录制文件持久化
+        volumeMounts:
+        - name: recordings
+          mountPath: /data/recordings
+        - name: hls-output
+          mountPath: /data/hls
+      terminationGracePeriodSeconds: 90
+      volumes:
+      - name: recordings
+        persistentVolumeClaim:
+          claimName: carptms-recordings-pvc
+      - name: hls-output
+        persistentVolumeClaim:
+          claimName: carptms-hls-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: carptms-video-service
+  namespace: carptms
+  labels:
+    app: carptms-video-service
+spec:
+  type: ClusterIP
+  ports:
+  - name: http
+    port: 8084
+    targetPort: http
+  - name: rtmp
+    port: 1935
+    targetPort: rtmp
+  - name: hls
+    port: 8085
+    targetPort: hls
+  - name: ws
+    port: 8089
+    targetPort: ws
+  selector:
+    app: carptms-video-service
+---
+# HPA — 视频服务按带宽/连接数扩缩
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: carptms-video-service
+  namespace: carptms
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: carptms-video-service
+  minReplicas: 2
+  maxReplicas: 6
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: 60
+  - type: Resource
+    resource:
+      name: memory
+      target:
+        type: Utilization
+        averageUtilization: 75
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 30
+      policies:
+      - type: Percent
+        value: 100
+        periodSeconds: 60
+    scaleDown:
+      stabilizationWindowSeconds: 600
+      policies:
+      - type: Pods
+        value: 1
+        periodSeconds: 120
+---
+# PVC — 录制文件存储
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: carptms-recordings-pvc
+  namespace: carptms
+spec:
+  accessModes:
+  - ReadWriteMany
+  resources:
+    requests:
+      storage: 100Gi
+  storageClassName: standard
+---
+# PVC — HLS 输出存储
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: carptms-hls-pvc
+  namespace: carptms
+spec:
+  accessModes:
+  - ReadWriteMany
+  resources:
+    requests:
+      storage: 20Gi
+  storageClassName: standard

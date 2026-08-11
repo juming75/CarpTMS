@@ -1,0 +1,30 @@
+# 开发环境配置
+
+# 调试模式
+debug: true
+
+# 日志级别
+log_level: debug
+
+# 数据库配置覆盖
+database:
+  host: localhost
+  port: 5432
+  database: carptms_dev
+  username: postgres
+  password: carptms2026
+
+# Redis 配置覆盖
+redis:
+  host: localhost
+  port: 6379
+
+# 安全配置覆盖
+security:
+  jwt:
+    secret: dev_secret_key_for_development_only_change_in_production
+
+# AI 配置覆盖
+ai:
+  enabled: false
+  model_path: ./models

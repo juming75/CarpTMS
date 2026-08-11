@@ -1,0 +1,105 @@
+# CarpTMS 本地开发 Podman 配置
+# 本地开发环境：简化版配置，单实例数据库
+# 使用 podman-compose 启动
+version: '3.8'
+
+services:
+  # PostgreSQL 数据库（单实例，简化版）
+  postgres:
+    image: postgres:15-alpine
+    container_name: carptms_postgres
+    environment:
+      POSTGRES_USER: carptms
+      POSTGRES_PASSWORD: carptms_dev_password
+      POSTGRES_DB: carptms_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U carptms -d carptms_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - carptms_network
+
+  # Redis 缓存（单实例，简化版）
+  redis:
+    image: redis:7-alpine
+    container_name: carptms_redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - carptms_network
+
+  # 后端服务
+  backend:
+    build:
+      context: ./My_server
+      dockerfile: Dockerfile
+    container_name: carptms_backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    env_file:
+      - ./My_server/.env.local
+    environment:
+      DATABASE_URL: postgres://carptms:carptms_dev_password@postgres:5432/carptms_db
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: carptms_dev_secret_key_at_least_64_characters_for_production
+      PORT: 8082
+      LOG_LEVEL: debug
+      SERVER_HOST: 0.0.0.0
+      ENVIRONMENT: development
+    ports:
+      - "8082:8082"
+    volumes:
+      - ./My_server/.env.local:/app/.env:ro
+    networks:
+      - carptms_network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8082/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  # 前端服务
+  frontend:
+    build:
+      context: ./My_client
+      dockerfile: Dockerfile
+    container_name: carptms_frontend
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "3000:80"
+    networks:
+      - carptms_network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost/"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+networks:
+  carptms_network:
+    driver: bridge
+
+volumes:
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local

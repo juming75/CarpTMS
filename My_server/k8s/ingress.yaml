@@ -1,0 +1,72 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: carptms-server
+  namespace: carptms
+  labels:
+    app: carptms-server
+  annotations:
+    # Nginx Ingress Controller 配置
+    nginx.ingress.kubernetes.io/rewrite-target: /
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/proxy-body-size: "50m"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "300"
+    # WebSocket 支持
+    nginx.ingress.kubernetes.io/proxy-http-version: "1.1"
+    nginx.ingress.kubernetes.io/configuration-snippet: |
+      proxy_set_header Upgrade $http_upgrade;
+      proxy_set_header Connection "upgrade";
+    # 限流配置
+    nginx.ingress.kubernetes.io/limit-rps: "50"
+    nginx.ingress.kubernetes.io/limit-burst-multiplier: "5"
+spec:
+  ingressClassName: nginx
+  tls:
+  - hosts:
+    - carptms.example.com
+    secretName: carptms-tls
+  rules:
+  - host: carptms.example.com
+    http:
+      paths:
+      # API 路由
+      - path: /api
+        pathType: Prefix
+        backend:
+          service:
+            name: carptms-server
+            port:
+              number: 80
+      # WebSocket 视频流
+      - path: /ws
+        pathType: Prefix
+        backend:
+          service:
+            name: carptms-server
+            port:
+              number: 80
+      # HTTP-FLV 视频流
+      - path: /live
+        pathType: Prefix
+        backend:
+          service:
+            name: carptms-server
+            port:
+              number: 80
+      # HLS 视频流
+      - path: /hls
+        pathType: Prefix
+        backend:
+          service:
+            name: carptms-server
+            port:
+              number: 80
+      # 静态资源
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: carptms-server
+            port:
+              number: 80

@@ -1,0 +1,15 @@
+target/
+.git/
+.github/
+*.md
+docs/
+k8s/
+deploy/
+.env
+.env.*
+*.log
+node_modules/
+check_*.js
+fix_*.js
+reassign_*.sql
+test_*.sql

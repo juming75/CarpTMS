@@ -1,0 +1,97 @@
+# CarpTMS TCP 背压日志配置
+#
+# 功能：
+# - 按环境动态调整背压日志级别（无需重新编译）
+# - 每个日志点独立配置级别和采样率
+# - 支持 off/error/warn/info/debug/trace 六个级别
+#
+# 使用方式：
+# - 开发环境：将所有级别设为 "trace" 获取全量日志
+# - 测试环境：将级别设为 "debug" 获取关键路径日志
+# - 生产环境：将级别设为 "warn" 仅记录触发/恢复事件
+# - 故障排查：临时将级别改为 "trace" 获取详细诊断
+#
+# 日志点说明：
+#   triggered  — 背压触发时（使用率超过阈值）
+#   recovered  — 背压恢复时（使用率低于恢复阈值）
+#   stuck      — 持续背压中（周期性输出水位）
+#   normal     — 正常状态下（周期性输出水位）
+#   send_path  — 发送路径每帧日志
+#   enqueue    — 入队完成每帧日志
+
+[backpressure]
+# 总开关：false 则禁用所有背压日志
+enabled = true
+
+# ============ 日志级别配置 ============
+
+[backpressure.levels]
+# 背压触发时日志级别（建议 warn 或 error）
+triggered = "warn"
+
+# 背压恢复时日志级别（建议 warn 或 info）
+recovered = "warn"
+
+# 持续背压中日志级别（建议 trace 或 debug）
+stuck = "trace"
+
+# 正常状态下水位日志级别（建议 trace 或 off）
+normal = "trace"
+
+# 发送路径每帧日志级别（建议 trace 或 off）
+send_path = "trace"
+
+# 入队完成每帧日志级别（建议 trace 或 off）
+enqueue = "trace"
+
+# ============ 采样间隔配置 ============
+# 每隔 N 帧输出一次日志，避免高频日志淹没输出
+
+[backpressure.sampling]
+# 持续背压中日志采样间隔（每 N 帧输出一次）
+stuck_interval = 100
+
+# 正常水位日志采样间隔（每 N 帧输出一次）
+normal_interval = 500
+
+# ============ 环境预设 ============
+# 以下为不同环境的推荐配置，取消注释并覆盖上方配置即可使用
+
+# --- 开发环境（全量 trace 日志）---
+# [backpressure.levels]
+# triggered = "trace"
+# recovered = "trace"
+# stuck = "trace"
+# normal = "trace"
+# send_path = "trace"
+# enqueue = "trace"
+
+# --- 测试环境（关键路径日志）---
+# [backpressure.levels]
+# triggered = "warn"
+# recovered = "warn"
+# stuck = "debug"
+# normal = "debug"
+# send_path = "trace"
+# enqueue = "off"
+
+# --- 生产环境（仅告警事件）---
+# [backpressure.levels]
+# triggered = "warn"
+# recovered = "warn"
+# stuck = "off"
+# normal = "off"
+# send_path = "off"
+# enqueue = "off"
+
+# --- 故障排查（全量诊断）---
+# [backpressure.levels]
+# triggered = "trace"
+# recovered = "trace"
+# stuck = "trace"
+# normal = "trace"
+# send_path = "trace"
+# enqueue = "trace"
+# [backpressure.sampling]
+# stuck_interval = 10
+# normal_interval = 50

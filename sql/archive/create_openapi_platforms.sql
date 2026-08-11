@@ -1,0 +1,21 @@
+CREATE TABLE IF NOT EXISTS openapi_platforms (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(100) NOT NULL,
+    url VARCHAR(255) NOT NULL,
+    api_key VARCHAR(255) NOT NULL,
+    app_secret VARCHAR(255) NOT NULL DEFAULT '',
+    auth_type VARCHAR(50) NOT NULL DEFAULT 'bearer',
+    push_endpoint VARCHAR(500) NOT NULL DEFAULT '',
+    event_types TEXT NOT NULL DEFAULT '[]',
+    status VARCHAR(50) NOT NULL DEFAULT 'active',
+    push_mode VARCHAR(50) NOT NULL DEFAULT 'scheduled',
+    vehicle_ids TEXT NOT NULL DEFAULT '[]',
+    push_time VARCHAR(20) NOT NULL DEFAULT '23:00',
+    push_interval_minutes INTEGER NOT NULL DEFAULT 60,
+    test_days INTEGER NOT NULL DEFAULT 1,
+    test_end_date DATE,
+    last_push_time TIMESTAMP,
+    push_status VARCHAR(50) NOT NULL DEFAULT 'idle',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP
+);

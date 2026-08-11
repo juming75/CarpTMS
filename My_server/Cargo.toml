@@ -1,0 +1,291 @@
+[package]
+name = "carptms_server"
+version = "1.9.0"
+edition = "2021"
+authors = ["CarpTMS Team"]
+description = "CarpTMS 车联网运输管理系统 - 货运版稳定版"
+license = "Apache-2.0"
+repository = "https://github.com/your-repo/CarpTMS"
+rust-version = "1.94"
+default-run = "carptms_server"
+keywords = ["tms", "fleet-management", "iot", "vehicle-tracking"]
+categories = ["web-programming", "network-programming"]
+
+[lib]
+name = "carptms"
+path = "src/lib.rs"
+
+[[bin]]
+name = "carptms_server"
+path = "src/main.rs"
+
+[[bin]]
+name = "decode_raw"
+path = "src/bin/decode_raw.rs"
+
+[[bin]]
+name = "jt1078_hexdump"
+path = "src/bin/jt1078_hexdump.rs"
+
+[[bin]]
+name = "export_openapi"
+path = "src/bin/export_openapi.rs"
+
+[features]
+default = []
+
+# 模拟实现模块 (blockchain/disaster_recovery/deployment)
+# 这些模块包含完整 API 表面但后端为模拟逻辑，仅供演示/测试
+simulated = []
+
+# Jaeger 追踪支持 (需自行引入 opentelemetry-jaeger)
+jaeger = []
+
+# GoldenDB 支持
+goldendb = []
+
+# AI 本地推理 - HuggingFace Candle
+ai = [
+    "dep:candle-core",
+    "dep:candle-transformers",
+    "dep:candle-nn",
+    "dep:hf-hub",
+    "dep:tokenizers",
+]
+
+ai-gpu = [
+    "ai",
+    "candle-core/cuda",
+    "candle-transformers/cuda",
+    "candle-nn/cuda",
+]
+
+ai-full = [
+    "ai-gpu",
+]
+
+[dependencies]
+# Web 框架
+actix = "0.13"
+actix-web = "4.14"
+actix-rt = "2"
+actix-service = "2"
+actix-cors = "0.7"
+actix-session = "0.9"
+actix-files = "0.6"
+actix-web-httpauth = "0.8"
+actix-web-actors = "4"
+actix-multipart = "0.8"
+
+# 异步运行时
+tokio = { version = "1", features = ["full"] }
+tokio-util = { version = "0.7", features = ["codec"] } # TCP零拷贝解码器
+async-trait = "0.1"
+futures-util = "0.3"
+
+# 数据库
+sqlx = { version = "0.8", features = ["runtime-tokio-rustls", "postgres", "mysql", "uuid", "chrono", "json", "bigdecimal", "migrate"] }
+postgres-types = { version = "0.2", features = ["derive", "with-chrono-0_4", "with-uuid-1", "with-serde_json-1"] }
+
+# WebSocket
+futures = "0.3"
+
+# 序列化
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_yaml = "0.9"
+toml = "0.8"
+hostname = "0.4"
+dotenvy = "0.15"
+env_logger = "0.11"
+
+# OpenAPI 文档
+utoipa = { version = "4", features = ["chrono"] }
+utoipa-swagger-ui = { version = "4", features = ["actix-web"] }
+
+# JSON Web Token
+jsonwebtoken = "8"
+
+# 密码加密
+bcrypt = "0.15"
+argon2 = "0.5"
+md5 = "0.7"
+
+# 时间处理
+chrono = { version = "0.4", features = ["serde"] }
+
+# 日志
+log = "0.4"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["json", "env-filter"] }
+tracing-opentelemetry = "0.22"
+
+# Redis
+redis = { version = "0.24", features = ["tokio-comp", "aio", "connection-manager"] }
+
+# 配置
+config = "0.14"
+figment = { version = "0.10", features = ["toml", "yaml", "env"] }
+
+# HTTP 客户端
+reqwest = { version = "0.11", features = ["json", "native-tls"] }
+
+# 验证
+validator = { version = "0.18", features = ["derive"] }
+regex = "1"
+
+# 错误处理
+thiserror = "1"
+anyhow = "1"
+
+# 工具函数
+itertools = "0.12"
+uuid = { version = "1", features = ["v4", "serde"] }
+rand = "0.8"
+hex = "0.4"
+base64 = "0.22"
+bytes = "1"
+csv = "1"
+socket2 = "0.5"
+dashmap = "5"
+
+# 消息中间件 (NATS — 为微服务拆分做准备)
+async-nats = "0.38"
+
+# 服务间共享类型 (微服务拆分)
+carptms-shared = { path = "crates/carptms-shared" }
+
+# 时序数据库 (TDengine — GPS 轨迹高性能存储)
+# 待部署 TDengine 后启用: taos = "x.y"
+
+# once_cell (用于全局静态变量,兼容旧代码)
+once_cell = "1"
+lazy_static = "1"
+
+# AI/ML
+ndarray = "0.15"
+
+# 压缩
+flate2 = "1"
+encoding_rs = "0.8"
+
+# 监控
+prometheus = "0.13"
+metrics = "0.21"
+opentelemetry = "0.21"
+opentelemetry_sdk = { version = "0.21", features = ["rt-tokio"] }
+opentelemetry-otlp = "0.14"
+sysinfo = "0.30"
+
+# 限流
+quanta = "0.11"
+retry = "2"
+
+# 安全
+ring = "0.17"
+num_cpus = "1"  # Phase 3: 多核CPU检测
+rustls = "0.22"
+webpki = "0.22"
+# Phase 0.3: TLS 全链路（tokio-rustls 0.25 对应 rustls 0.22）
+tokio-rustls = "0.25"
+# Phase 0.3: 自签名证书生成（纯 Rust，基于已有 ring 0.17，供测试/本地开发）
+rcgen = "0.12"
+sha2 = "0.10"
+aes-gcm = "0.10"
+aes = "0.8"
+cbc = "0.1"
+
+# 国密 SM2/SM3/SM4 (Phase 0: 安全合规)
+sm3 = "0.4"
+sm4 = "0.5"
+smcrypto = "0.2"
+
+# 模板引擎
+tera = "1"
+
+# Excel导出
+simple-xlsx-writer = "0.1"
+
+# 数值计算
+num-traits = "0.2"
+
+# 日志追加
+tracing-appender = "0.2"
+
+# 测试
+mockall = "0.13"
+test-log = "0.2"
+
+# 可选: AI依赖
+candle-core = { version = "0.7", optional = true }
+candle-transformers = { version = "0.7", optional = true }
+candle-nn = { version = "0.7", optional = true }
+hf-hub = { version = "0.4", optional = true }
+tokenizers = { version = "0.20", optional = true }
+zip = "8.6.0"
+
+[profile.release]
+# 使用 opt-level=2 + 通用 x86-64 目标，避免服务器 CPU 不支持高级指令集导致崩溃 (0xc000001d ILLEGAL_INSTRUCTION)
+# 原因: opt-level=3 + codegen-units=1 可能生成 AVX2/SSE4.2 等指令，旧版/虚拟化 CPU 不支持
+opt-level = 2
+# P0: 禁用 LTO 以大幅加快本地 release 编译速度（电信云服务器编译环境有限）
+lto = false
+debug = false
+split-debuginfo = "packed"
+strip = "symbols"
+codegen-units = 32
+# 注: 默认 target-cpu 已是通用 x86-64，不会生成 host CPU 特有指令
+# 如需强制指定，可在 .cargo/config.toml 中设置 [build] rustflags 或使用环境变量 RUSTFLAGS
+
+[profile.dev]
+opt-level = 0
+debug = true
+
+[profile.bench]
+opt-level = 3
+debug = false
+split-debuginfo = "packed"
+strip = "symbols"
+
+[workspace]
+members = [
+    ".",
+    "crates/carptms-shared",
+]
+
+[workspace.lints.rust]
+unsafe_code = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+unused_lifetimes = "warn"
+semicolon_in_expressions_from_macros = "warn"
+non_ascii_idents = "deny"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "allow", priority = -1 }
+cargo = { level = "allow", priority = -1 }
+
+module_name_repetitions = "allow"
+too_many_arguments = "allow"
+type_complexity = "allow"
+must_use_candidate = "allow"
+similar_names = "allow"
+struct_excessive_bools = "allow"
+fn_params_excessive_bools = "allow"
+multiple_crate_versions = "allow"
+missing_docs_in_private_items = "allow"
+doc_markdown = "allow"
+
+unwrap_used = "warn"
+expect_used = "allow"
+panic = "allow"
+todo = "warn"
+unimplemented = "warn"
+unreachable = "warn"
+
+[dev-dependencies]
+serial_test = "3"
+proptest = "1.4"
+
+[lints]
+workspace = true

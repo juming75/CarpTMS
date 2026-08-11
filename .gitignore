@@ -1,0 +1,190 @@
+# 编译产物
+target/
+**/target/
+
+# 前端依赖
+**/node_modules/
+
+# 前端构建产物
+**/dist/
+**/.vite/
+**/.turbo/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# 日志文件
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# 环境文件（包含敏感信息，不要提交）
+.env
+.env.local
+.env.*.local
+.env.production
+.env.production.*
+
+# 操作系统文件
+Thumbs.db
+Desktop.ini
+nul
+
+# 临时文件
+*.tmp
+*.temp
+*.bak
+
+# 调试脚本和工具（不需要开源）
+# 前端 TS、后端 Rust，除文档外运维调试脚本不入库
+*.py
+*.ps1
+*.sh
+*.bat
+*.cs
+*.csproj
+scripts/*.js
+scripts/*.sql
+scripts/*.rs
+scripts/*.toml
+!scripts/*.md
+!*.example
+
+# AI模型文件（太大，不需要开源）
+*.gguf
+*.gst
+
+# 地图数据
+map/
+
+# 覆盖率报告
+*.profraw
+*.prof
+coverage/
+
+# 安全扫描结果
+security-scan-results/
+
+# Docker相关（构建产物）
+.dockerignore
+
+# 大型数据文件
+*.csv
+*.xlsx
+*.xls
+data/
+
+# PostgreSQL数据目录
+postgres/data/
+
+# 备份文件
+*.backup
+*.bak
+backup/
+
+# Redis数据
+*.rdb
+*.aof
+
+# Cargo.lock (对于开源项目，建议保留以确保可重现构建)
+# 如果确实不需要，注释掉下一行
+Cargo.lock
+
+# 二进制文件
+*.exe
+*.dll
+*.so
+*.dylib
+
+# 测试覆盖率
+cov/
+lcov.info
+coverage.info
+
+# 构建日志
+build.log
+cmake-build-*/
+compile_commands.json
+
+# 压缩包
+*.zip
+*.rar
+*.7z
+
+# .NET 构建产物
+scripts/ConfigureDb/bin/
+scripts/ConfigureDb/obj/
+
+# 证书和密钥文件
+*.crt
+*.key
+*.pem
+
+# 调试和诊断文件
+.dbg/
+*.ndjson
+carptms.heartbeat
+debug-*.md
+
+# 输出日志文件
+*.txt
+!*.md
+!*.sql
+!*.rs
+!*.ts
+!*.vue
+!*.yml
+!*.yaml
+!*.toml
+
+# 截图和图片
+*.png
+*.jpg
+*.jpeg
+
+# 缓存和临时目录
+__pycache__/
+.codebuddy/
+.trae/
+.qoder/
+.workbuddy/
+
+# Node.js 运行时（不应入库）
+nodejs/
+node-v*/
+
+# 运行时数据与抓包
+My_server/logs/
+logs/
+My_server/recordings/
+My_server/target_check/
+*.pcap
+*.pcapng
+*.b64
+*.bin
+*.tar
+*.mp4
+
+# 敏感凭据
+new_db_password.txt
+login*.json
+
+# 安全扫描报告
+security-audit*.md
+
+# ============================================================
+# scripts/ 运维调试脚本不入库（前端 TS、后端 Rust，脚本为历史运维产物）
+# 放在文件末尾确保最后匹配生效；仅保留顶层 md 文档
+# ============================================================
+scripts/*
+!scripts/*.md
+security-audit*.txt
+Security_Audit*.md
+Security_Audit*.txt

@@ -1,0 +1,407 @@
+//! / 视频路由模块
+
+use crate::device_connection::DeviceConnectionManager;
+use crate::video::stream_auth::TokenManager;
+use actix_web::{web, web::ServiceConfig, HttpResponse};
+use std::sync::Arc;
+use tracing::info;
+
+use crate::application::services::video_service::*;
+
+// 使用公共函数，已移至 protocols::jt1078::build_realtime_av_body
+
+/// [视频质量监控] 获取所有流的质量统计
+/// GET /api/video/quality-stats
+async fn get_quality_stats() -> HttpResponse {
+    tracing::info!("[VIDEO-QUALITY-API] get_quality_stats called");
+
+    let vsm = crate::video::VideoStreamManager::global();
+    let stats = vsm.get_quality_stats().await;
+
+    tracing::info!(
+        "[VIDEO-QUALITY-API] Returning {} streams quality stats",
+        stats.len()
+    );
+
+    HttpResponse::Ok().json(serde_json::json!({
+        "code": 200,
+        "message": "Quality statistics retrieved successfully",
+        "data": stats,
+        "timestamp": chrono::Utc::now().to_rfc3339(),
+    }))
+}
+/// 诊断 MediaHub 和 VideoStreamManager 中的实际流状态
+async fn diagnose_streams() -> HttpResponse {
+    // 检查 MediaHub
+    let media_hub = crate::video::media_hub::MediaHub::global();
+    let media_hub_streams = media_hub.list_active_streams().await;
+
+    // 检查 VideoStreamManager
+    let manager = crate::video::video_manager::VideoStreamManager::global();
+    let manager_streams = manager.get_all_streams().await;
+    let manager_stream_ids: Vec<String> = manager_streams
+        .iter()
+        .map(|s| s.stream_id.clone())
+        .collect();
+
+    HttpResponse::Ok().json(serde_json::json!({
+        "media_hub_streams": media_hub_streams,
+        "video_stream_manager_streams": manager_stream_ids,
+        "media_hub_count": media_hub_streams.len(),
+        "manager_count": manager_stream_ids.len()
+    }))
+}
+
+/// 视频链路诊断端点 — 逐段排查车辆→终端→连接→视频的完整路径
+async fn diagnose_video(pool: web::Data<sqlx::PgPool>, path: web::Path<String>) -> HttpResponse {
+    diagnose_video_link(pool.get_ref(), path.into_inner()).await
+}
+/// GET /api/video/metrics - 视频流连接级指标（活跃流数/订阅者数）
+async fn get_stream_metrics() -> HttpResponse {
+    let vsm = crate::video::VideoStreamManager::global();
+    let stats = vsm.get_statistics().await;
+
+    let streams = vsm.get_all_streams().await;
+    let active_streams_detail: Vec<serde_json::Value> = streams
+        .iter()
+        .filter(|s| s.online)
+        .map(|s| {
+            serde_json::json!({
+                "stream_id": s.stream_id,
+                "terminal_no": s.terminal_no,
+                "stream_type": s.stream_type,
+                "client_count": s.client_count,
+                "video_codec": s.video_codec,
+            })
+        })
+        .collect();
+
+    HttpResponse::Ok().json(serde_json::json!({
+        "code": 200,
+        "message": "Stream metrics retrieved",
+        "data": {
+            "total_streams": stats.total_streams,
+            "active_streams": stats.active_streams,
+            "total_clients": stats.total_clients,
+            "total_subscriptions": stats.total_subscriptions,
+            "active_streams_detail": active_streams_detail,
+        },
+        "timestamp": chrono::Utc::now().to_rfc3339(),
+    }))
+}
+/// 配置视频路由（含 P0 0x9207 回放端点）
+pub fn configure_video_routes(cfg: &mut ServiceConfig) {
+    tracing::info!("[VIDEO-ROUTES] Starting to register video routes...");
+
+    cfg.service(
+        web::scope("/api/video")
+            .route("/streams", web::get().to(list_streams))
+            .route("/streams/{stream_id}", web::get().to(get_stream_info))
+            .route("/streams/{stream_id}/play", web::get().to(play_stream))
+            .route("/quality-stats", web::get().to(get_quality_stats))
+            .route("/metrics", web::get().to(get_stream_metrics))
+            .route("/diagnose/{input}", web::get().to(diagnose_video))
+            .route("/diagnose-streams", web::get().to(diagnose_streams))
+            .route("/connected-devices", web::get().to(get_connected_devices))
+            .route("/ip-mapping", web::get().to(get_ip_mapping))
+            // ★ P0: 0x9207 历史视频回放
+            .route("/playback", web::post().to(playback_stream))
+            .route("/playback/{stream_id}/control", web::post().to(control_playback))
+            // Phase 2 (P1): 视频加密管理 API
+            .route("/encryption/keys", web::post().to(add_encryption_key))
+            .route("/encryption/stats", web::get().to(get_encryption_stats))
+            .route("/encryption/keys/{key_id}/activate", web::post().to(activate_encryption_key))
+            // Phase 3 (P2): GCC 拥塞控制 + 多核UDP QoS API
+            .route("/qos/gcc-status", web::get().to(get_gcc_status))
+            .route("/qos/frame-drop-stats", web::get().to(get_frame_drop_stats))
+            .route("/qos/multicore-info", web::get().to(get_multicore_info))
+            .route("/streams/debug/{terminal_no}", web::get().to(debug_video_streams)),
+    );
+
+    tracing::info!("[VIDEO-ROUTES] Video routes registered successfully (15+ endpoints including /quality-stats)");
+}
+
+/// 调试video_streams表
+async fn debug_video_streams(
+    terminal_no: web::Path<String>,
+    pool: web::Data<sqlx::PgPool>,
+) -> HttpResponse {
+    let did = terminal_no.into_inner();
+    let rows: Vec<(i32, String, String, String, Option<String>, chrono::DateTime<chrono::Utc>)> = 
+        sqlx::query_as(
+            "SELECT id, device_id, stream_type, status, stream_url, created_at FROM video_streams WHERE device_id = $1"
+        )
+        .bind(&did)
+        .fetch_all(pool.get_ref())
+        .await
+        .unwrap_or_default();
+
+    HttpResponse::Ok().json(serde_json::json!({
+        "terminal_no": did,
+        "count": rows.len(),
+        "records": rows.iter().map(|(id, did, stype, status, url, ca)| {
+            serde_json::json!({
+                "id": id,
+                "terminal_no": did,
+                "stream_type": stype,
+                "status": status,
+                "stream_url": url,
+                "created_at": ca.format("%Y-%m-%d %H:%M:%S").to_string()
+            })
+        }).collect::<Vec<_>>()
+    }))
+}
+
+// ==================== Phase 3 (P2/P3): QoS 监控 API ====================
+
+/// 获取 GCC 拥塞控制状态（从 MediaHub 聚合真实数据）
+async fn get_gcc_status() -> HttpResponse {
+    let hub = crate::video::media_hub::MediaHub::global();
+    let stats = hub.get_stats().await;
+    let frame_drop = hub.aggregate_frame_drop_stats().await;
+
+    HttpResponse::Ok().json(serde_json::json!({
+        "code": 200,
+        "data": {
+            "active_streams": stats.active_streams,
+            "total_frames": stats.total_frames,
+            "total_bytes": stats.total_bytes,
+            "uptime_secs": stats.uptime_secs,
+            "frame_drop": {
+                "drop_level": format!("{:?}", frame_drop.drop_level),
+                "total_dropped": frame_drop.total_dropped,
+                "dropped_iframes": frame_drop.dropped_iframes,
+                "video_bitrate_bps": frame_drop.video_bitrate_bps,
+                "available_bandwidth_bps": frame_drop.available_bandwidth_bps,
+            },
+            "streams": stats.streams_stats.iter().map(|(id, s)| {
+                serde_json::json!({
+                    "stream_id": id,
+                    "total_frames": s.total_frames,
+                    "keyframe_count": s.keyframe_count,
+                    "subscriber_count": s.subscriber_count,
+                    "frame_drop_stats": s.frame_drop_stats.as_ref().map(|fd| {
+                        serde_json::json!({
+                            "drop_level": format!("{:?}", fd.drop_level),
+                            "total_dropped": fd.total_dropped,
+                            "dropped_iframes": fd.dropped_iframes,
+                        })
+                    }),
+                })
+            }).collect::<Vec<_>>(),
+        },
+    }))
+}
+
+/// 获取自适应丢帧统计（从 MediaHub 聚合）
+async fn get_frame_drop_stats() -> HttpResponse {
+    let hub = crate::video::media_hub::MediaHub::global();
+    let stats = hub.aggregate_frame_drop_stats().await;
+
+    HttpResponse::Ok().json(serde_json::json!({
+        "code": 200,
+        "data": {
+            "drop_level": format!("{:?}", stats.drop_level),
+            "total_dropped": stats.total_dropped,
+            "dropped_iframes": stats.dropped_iframes,
+            "video_bitrate_bps": stats.video_bitrate_bps,
+            "available_bandwidth_bps": stats.available_bandwidth_bps,
+            "level_duration_secs": stats.level_duration_secs,
+            "policy": {
+                "Normal": "Drop none",
+                "DropB": "Drop B-frames only",
+                "DropPB": "Drop P+B-frames, keep I-frames",
+                "DropNonKeyframe": "Drop all non-IDR + trigger JT808 0x9105",
+            },
+        },
+    }))
+}
+
+/// 获取多核 UDP 服务器信息
+async fn get_multicore_info() -> HttpResponse {
+    let config = crate::video::MultiCoreConfig::default();
+    HttpResponse::Ok().json(serde_json::json!({
+        "code": 200,
+        "data": {
+            "bind_addr": config.bind_addr,
+            "worker_count": num_cpus::get(),
+            "recv_buffer_mb": config.recv_buffer_size / (1024 * 1024),
+            "enable_reuseport": config.enable_reuseport,
+            "channel_capacity": config.channel_capacity,
+            "platform": if cfg!(target_os = "linux") { "linux (SO_REUSEPORT native)" }
+                        else if cfg!(target_os = "windows") { "windows (simulated multi-thread)" }
+                        else { "other (single socket fallback)" },
+            "note": "MultiCoreUdpServer replaces single UdpSocket for JT1078/GB28181 RTP. Start via init/protocol_handlers/.",
+        },
+    }))
+}
+
+// ==================== Phase 2 (P1): 视频加密管理 API ====================
+
+/// 添加加密密钥请求
+#[derive(Debug, serde::Deserialize)]
+struct AddEncryptionKeyRequest {
+    key_id: String,
+    key_data: Option<String>,
+    algorithm: Option<String>,
+    ttl_seconds: Option<u64>,
+}
+
+/// 添加加密密钥
+async fn add_encryption_key(
+    encryptor: web::Data<crate::video::VideoEncryptor>,
+    body: web::Json<AddEncryptionKeyRequest>,
+) -> HttpResponse {
+    let algo = match body.algorithm.as_deref() {
+        Some("Aes128Cbc" | "aes-128-cbc") => crate::video::EncryptionAlgorithm::Aes128Cbc,
+        _ => crate::video::EncryptionAlgorithm::Aes256Gcm,
+    };
+
+    let key_data = match &body.key_data {
+        Some(hex) => hex::decode(hex)
+            .unwrap_or_else(|_| encryptor.generate_key(body.key_id.clone(), Some(algo))),
+        None => encryptor.generate_key(body.key_id.clone(), Some(algo)),
+    };
+
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+
+    let key = crate::video::video_encryption::EncryptionKey {
+        key_id: body.key_id.clone(),
+        key_data,
+        algorithm: algo,
+        created_at: now,
+        expires_at: body.ttl_seconds.map(|t| now + t),
+        is_active: true,
+    };
+
+    encryptor.add_key(key).await;
+    info!("[Encryption] Key added: {}", body.key_id);
+
+    HttpResponse::Ok().json(serde_json::json!({
+        "code": 200,
+        "message": "Key added",
+        "key_id": body.key_id,
+    }))
+}
+
+/// 获取加密统计
+async fn get_encryption_stats(encryptor: web::Data<crate::video::VideoEncryptor>) -> HttpResponse {
+    let stats = encryptor.get_stats().await;
+    HttpResponse::Ok().json(serde_json::json!({
+        "code": 200,
+        "data": stats,
+    }))
+}
+
+/// 激活指定的加密密钥
+async fn activate_encryption_key(
+    encryptor: web::Data<crate::video::VideoEncryptor>,
+    path: web::Path<String>,
+) -> HttpResponse {
+    let key_id = path.into_inner();
+    match encryptor.set_active_key(&key_id).await {
+        Ok(()) => {
+            info!("[Encryption] Key activated: {}", key_id);
+            HttpResponse::Ok().json(serde_json::json!({
+                "code": 200,
+                "message": format!("Key {} activated", key_id),
+            }))
+        },
+        Err(e) => HttpResponse::BadRequest().json(serde_json::json!({
+            "code": 400,
+            "message": e,
+        })),
+    }
+}
+
+/// 获取所有已连接设备列表
+async fn get_connected_devices() -> HttpResponse {
+    let dcm = DeviceConnectionManager::global();
+    let devices = dcm.connected_devices();
+    HttpResponse::Ok().json(serde_json::json!({
+        "connected_devices": devices,
+        "count": devices.len()
+    }))
+}
+
+/// 获取 IP→phone 映射表
+async fn get_ip_mapping() -> HttpResponse {
+    let dcm = DeviceConnectionManager::global();
+    let ip_mappings = dcm.get_all_ip_mappings();
+
+    let ip_entries: Vec<serde_json::Value> = ip_mappings
+        .iter()
+        .map(|(ip, phone)| serde_json::json!({ "ip": ip, "phone": phone }))
+        .collect();
+
+    HttpResponse::Ok().json(serde_json::json!({
+        "ip_mapping": ip_entries,
+        "ip_mapping_count": ip_entries.len()
+    }))
+}
+
+/// 列出所有视频流（含 GPS 在线状态 + 组织树）
+async fn list_streams(req: actix_web::HttpRequest, pool: web::Data<sqlx::PgPool>) -> HttpResponse {
+    // [P0修复] 获取请求主机信息，用于为在线设备生成 WebSocket URL
+    let host = req
+        .headers()
+        .get("host")
+        .and_then(|h| h.to_str().ok())
+        .unwrap_or("127.0.0.1:8082");
+    let is_https = req
+        .headers()
+        .get("x-forwarded-proto")
+        .and_then(|v| v.to_str().ok())
+        .map(|s| s == "https")
+        .unwrap_or(false)
+        || req.connection_info().scheme() == "https";
+    let ws_scheme = if is_https { "wss" } else { "ws" };
+    list_video_streams(pool.get_ref(), host, ws_scheme).await
+}
+
+/// 获取视频流信息
+async fn get_stream_info(path: web::Path<String>, pool: web::Data<sqlx::PgPool>) -> HttpResponse {
+    get_video_stream_info(pool.get_ref(), path.into_inner()).await
+}
+
+/// 播放视频流 — 注册流并下发 JT808 0x9101 指令请求终端推流，返回播放 URL
+async fn play_stream(
+    path: web::Path<String>,
+    pool: web::Data<sqlx::PgPool>,
+    query: web::Query<serde_json::Value>,
+    req: actix_web::HttpRequest,
+    token_manager: web::Data<Arc<TokenManager>>,
+) -> HttpResponse {
+    play_video_stream(
+        pool.get_ref(),
+        path.into_inner(),
+        &query.0,
+        &req,
+        token_manager.get_ref(),
+    )
+    .await
+}
+
+// ==================== P0: 0x9201/0x9202 历史视频回放 ====================
+
+/// 启动历史视频回放 — 发送 JT808 0x9201 指令到终端（JT/T 1078-2016 §5.6）
+async fn playback_stream(
+    body: web::Json<PlaybackRequest>,
+    pool: web::Data<sqlx::PgPool>,
+    req: actix_web::HttpRequest,
+    token_manager: web::Data<Arc<TokenManager>>,
+) -> HttpResponse {
+    start_history_playback(pool.get_ref(), &body, &req, token_manager.get_ref()).await
+}
+
+/// 控制回放（暂停/恢复/停止/倍速/拖动）
+async fn control_playback(
+    path: web::Path<String>,
+    body: web::Json<PlaybackControl>,
+    pool: web::Data<sqlx::PgPool>,
+) -> HttpResponse {
+    control_history_playback(pool.get_ref(), path.into_inner(), &body).await
+}

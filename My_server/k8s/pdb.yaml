@@ -1,0 +1,13 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: carptms-server
+  namespace: carptms
+  labels:
+    app: carptms-server
+spec:
+  # 确保至少 50% 的 Pod 在维护期间可用
+  maxUnavailable: 50%
+  selector:
+    matchLabels:
+      app: carptms-server

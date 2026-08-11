@@ -1,0 +1,49 @@
+FROM docker.io/library/rust:1.94-slim-bullseye AS builder
+
+WORKDIR /app
+
+RUN apt-get update && apt-get install -y \
+    build-essential \
+    libssl-dev \
+    pkg-config \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY Cargo.toml Cargo.lock ./
+
+RUN mkdir -p src && echo "fn main() {}" > src/main.rs
+RUN cargo build --release
+RUN rm -f target/release/deps/carptms*
+
+COPY src ./src
+COPY migrations ./migrations
+COPY config ./config
+
+RUN cargo build --release
+
+FROM docker.io/library/debian:bullseye-slim
+
+WORKDIR /app
+
+RUN apt-get update && apt-get install -y \
+    ca-certificates \
+    libssl3 \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN useradd -m -u 1000 carptms
+USER carptms
+
+COPY --from=builder /app/target/release/carptms_server ./carptms_server
+COPY --from=builder /app/target/release/db_init ./db_init
+
+RUN mkdir -p /home/carptms/logs /home/carptms/data
+
+ENV APP_ENV=production
+ENV RUST_LOG=info
+
+EXPOSE 8082 8988 9808 9809
+
+HEALTHCHECK --interval=30s --timeout=10s --retries=3 \
+    CMD curl -f http://localhost:8082/api/health/live || exit 1
+
+CMD ["./carptms_server"]

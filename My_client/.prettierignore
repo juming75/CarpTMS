@@ -1,0 +1,11 @@
+node_modules
+dist
+.vite
+coverage
+# openapi-typescript 生成物
+src/types/generated
+*.min.js
+*.min.css
+pnpm-lock.yaml
+package-lock.json
+yarn.lock

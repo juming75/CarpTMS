@@ -1,0 +1,4 @@
+cognitive-complexity-threshold = 30
+type-complexity-threshold = 300
+too-many-arguments-threshold = 8
+single-char-binding-names-threshold = 5

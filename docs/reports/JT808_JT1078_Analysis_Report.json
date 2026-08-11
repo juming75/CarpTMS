@@ -1,0 +1,72 @@
+{
+  "report_title": "JT808/JT1078协议数据分析报告",
+  "generated_at": "2026-06-27T06:00:25.328531",
+  "server_info": {
+    "host": "115.231.221.70",
+    "jt808_port": 8988,
+    "status": "运行中"
+  },
+  "gps_data_summary": {
+    "total_vehicles_tracked": "从数据库查询结果统计",
+    "latest_gps_time": "最新GPS时间戳",
+    "non_zero_coordinates": "非零坐标数量",
+    "zero_coordinates": "零坐标数量（未定位）"
+  },
+  "protocol_analysis": {
+    "jt808_version_detection": "支持2011/2013/2019三个版本自动检测",
+    "encryption_type_handling": "V2019加密类型字节智能识别（18/19字节头）",
+    "byte_order_detection": "经纬度字节序自动检测（大端/小端）",
+    "message_types_supported": 7,
+    "sensor_data_types": "油量、水温、油温、转速、载重、里程、IO状态等"
+  },
+  "video_stream_analysis": {
+    "jt1078_support": "支持2016/2019两个版本",
+    "frame_types": [
+      "I帧",
+      "P帧",
+      "B帧",
+      "音频帧"
+    ],
+    "buffer_management": "GOP序列管理，最多100帧，5MB限制",
+    "video_codec": "H.264",
+    "stream_processing": "RTP封装 → 帧缓冲 → GOP重组 → 解码 → WebSocket推送"
+  },
+  "data_flow_diagram": {
+    "terminal_to_platform": [
+      "1. 终端TCP连接到8988端口",
+      "2. 发送JT808帧（0x7E起始）",
+      "3. 平台解析帧头（版本检测）",
+      "4. 解析消息体（0x0200位置信息）",
+      "5. 智能解析经纬度（字节序检测）",
+      "6. 写入vehicle_locations表",
+      "7. 同步写入vehicle_realtime_locations表",
+      "8. WebSocket广播到前端"
+    ],
+    "video_command_flow": [
+      "1. 平台下发0x9101视频请求（JT808）",
+      "2. 终端建立JT1078 TCP连接",
+      "3. 发送RTP封装的视频帧",
+      "4. 平台解析JT1078帧头",
+      "5. 帧缓冲区管理（I/P/B帧分类）",
+      "6. GOP序列重组",
+      "7. H.264解码",
+      "8. WebSocket推送到前端"
+    ]
+  },
+  "key_findings": [
+    "1. 8988端口JT808网关正常运行",
+    "2. 支持JT808-2011/2013/2019三个版本",
+    "3. V2019加密类型字节智能识别（修复偏移问题）",
+    "4. 经纬度字节序自动检测（兼容小端终端）",
+    "5. 双表同步（vehicle_locations + vehicle_realtime_locations）",
+    "6. JT1078视频流处理完整实现",
+    "7. 帧缓冲区管理防止内存溢出（5MB/100帧限制）"
+  ],
+  "recommendations": [
+    "1. 监控终端GPS定位状态（status字段bit1）",
+    "2. 检查终端配置（多服务器地址设置）",
+    "3. 验证V2019加密类型字节识别日志",
+    "4. 测试视频指令下发流程",
+    "5. 优化帧缓冲区大小（根据实际需求调整）"
+  ]
+}

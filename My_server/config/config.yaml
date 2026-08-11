@@ -1,0 +1,29 @@
+# CarpTMS 主配置入口
+
+# 运行环境
+environment: ${APP_ENV:development}
+
+# 热重载配置
+hot_reload:
+  enabled: ${CONFIG_HOT_RELOAD:true}
+  watch_interval: ${CONFIG_WATCH_INTERVAL:5000}
+
+# 服务配置
+server:
+  host: ${SERVER_HOST:0.0.0.0}
+  port: ${SERVER_PORT:8082}
+  workers: ${SERVER_WORKERS:4}
+  timeout: ${SERVER_TIMEOUT:30}
+
+# 配置文件包含
+includes:
+  - environments/${environment}.yaml
+  - common/database.yaml
+  - common/redis.yaml
+  - common/security.yaml
+  - common/logging.yaml
+  - features/ai.yaml
+  - features/video.yaml
+  - features/websocket.yaml
+  - features/monitoring.yaml
+  - architecture/${ARCHITECTURE_MODE:monolith_ddd}.yaml

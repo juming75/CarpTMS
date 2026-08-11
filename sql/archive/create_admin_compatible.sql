@@ -1,0 +1,7 @@
+INSERT INTO users (user_id, user_name, password, status, email) VALUES (1, 'admin', 'admin123', 1, 'admin@carptms.com') ON CONFLICT (user_id) DO UPDATE SET password = 'admin123', status = 1;
+
+INSERT INTO vehicles (vehicle_id, vehicle_name, license_plate, vehicle_type, device_id) VALUES (1, '测试车辆', '浙B12345', '货车', '78044090363') ON CONFLICT (vehicle_id) DO UPDATE SET device_id = '78044090363';
+
+INSERT INTO vehicle_terminals (vehicle_id, phone_no, sim_card_no, is_primary, protocol_version) VALUES (1, '78044090363', '78044090363', true, 'JT808-2011') ON CONFLICT DO NOTHING;
+
+INSERT INTO vehicle_gps_history (vehicle_id, latitude, longitude, speed, direction, timestamp) VALUES (1, 30.2741, 120.1551, 55.5, 90, NOW() - INTERVAL '2 hours'), (1, 30.2680, 120.1800, 62.3, 95, NOW() - INTERVAL '1 hour 50 minutes'), (1, 30.2500, 120.2000, 68.7, 92, NOW() - INTERVAL '1 hour 40 minutes'), (1, 30.2300, 120.2200, 55.0, 90, NOW() - INTERVAL '1 hour 30 minutes'), (1, 30.2100, 120.2500, 45.2, 88, NOW() - INTERVAL '1 hour 20 minutes'), (1, 30.1900, 120.2800, 52.8, 90, NOW() - INTERVAL '1 hour 10 minutes'), (1, 30.1700, 120.3000, 58.4, 92, NOW() - INTERVAL '1 hour'), (1, 30.1500, 120.3200, 60.0, 90, NOW() - INTERVAL '50 minutes'), (1, 30.1300, 120.3500, 65.6, 95, NOW() - INTERVAL '40 minutes'), (1, 30.1100, 120.3800, 58.9, 90, NOW() - INTERVAL '30 minutes'), (1, 30.0900, 120.4000, 45.0, 88, NOW() - INTERVAL '20 minutes'), (1, 30.0700, 120.4200, 30.0, 90, NOW() - INTERVAL '10 minutes'), (1, 30.0500, 120.4500, 0.0, 0, NOW());

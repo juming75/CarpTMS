@@ -1,0 +1,107 @@
+* text=auto eol=lf
+
+# Rust
+*.rs text diff=rust linguist-language=Rust
+*.toml text diff=toml
+
+# Web
+*.ts text linguist-language=TypeScript
+*.tsx text linguist-language=TypeScript
+*.js text linguist-language=JavaScript
+*.jsx text linguist-language=JavaScript
+*.vue text linguist-language=Vue
+*.css text diff=css
+*.scss text diff=css
+*.less text diff=css
+*.html text diff=html
+
+# Data
+*.json text
+*.yaml text diff=yaml
+*.yml text diff=yaml
+*.xml text diff=xml
+*.csv text
+*.sql text
+
+# Docs
+*.md text diff=markdown
+*.txt text
+*.adoc text
+*.rst text
+
+# Config
+*.env text
+*.conf text
+*.cfg text
+*.ini text
+*.lock text
+
+# Shell (must be LF)
+*.sh text eol=lf
+*.bash text eol=lf
+Dockerfile text eol=lf
+
+# Python
+*.py text diff=python
+
+# Binary - Images
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.svg text
+*.webp binary
+
+# Binary - Fonts
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.eot binary
+*.otf binary
+
+# Binary - Archives
+*.zip binary
+*.tar binary
+*.gz binary
+*.bz2 binary
+*.xz binary
+*.7z binary
+*.rar binary
+
+# Binary - Documents
+*.pdf binary
+*.doc binary
+*.docx binary
+*.xls binary
+*.xlsx binary
+*.ppt binary
+*.pptx binary
+
+# Binary - Media
+*.mp3 binary
+*.mp4 binary
+*.wav binary
+*.avi binary
+*.mkv binary
+*.webm binary
+
+# Binary - Executables
+*.exe binary
+*.dll binary
+*.so binary
+*.dylib binary
+*.wasm binary
+
+# Binary - Crypto/Keys
+*.pem text diff=openssl
+*.key binary
+*.p12 binary
+*.pfx binary
+*.jks binary
+
+# Generated files (never diff)
+package-lock.json text -diff
+pnpm-lock.yaml text -diff
+yarn.lock text -diff
+Cargo.lock text -diff

@@ -1,0 +1,141 @@
+# 设备接入服务 (Device Gateway) — K8s Deployment
+# 职责: JT808/JT1078/GB28181 协议接入、会话管理、指令下发
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: carptms-device-gateway
+  namespace: carptms
+  labels:
+    app: carptms-device-gateway
+    tier: iot
+    version: "1.2.0"
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: carptms-device-gateway
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app: carptms-device-gateway
+        tier: iot
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9090"
+        prometheus.io/path: "/metrics"
+    spec:
+      serviceAccountName: carptms-service
+      containers:
+      - name: device-gateway
+        image: carptms-server:latest
+        imagePullPolicy: IfNotPresent
+        command: ["/app/carptms_server"]
+        env:
+        - name: SERVICE_ROLE
+          value: "device-gateway"
+        - name: RUST_LOG
+          valueFrom:
+            configMapKeyRef:
+              name: carptms-config
+              key: RUST_LOG
+        - name: SERVER_PORT
+          value: "8082"
+        - name: JT808_TCP_PORT
+          valueFrom:
+            configMapKeyRef:
+              name: carptms-config
+              key: JT808_TCP_PORT
+        - name: JT1078_TCP_PORT
+          valueFrom:
+            configMapKeyRef:
+              name: carptms-config
+              key: JT1078_TCP_PORT
+        - name: DATABASE_URL
+          valueFrom:
+            secretKeyRef:
+              name: carptms-secret
+              key: database-url
+        - name: REDIS_URL
+          valueFrom:
+            secretKeyRef:
+              name: carptms-secret
+              key: redis-url
+        - name: NATS_URL
+          valueFrom:
+            configMapKeyRef:
+              name: carptms-config
+              key: NATS_URL
+        ports:
+        - name: http
+          containerPort: 8082
+          protocol: TCP
+        - name: jt808-tcp
+          containerPort: 8988
+          protocol: TCP
+        - name: jt808-udp
+          containerPort: 8988
+          protocol: UDP
+        - name: jt1078
+          containerPort: 9788
+          protocol: TCP
+        - name: metrics
+          containerPort: 9090
+          protocol: TCP
+        resources:
+          requests:
+            cpu: "500m"
+            memory: "512Mi"
+          limits:
+            cpu: "2000m"
+            memory: "2Gi"
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: http
+          initialDelaySeconds: 10
+          periodSeconds: 10
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: http
+          initialDelaySeconds: 30
+          periodSeconds: 30
+          failureThreshold: 3
+        # IoT 长连接需要优雅关闭
+        lifecycle:
+          preStop:
+            exec:
+              command: ["/bin/sh", "-c", "sleep 15"]
+      terminationGracePeriodSeconds: 60
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: carptms-device-gateway
+  namespace: carptms
+  labels:
+    app: carptms-device-gateway
+spec:
+  type: ClusterIP
+  ports:
+  - name: http
+    port: 8082
+    targetPort: http
+  - name: jt808-tcp
+    port: 8988
+    targetPort: jt808-tcp
+  - name: jt808-udp
+    port: 8988
+    targetPort: jt808-udp
+    protocol: UDP
+  - name: jt1078
+    port: 9788
+    targetPort: jt1078
+  selector:
+    app: carptms-device-gateway

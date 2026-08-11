@@ -1,0 +1,132 @@
+# ============================================================
+# CarpTMS 安全扫描 CI/CD 工作流
+# 触发条件: push 到 main, 或每周一凌晨 3:00 定时运行
+# 包含: cargo audit, npm audit, Clippy, 密钥扫描
+# ============================================================
+name: Security Scan
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '0 3 * * 1' # 每周一凌晨 3:00
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # ========= 后端安全扫描 =========
+  backend-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 Rust 工具链
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: 缓存 Cargo 依赖
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: My_server
+
+      - name: 安装 cargo-audit
+        run: cargo install cargo-audit --locked
+
+      - name: 🔴 cargo-audit — 依赖漏洞扫描
+        working-directory: My_server
+        run: cargo audit
+        continue-on-error: true
+
+      - name: 🟡 cargo-clippy — 代码质量检查
+        working-directory: My_server
+        run: cargo clippy -- -D warnings
+        continue-on-error: true
+
+      - name: 🟢 cargo check — 编译验证
+        working-directory: My_server
+        run: cargo check --all-targets
+
+  # ========= 前端安全扫描 =========
+  frontend-audit:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: My_client
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+          cache-dependency-path: My_client/package-lock.json
+
+      - name: 安装依赖
+        run: npm ci
+
+      - name: 🔴 npm-audit — 前端依赖漏洞扫描
+        run: npm audit --audit-level=high
+        continue-on-error: true
+
+      - name: 🟢 TypeScript 类型检查
+        run: npx vue-tsc --noEmit
+        continue-on-error: true
+
+  # ========= 密钥硬编码扫描 =========
+  secret-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 🔴 Gitleaks — 密钥硬编码检测
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        continue-on-error: true
+
+  # ========= SQL 注入检测 =========
+  sql-injection-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 🔴 SQL 注入模式扫描
+        run: |
+          echo "检查动态 SQL 拼接模式..."
+          BAD_PATTERNS=$(grep -rn "format!(.*sql\|format!(.*query\|\.query(&\|\.execute(&" \
+            My_server/src/ --include="*.rs" | grep -v "?$\|bind(" | grep -v "test" || true)
+          if [ -n "$BAD_PATTERNS" ]; then
+            echo "⚠️ 发现可疑 SQL 模式:"
+            echo "$BAD_PATTERNS"
+            exit 1
+          else
+            echo "✅ 未发现动态 SQL 拼接"
+          fi
+
+  # ========= 报告汇总 =========
+  report:
+    needs: [backend-audit, frontend-audit, secret-scan, sql-injection-scan]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: 安全扫描完成
+        run: |
+          echo "================================="
+          echo "CarpTMS 安全扫描报告"
+          echo "================================="
+          echo "后端审计:    ${{ needs.backend-audit.result }}"
+          echo "前端审计:    ${{ needs.frontend-audit.result }}"
+          echo "密钥扫描:    ${{ needs.secret-scan.result }}"
+          echo "SQL 扫描:    ${{ needs.sql-injection-scan.result }}"
+          echo "================================="
