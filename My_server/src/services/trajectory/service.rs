@@ -13,7 +13,7 @@ use crate::infrastructure::cache::TrajectoryPoint;
 use crate::infrastructure::geocoding::TencentGeocoder;
 
 /// 轨迹类型
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Default, utoipa::ToSchema)]
 pub enum TrajectoryType {
     /// 运动轨迹:显示实际行驶路径
     #[default]

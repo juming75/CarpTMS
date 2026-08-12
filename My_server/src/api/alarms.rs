@@ -3,10 +3,12 @@
 
 use actix_web::{web, HttpResponse, Responder};
 use serde::{Deserialize, Serialize};
-use tracing::{debug, info};
 use sqlx::PgPool;
+use tracing::{debug, error, info};
 
-use crate::services::alarm::{AlarmRecord as ServiceAlarmRecord, AlarmService, AlarmQueryParams, AlarmStatus};
+use crate::services::alarm::{
+    AlarmQueryParams, AlarmRecord as ServiceAlarmRecord, AlarmService, AlarmStatus,
+};
 
 /// 查询报警列表
 #[utoipa::path(
@@ -52,14 +54,14 @@ pub async fn get_alarms(
             info!("Found {} alarms", alarms.len());
             let response: Vec<AlarmRecord> = alarms.into_iter().map(AlarmRecord::from).collect();
             HttpResponse::Ok().json(response)
-        }
+        },
         Err(e) => {
             error!("Alarm query failed: {}", e);
             HttpResponse::InternalServerError().json(serde_json::json!({
                 "error": "Query failed",
                 "message": e
             }))
-        }
+        },
     }
 }
 
@@ -77,10 +79,7 @@ pub async fn get_alarms(
         (status = 500, description = "服务器错误")
     )
 )]
-pub async fn get_alarm_detail(
-    alarm_id: web::Path<i64>,
-    pool: web::Data<PgPool>,
-) -> impl Responder {
+pub async fn get_alarm_detail(alarm_id: web::Path<i64>, pool: web::Data<PgPool>) -> impl Responder {
     let alarm_id = alarm_id.into_inner();
 
     debug!("Querying alarm detail for ID: {}", alarm_id);
@@ -91,20 +90,18 @@ pub async fn get_alarm_detail(
         Ok(Some(alarm)) => {
             let response: AlarmRecord = alarm.into();
             HttpResponse::Ok().json(response)
-        }
-        Ok(None) => {
-            HttpResponse::NotFound().json(serde_json::json!({
-                "error": "Not found",
-                "message": format!("Alarm {} not found", alarm_id)
-            }))
-        }
+        },
+        Ok(None) => HttpResponse::NotFound().json(serde_json::json!({
+            "error": "Not found",
+            "message": format!("Alarm {} not found", alarm_id)
+        })),
         Err(e) => {
             error!("Alarm detail query failed: {}", e);
             HttpResponse::InternalServerError().json(serde_json::json!({
                 "error": "Query failed",
                 "message": e
             }))
-        }
+        },
     }
 }
 
@@ -138,16 +135,14 @@ pub async fn get_alarm_statistics(
     let service = AlarmService::new(pool.get_ref().clone());
 
     match service.get_statistics(params).await {
-        Ok(stats) => {
-            HttpResponse::Ok().json(stats)
-        }
+        Ok(stats) => HttpResponse::Ok().json(stats),
         Err(e) => {
             error!("Alarm statistics query failed: {}", e);
             HttpResponse::InternalServerError().json(serde_json::json!({
                 "error": "Query failed",
                 "message": e
             }))
-        }
+        },
     }
 }
 
@@ -179,19 +174,17 @@ pub async fn handle_alarm(
     let service = AlarmService::new(pool.get_ref().clone());
 
     match service.handle_alarm(alarm_id, handled_by).await {
-        Ok(()) => {
-            HttpResponse::Ok().json(serde_json::json!({
-                "success": true,
-                "message": "Alarm handled successfully"
-            }))
-        }
+        Ok(()) => HttpResponse::Ok().json(serde_json::json!({
+            "success": true,
+            "message": "Alarm handled successfully"
+        })),
         Err(e) => {
             error!("Alarm handle failed: {}", e);
             HttpResponse::InternalServerError().json(serde_json::json!({
                 "error": "Handle failed",
                 "message": e
             }))
-        }
+        },
     }
 }
 
@@ -209,10 +202,7 @@ pub async fn handle_alarm(
         (status = 500, description = "服务器错误")
     )
 )]
-pub async fn ignore_alarm(
-    alarm_id: web::Path<i64>,
-    pool: web::Data<PgPool>,
-) -> impl Responder {
+pub async fn ignore_alarm(alarm_id: web::Path<i64>, pool: web::Data<PgPool>) -> impl Responder {
     let alarm_id = alarm_id.into_inner();
 
     info!("Ignoring alarm {}", alarm_id);
@@ -220,19 +210,17 @@ pub async fn ignore_alarm(
     let service = AlarmService::new(pool.get_ref().clone());
 
     match service.ignore_alarm(alarm_id).await {
-        Ok(()) => {
-            HttpResponse::Ok().json(serde_json::json!({
-                "success": true,
-                "message": "Alarm ignored successfully"
-            }))
-        }
+        Ok(()) => HttpResponse::Ok().json(serde_json::json!({
+            "success": true,
+            "message": "Alarm ignored successfully"
+        })),
         Err(e) => {
             error!("Alarm ignore failed: {}", e);
             HttpResponse::InternalServerError().json(serde_json::json!({
                 "error": "Ignore failed",
                 "message": e
             }))
-        }
+        },
     }
 }
 
@@ -249,14 +237,14 @@ pub struct AlarmQueryRequest {
     pub offset: Option<usize>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct HandleAlarmRequest {
     pub handled_by: String,
     pub note: Option<String>,
 }
 
 /// API 响应类型（序列化用，服务层 AlarmRecord 的 HTTP 视图）
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct AlarmRecord {
     pub id: Option<i64>,
     pub terminal_no: String,
@@ -316,7 +304,7 @@ impl From<&ServiceAlarmRecord> for AlarmRecord {
     }
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct AlarmStatistics {
     pub total_count: i64,
     pub pending_count: i64,
@@ -343,18 +331,11 @@ fn parse_time(time_str: &str) -> Result<chrono::DateTime<chrono::Utc>, String> {
         .map_err(|e| format!("Invalid time format: {}", e))
 }
 
-/// 配置报警路由
+/// 配置报警路由（挂载于 /api 与 /api/v1 scope 内，路径为相对路径）
 pub fn configure_alarm_routes(cfg: &mut web::ServiceConfig) {
-    cfg
-        .service(get_alarms)
-        .service(get_alarm_detail)
-        .service(get_alarm_statistics)
-        .service(handle_alarm)
-        .service(ignore_alarm);
+    cfg.route("/alarms", web::get().to(get_alarms))
+        .route("/alarms/statistics", web::get().to(get_alarm_statistics))
+        .route("/alarms/{alarm_id}/handle", web::post().to(handle_alarm))
+        .route("/alarms/{alarm_id}/ignore", web::post().to(ignore_alarm))
+        .route("/alarms/{alarm_id}", web::get().to(get_alarm_detail));
 }
-
-
-
-
-
-

@@ -190,9 +190,7 @@ pub async fn update_schedule(
     .bind(schedule_id)
     .execute(pool.get_ref())
     .await
-    .map_err(|e| {
-        crate::errors::AppError::db_error("更新排班失败", Some(&e.to_string()))
-    })?;
+    .map_err(|e| crate::errors::AppError::db_error("更新排班失败", Some(&e.to_string())))?;
 
     if affected.rows_affected() == 0 {
         return Err(crate::errors::AppError::resource_not_found(&format!(
@@ -201,7 +199,9 @@ pub async fn update_schedule(
         )));
     }
 
-    Ok(success_response(Some(json!({ "schedule_id": schedule_id }))))
+    Ok(success_response(Some(
+        json!({ "schedule_id": schedule_id }),
+    )))
 }
 
 /// DELETE /api/schedules/{schedule_id} — 删除排班
@@ -215,9 +215,7 @@ pub async fn delete_schedule(
         .bind(schedule_id)
         .execute(pool.get_ref())
         .await
-        .map_err(|e| {
-            crate::errors::AppError::db_error("删除排班失败", Some(&e.to_string()))
-        })?;
+        .map_err(|e| crate::errors::AppError::db_error("删除排班失败", Some(&e.to_string())))?;
 
     if affected.rows_affected() == 0 {
         return Err(crate::errors::AppError::resource_not_found(&format!(
@@ -226,16 +224,15 @@ pub async fn delete_schedule(
         )));
     }
 
-    Ok(success_response(Some(json!({ "schedule_id": schedule_id }))))
+    Ok(success_response(Some(
+        json!({ "schedule_id": schedule_id }),
+    )))
 }
 
 pub fn configure_schedule_routes(cfg: &mut web::ServiceConfig) {
     cfg.route("/schedules", web::get().to(get_schedules))
         .route("/schedules", web::post().to(create_schedule))
-        .route(
-            "/schedules/{schedule_id}",
-            web::put().to(update_schedule),
-        )
+        .route("/schedules/{schedule_id}", web::put().to(update_schedule))
         .route(
             "/schedules/{schedule_id}",
             web::delete().to(delete_schedule),

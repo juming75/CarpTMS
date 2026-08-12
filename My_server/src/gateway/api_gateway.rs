@@ -75,6 +75,20 @@ impl ApiGateway {
             config.background_tasks.clone(),
         ));
 
+        // 实时数据缓存（api::cache 端点依赖），基于 Redis 连接池构建
+        let realtime_cache_pool =
+            crate::infrastructure::redis::RedisPool::new((*config.redis_client).clone())
+                .await
+                .map_err(|e| {
+                    std::io::Error::new(
+                        std::io::ErrorKind::Other,
+                        format!("RedisPool init failed: {}", e),
+                    )
+                })?;
+        let realtime_cache = Arc::new(crate::infrastructure::cache::RealtimeCache::new(Arc::new(
+            realtime_cache_pool,
+        )));
+
         let server = HttpServer::new(move || {
             let redis_client = config.redis_client.clone();
             let circuit_breaker = config.circuit_breaker.clone();
@@ -83,10 +97,13 @@ impl ApiGateway {
             let allowed_origins = c.infra.config.security.allowed_origins.clone();
             let stream_token_manager = stream_token_manager.clone();
             let container = app_container.clone();
+            let realtime_cache = realtime_cache.clone();
 
             App::new()
                 // Phase 4.2 DI: 统一容器（所有服务 + infra 依赖的入口）
                 .app_data(web::Data::new(container.clone()))
+                // 实时数据缓存（api::cache 域端点）
+                .app_data(web::Data::new(realtime_cache.clone()))
                 // === 基础设施 ===
                 .app_data(web::Data::new(c.infra.pool.clone()))
                 .app_data(web::Data::new(c.infra.ws_app_state.clone()))
@@ -218,6 +235,20 @@ impl ApiGateway {
             config.background_tasks.clone(),
         ));
 
+        // 实时数据缓存（api::cache 端点依赖），基于 Redis 连接池构建
+        let realtime_cache_pool =
+            crate::infrastructure::redis::RedisPool::new((*config.redis_client).clone())
+                .await
+                .map_err(|e| {
+                    std::io::Error::new(
+                        std::io::ErrorKind::Other,
+                        format!("RedisPool init failed: {}", e),
+                    )
+                })?;
+        let realtime_cache = Arc::new(crate::infrastructure::cache::RealtimeCache::new(Arc::new(
+            realtime_cache_pool,
+        )));
+
         HttpServer::new(move || {
             let redis_client = config.redis_client.clone();
             let circuit_breaker = config.circuit_breaker.clone();
@@ -226,10 +257,13 @@ impl ApiGateway {
             let allowed_origins = c.infra.config.security.allowed_origins.clone();
             let stream_token_manager = stream_token_manager.clone();
             let container = app_container.clone();
+            let realtime_cache = realtime_cache.clone();
 
             App::new()
                 // Phase 4.2 DI: 统一容器入口
                 .app_data(web::Data::new(container.clone()))
+                // 实时数据缓存（api::cache 域端点）
+                .app_data(web::Data::new(realtime_cache.clone()))
                 // === 基础设施 ===
                 .app_data(web::Data::new(c.infra.pool.clone()))
                 .app_data(web::Data::new(c.infra.ws_app_state.clone()))

@@ -36,6 +36,159 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/deployment/cleanup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 删除旧部署文件 */
+        post: operations["cleanup_old_files"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/deployment/health/{environment}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 执行健康检查 */
+        get: operations["health_check"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/deployment/merge-chunks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 合并分块并解压 */
+        post: operations["merge_chunks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/deployment/restart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 替换服务文件并重启 */
+        post: operations["restart_server"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/deployment/rollback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 执行回滚 */
+        post: operations["rollback"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/deployment/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 获取部署状态 */
+        get: operations["get_deployment_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/deployment/switch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 切换流量 */
+        post: operations["switch_traffic"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/deployment/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 上传服务文件 */
+        post: operations["upload_server_file"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/deployment/upload-chunk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 分块上传 */
+        post: operations["upload_chunk"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/devices": {
         parameters: {
             query?: never;
@@ -177,6 +330,91 @@ export interface paths {
         put: operations["update_device"];
         post?: never;
         delete: operations["delete_device"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dr/backup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 创建手动备份 */
+        post: operations["create_backup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dr/backups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 获取备份列表 */
+        get: operations["list_backups"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dr/backups/{backup_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** 删除备份 */
+        delete: operations["delete_backup"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dr/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 从备份恢复 */
+        post: operations["restore_backup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dr/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 获取灾备状态 */
+        get: operations["get_dr_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1259,6 +1497,312 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/alarms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询报警列表 */
+        get: operations["get_alarms"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/alarms/statistics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 获取报警统计 */
+        get: operations["get_alarm_statistics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/alarms/{alarm_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 获取报警详情 */
+        get: operations["get_alarm_detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/alarms/{alarm_id}/handle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 处理报警 */
+        post: operations["handle_alarm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/alarms/{alarm_id}/ignore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 忽略报警 */
+        post: operations["ignore_alarm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cache/devices/{terminal_no}/clear": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 清除设备缓存 */
+        post: operations["clear_device_cache"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cache/devices/{terminal_no}/location": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 获取设备实时位置 */
+        get: operations["get_device_location"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cache/devices/{terminal_no}/sensors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 获取传感器数据 */
+        get: operations["get_sensor_data"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cache/devices/{terminal_no}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 获取设备状态 */
+        get: operations["get_device_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cache/realtime/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 获取缓存统计信息 */
+        get: operations["get_cache_stats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sensors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询传感器数据 */
+        get: operations["get_sensor_data"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sensors/anomalies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 获取传感器异常数据 */
+        get: operations["get_sensor_anomalies"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sensors/statistics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 获取传感器统计 */
+        get: operations["get_sensor_statistics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/trajectory/{terminal_no}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询轨迹 */
+        get: operations["get_trajectory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/trajectory/{terminal_no}/cache": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** 清除轨迹缓存 */
+        delete: operations["clear_trajectory_cache"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/trajectory/{terminal_no}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 导出轨迹数据 */
+        get: operations["export_trajectory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/trajectory/{terminal_no}/no_shutdown": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询停车未熄火记录 */
+        get: operations["get_no_shutdown_records"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/trajectory/{terminal_no}/parking": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询停车记录 */
+        get: operations["get_parking_records"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/vehicle-groups": {
         parameters: {
             query?: never;
@@ -1755,6 +2299,38 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description API 响应类型（序列化用，服务层 AlarmRecord 的 HTTP 视图） */
+        AlarmRecord: {
+            /** Format: int32 */
+            alarm_level: number;
+            alarm_time: string;
+            alarm_type: string;
+            description?: string | null;
+            handled_at?: string | null;
+            handled_by?: string | null;
+            /** Format: int64 */
+            id?: number | null;
+            location?: unknown;
+            phone?: string | null;
+            status: string;
+            terminal_no: string;
+        };
+        AlarmStatistics: {
+            by_level: {
+                [key: string]: number;
+            };
+            by_type: {
+                [key: string]: number;
+            };
+            /** Format: int64 */
+            handled_count: number;
+            /** Format: int64 */
+            ignored_count: number;
+            /** Format: int64 */
+            pending_count: number;
+            /** Format: int64 */
+            total_count: number;
+        };
         /** @description API统一响应格式 */
         ApiResponse: {
             /** Format: int32 */
@@ -1762,6 +2338,20 @@ export interface components {
             /** @description 业务数据负载，契约层面统一为任意 JSON 对象 */
             data: Record<string, never>;
             message: string;
+        };
+        /** @description 备份信息 */
+        BackupInfo: {
+            backup_type: string;
+            created_at: string;
+            id: string;
+            /** Format: int64 */
+            size_bytes: number;
+            status: string;
+        };
+        /** @description 备份列表响应 */
+        BackupListResponse: {
+            backups: components["schemas"]["BackupInfo"][];
+            total: number;
         };
         CalibrationCreate: {
             /** Format: int32 */
@@ -1827,6 +2417,15 @@ export interface components {
             /** Format: int32 */
             vehicle_id?: number | null;
         };
+        /** @description 分块上传请求 */
+        ChunkUploadRequest: {
+            chunk_data_base64: string;
+            /** Format: int32 */
+            chunk_index: number;
+            filename: string;
+            /** Format: int32 */
+            total_chunks: number;
+        };
         /** @description 通信参数请求体 */
         CommParamsRequest: {
             apn_name?: string | null;
@@ -1854,6 +2453,25 @@ export interface components {
             /** Format: int32 */
             timeout?: number | null;
         };
+        /** @description 创建备份请求 */
+        CreateBackupRequest: {
+            /** @description 备份类型: full, incremental, differential */
+            backup_type?: string;
+        };
+        /** @description 灾备状态响应 */
+        DRStatusResponse: {
+            backup_enabled: boolean;
+            failover_enabled: boolean;
+            /** Format: int64 */
+            last_backup_size?: number | null;
+            last_backup_time?: string | null;
+            replication_enabled: boolean;
+            replication_status: string;
+            /** Format: int32 */
+            rpo_minutes: number;
+            /** Format: int32 */
+            rto_minutes: number;
+        };
         /** @description 部门创建请求 */
         DepartmentCreateRequest: {
             department_name: string;
@@ -1873,6 +2491,25 @@ export interface components {
             /** Format: int32 */
             parent_department_id?: number | null;
             phone?: string | null;
+        };
+        /** @description 健康检查响应（契约名 DeploymentHealthCheck，避免与 docs::HealthCheckResponse 重名） */
+        DeploymentHealthCheck: {
+            checked_at: string;
+            environment: string;
+            healthy: boolean;
+            /** Format: int64 */
+            response_time_ms: number;
+            /** Format: int32 */
+            status_code: number;
+        };
+        /** @description 部署状态响应 */
+        DeploymentStatusResponse: {
+            blue_status: components["schemas"]["EnvironmentStatus"];
+            canary_enabled: boolean;
+            /** Format: float */
+            canary_percentage: number;
+            current_environment: string;
+            green_status: components["schemas"]["EnvironmentStatus"];
         };
         DeviceCreate: {
             /** @description 是否支持音频 */
@@ -2028,6 +2665,17 @@ export interface components {
             /** @description 设备接入用户名 */
             video_username?: string | null;
         };
+        DeviceStatusResponse: {
+            auth_status: string;
+            /** Format: int32 */
+            battery_level?: number | null;
+            heartbeat_time?: string | null;
+            last_activity: string;
+            online: boolean;
+            /** Format: int32 */
+            signal_strength?: number | null;
+            terminal_no: string;
+        };
         DeviceUpdate: {
             /** @description 是否支持音频 */
             audio_support?: boolean | null;
@@ -2153,6 +2801,15 @@ export interface components {
             /** Format: int32 */
             status?: number | null;
         };
+        /** @description 环境状态 */
+        EnvironmentStatus: {
+            endpoint: string;
+            health: string;
+            status: string;
+            /** Format: float */
+            traffic_percentage: number;
+            version: string;
+        };
         /** @description 通用错误响应 */
         ErrorResponse: {
             error: string;
@@ -2202,6 +2859,10 @@ export interface components {
             position_mode: string;
             vehicle_ids: string[];
         };
+        HandleAlarmRequest: {
+            handled_by: string;
+            note?: string | null;
+        };
         /** @description 健康检查响应 */
         HealthCheckResponse: {
             services: components["schemas"]["ServiceStatus"];
@@ -2247,6 +2908,22 @@ export interface components {
             /** Format: int32 */
             sampling_interval: number;
             vehicle_ids: string[];
+        };
+        /** @description 响应类型 */
+        LocationResponse: {
+            address?: string | null;
+            /** Format: float */
+            altitude?: number | null;
+            /** Format: int32 */
+            direction?: number | null;
+            /** Format: double */
+            latitude: number;
+            /** Format: double */
+            longitude: number;
+            /** Format: float */
+            speed?: number | null;
+            terminal_no: string;
+            timestamp: string;
         };
         LogisticsTrackCreate: {
             address: string;
@@ -2541,6 +3218,10 @@ export interface components {
             /** Format: int32 */
             template_id: number;
         };
+        /** @description 恢复请求 */
+        RestoreRequest: {
+            backup_id: string;
+        };
         RoleCreateRequest: {
             description?: string | null;
             role_name: string;
@@ -2548,6 +3229,46 @@ export interface components {
         RoleUpdateRequest: {
             description?: string | null;
             role_name?: string | null;
+        };
+        /** @description 回滚请求 */
+        RollbackRequest: {
+            reason?: string | null;
+        };
+        /** @description 响应类型 */
+        SensorData: {
+            /** Format: int64 */
+            id?: number | null;
+            is_anomaly: boolean;
+            metadata?: unknown;
+            sensor_type: string;
+            /** Format: double */
+            sensor_value: number;
+            terminal_no: string;
+            timestamp: string;
+            unit?: string | null;
+        };
+        SensorDataResponse: {
+            sensors: {
+                [key: string]: number;
+            };
+            terminal_no: string;
+            timestamp: string;
+        };
+        SensorStatistics: {
+            /** Format: int64 */
+            anomaly_count: number;
+            /** Format: double */
+            avg_value: number;
+            /** Format: int64 */
+            count: number;
+            /** Format: double */
+            max_value: number;
+            /** Format: double */
+            min_value: number;
+            sensor_type: string;
+            terminal_no: string;
+            /** Format: double */
+            total_value: number;
         };
         /** @description 服务状态 */
         ServiceStatus: {
@@ -2559,6 +3280,18 @@ export interface components {
         SubscribeRequest: {
             client_id: string;
             vehicle_ids: number[];
+        };
+        /** @description 切换流量请求 */
+        SwitchTrafficRequest: {
+            /** @description 是否启用金丝雀发布 */
+            canary?: boolean;
+            /**
+             * Format: float
+             * @description 金丝雀流量百分比 (0-100)
+             */
+            canary_percentage?: number;
+            /** @description 目标环境: blue 或 green */
+            target_environment: string;
         };
         SyncRequest: {
             data?: unknown[] | null;
@@ -2590,6 +3323,11 @@ export interface components {
             tcp_timeout: number;
             vehicle_ids: string[];
         };
+        /**
+         * @description 轨迹类型
+         * @enum {string}
+         */
+        TrajectoryType: "Motion" | "Points" | "Full";
         UserCreate: {
             /** Format: int32 */
             department_id?: number | null;
@@ -3394,6 +4132,184 @@ export interface operations {
             };
         };
     };
+    cleanup_old_files: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 清理成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    health_check: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 健康检查完成 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse"];
+                };
+            };
+        };
+    };
+    merge_chunks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 合并成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    restart_server: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 重启成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    rollback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RollbackRequest"];
+            };
+        };
+        responses: {
+            /** @description 回滚成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_deployment_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 部署状态获取成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse"];
+                };
+            };
+        };
+    };
+    switch_traffic: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SwitchTrafficRequest"];
+            };
+        };
+        responses: {
+            /** @description 流量切换成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    upload_server_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 文件上传成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    upload_chunk: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChunkUploadRequest"];
+            };
+        };
+        responses: {
+            /** @description 分块上传成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     get_devices: {
         parameters: {
             query?: never;
@@ -3709,6 +4625,108 @@ export interface operations {
             };
             /** @description Internal server error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse"];
+                };
+            };
+        };
+    };
+    create_backup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateBackupRequest"];
+            };
+        };
+        responses: {
+            /** @description 备份创建成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_backups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 备份列表获取成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse"];
+                };
+            };
+        };
+    };
+    delete_backup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 备份删除成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    restore_backup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RestoreRequest"];
+            };
+        };
+        responses: {
+            /** @description 恢复成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_dr_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 灾备状态获取成功 */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6887,6 +7905,656 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ApiResponse"];
                 };
+            };
+        };
+    };
+    get_alarms: {
+        parameters: {
+            query?: {
+                /** @description 设备ID */
+                terminal_no?: string | null;
+                /** @description 报警类型 */
+                alarm_type?: string | null;
+                /** @description 报警级别: 0-提示, 1-警告, 2-高危, 3-紧急 */
+                alarm_level?: number | null;
+                /** @description 状态: pending, handled, ignored */
+                status?: string | null;
+                /** @description 开始时间 (ISO 8601) */
+                start_time?: string | null;
+                /** @description 结束时间 (ISO 8601) */
+                end_time?: string | null;
+                /** @description 返回数量限制 */
+                limit?: number | null;
+                /** @description 偏移量 */
+                offset?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 查询成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlarmRecord"][];
+                };
+            };
+            /** @description 服务器错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_alarm_statistics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 获取成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlarmStatistics"];
+                };
+            };
+            /** @description 服务器错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_alarm_detail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 报警ID */
+                alarm_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 获取成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlarmRecord"];
+                };
+            };
+            /** @description 报警不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 服务器错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    handle_alarm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 报警ID */
+                alarm_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HandleAlarmRequest"];
+            };
+        };
+        responses: {
+            /** @description 处理成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 报警不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 服务器错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ignore_alarm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 报警ID */
+                alarm_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 忽略成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 报警不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 服务器错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    clear_device_cache: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 设备ID */
+                terminal_no: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 清除成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 服务器错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_device_location: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 设备ID */
+                terminal_no: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 获取成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocationResponse"];
+                };
+            };
+            /** @description 数据不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 服务器错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_sensor_data: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 设备ID */
+                terminal_no: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 获取成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SensorDataResponse"];
+                };
+            };
+            /** @description 数据不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 服务器错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_device_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 设备ID */
+                terminal_no: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 获取成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceStatusResponse"];
+                };
+            };
+            /** @description 数据不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 服务器错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_cache_stats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 获取成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 服务器错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_sensor_data: {
+        parameters: {
+            query?: {
+                /** @description 设备ID */
+                terminal_no?: string | null;
+                /** @description 传感器类型 */
+                sensor_type?: string | null;
+                /** @description 开始时间 (ISO 8601) */
+                start_time?: string | null;
+                /** @description 结束时间 (ISO 8601) */
+                end_time?: string | null;
+                /** @description 返回数量限制 */
+                limit?: number | null;
+                /** @description 偏移量 */
+                offset?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 查询成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SensorData"][];
+                };
+            };
+            /** @description 服务器错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_sensor_anomalies: {
+        parameters: {
+            query?: {
+                /** @description 设备ID */
+                terminal_no?: string | null;
+                /** @description 传感器类型 */
+                sensor_type?: string | null;
+                /** @description 返回数量限制 */
+                limit?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 获取成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SensorData"][];
+                };
+            };
+            /** @description 服务器错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_sensor_statistics: {
+        parameters: {
+            query?: {
+                /** @description 设备ID */
+                terminal_no?: string | null;
+                /** @description 传感器类型 */
+                sensor_type?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 获取成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SensorStatistics"][];
+                };
+            };
+            /** @description 服务器错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_trajectory: {
+        parameters: {
+            query: {
+                /** @description 开始时间 (ISO 8601) */
+                start_time: string;
+                /** @description 结束时间 (ISO 8601) */
+                end_time: string;
+                /** @description 轨迹类型: motion, points, full */
+                type?: components["schemas"]["TrajectoryType"] | null;
+                /** @description 是否包含地址 */
+                include_address?: boolean | null;
+                /** @description 是否简化轨迹 */
+                simplify?: boolean | null;
+                /** @description 简化容差(度) */
+                simplification_tolerance?: number | null;
+            };
+            header?: never;
+            path: {
+                /** @description 设备ID */
+                terminal_no: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 查询成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 参数错误 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 服务器错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    clear_trajectory_cache: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 设备ID */
+                terminal_no: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 清除成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 服务器错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    export_trajectory: {
+        parameters: {
+            query: {
+                /** @description 开始时间 (ISO 8601) */
+                start_time: string;
+                /** @description 结束时间 (ISO 8601) */
+                end_time: string;
+                /** @description 导出格式: csv, excel, kml, json */
+                format: string;
+            };
+            header?: never;
+            path: {
+                /** @description 设备ID */
+                terminal_no: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 导出成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 参数错误 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 服务器错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_no_shutdown_records: {
+        parameters: {
+            query: {
+                /** @description 开始时间 (ISO 8601) */
+                start_time: string;
+                /** @description 结束时间 (ISO 8601) */
+                end_time: string;
+            };
+            header?: never;
+            path: {
+                /** @description 设备ID */
+                terminal_no: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 查询成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 参数错误 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 服务器错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_parking_records: {
+        parameters: {
+            query: {
+                /** @description 开始时间 (ISO 8601) */
+                start_time: string;
+                /** @description 结束时间 (ISO 8601) */
+                end_time: string;
+            };
+            header?: never;
+            path: {
+                /** @description 设备ID */
+                terminal_no: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 查询成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 参数错误 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 服务器错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

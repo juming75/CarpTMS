@@ -23,7 +23,8 @@ pub struct ExtReportQuery {
     pub page_size: Option<i32>,
 }
 
-const NOT_CONNECTED: &str = "该报表数据源尚未接入（需要作业/油耗/文件记录采集链路），当前返回空列表";
+const NOT_CONNECTED: &str =
+    "该报表数据源尚未接入（需要作业/油耗/文件记录采集链路），当前返回空列表";
 
 /// 空报表响应（附 note 说明，前端渲染空状态）
 fn empty_report(note: &str) -> serde_json::Value {
@@ -317,7 +318,8 @@ pub async fn export_vehicle_operation_report(
     .await
     .unwrap_or_default();
 
-    let mut buf = String::from("vehicle_id,license_plate,active_days,point_count,max_speed,avg_speed\n");
+    let mut buf =
+        String::from("vehicle_id,license_plate,active_days,point_count,max_speed,avg_speed\n");
     for r in &rows {
         buf.push_str(&format!(
             "{},{},{},{},{:.1},{:.1}\n",
@@ -331,10 +333,7 @@ pub async fn export_vehicle_operation_report(
     }
 
     Ok(HttpResponse::Ok()
-        .insert_header((
-            "Content-Type",
-            "text/csv; charset=utf-8",
-        ))
+        .insert_header(("Content-Type", "text/csv; charset=utf-8"))
         .insert_header((
             "Content-Disposition",
             "attachment; filename=\"vehicle_operation_report.csv\"",
@@ -408,13 +407,7 @@ pub fn configure_report_extended_routes(cfg: &mut web::ServiceConfig) {
         )
         .route("/reports/vehicle-job", web::get().to(get_job_report_stub))
         .route("/reports/loading-job", web::get().to(get_job_report_stub))
-        .route(
-            "/reports/unloading-job",
-            web::get().to(get_job_report_stub),
-        )
-        .route(
-            "/reports/transport-job",
-            web::get().to(get_job_report_stub),
-        )
+        .route("/reports/unloading-job", web::get().to(get_job_report_stub))
+        .route("/reports/transport-job", web::get().to(get_job_report_stub))
         .route("/reports/fleet-job", web::get().to(get_job_report_stub));
 }

@@ -59,8 +59,9 @@ pub struct RollbackRequest {
     pub reason: Option<String>,
 }
 
-/// 健康检查响应
+/// 健康检查响应（契约名 DeploymentHealthCheck，避免与 docs::HealthCheckResponse 重名）
 #[derive(Debug, Serialize, ToSchema)]
+#[schema(as = DeploymentHealthCheck)]
 pub struct HealthCheckResponse {
     pub environment: String,
     pub healthy: bool,

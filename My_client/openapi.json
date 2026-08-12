@@ -126,6 +126,176 @@
         }
       }
     },
+    "/api/deployment/cleanup": {
+      "post": {
+        "tags": [
+          "Deployment"
+        ],
+        "summary": "删除旧部署文件",
+        "operationId": "cleanup_old_files",
+        "responses": {
+          "200": {
+            "description": "清理成功"
+          }
+        }
+      }
+    },
+    "/api/deployment/health/{environment}": {
+      "get": {
+        "tags": [
+          "Deployment"
+        ],
+        "summary": "执行健康检查",
+        "operationId": "health_check",
+        "responses": {
+          "200": {
+            "description": "健康检查完成",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/deployment/merge-chunks": {
+      "post": {
+        "tags": [
+          "Deployment"
+        ],
+        "summary": "合并分块并解压",
+        "operationId": "merge_chunks",
+        "responses": {
+          "200": {
+            "description": "合并成功"
+          }
+        }
+      }
+    },
+    "/api/deployment/restart": {
+      "post": {
+        "tags": [
+          "Deployment"
+        ],
+        "summary": "替换服务文件并重启",
+        "operationId": "restart_server",
+        "responses": {
+          "200": {
+            "description": "重启成功"
+          }
+        }
+      }
+    },
+    "/api/deployment/rollback": {
+      "post": {
+        "tags": [
+          "Deployment"
+        ],
+        "summary": "执行回滚",
+        "operationId": "rollback",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RollbackRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "回滚成功"
+          }
+        }
+      }
+    },
+    "/api/deployment/status": {
+      "get": {
+        "tags": [
+          "Deployment"
+        ],
+        "summary": "获取部署状态",
+        "operationId": "get_deployment_status",
+        "responses": {
+          "200": {
+            "description": "部署状态获取成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/deployment/switch": {
+      "post": {
+        "tags": [
+          "Deployment"
+        ],
+        "summary": "切换流量",
+        "operationId": "switch_traffic",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SwitchTrafficRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "流量切换成功"
+          }
+        }
+      }
+    },
+    "/api/deployment/upload": {
+      "post": {
+        "tags": [
+          "Deployment"
+        ],
+        "summary": "上传服务文件",
+        "operationId": "upload_server_file",
+        "responses": {
+          "200": {
+            "description": "文件上传成功"
+          }
+        }
+      }
+    },
+    "/api/deployment/upload-chunk": {
+      "post": {
+        "tags": [
+          "Deployment"
+        ],
+        "summary": "分块上传",
+        "operationId": "upload_chunk",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChunkUploadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "分块上传成功"
+          }
+        }
+      }
+    },
     "/api/devices": {
       "get": {
         "tags": [
@@ -467,6 +637,110 @@
           },
           "500": {
             "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/dr/backup": {
+      "post": {
+        "tags": [
+          "Disaster Recovery"
+        ],
+        "summary": "创建手动备份",
+        "operationId": "create_backup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateBackupRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "备份创建成功"
+          }
+        }
+      }
+    },
+    "/api/dr/backups": {
+      "get": {
+        "tags": [
+          "Disaster Recovery"
+        ],
+        "summary": "获取备份列表",
+        "operationId": "list_backups",
+        "responses": {
+          "200": {
+            "description": "备份列表获取成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/dr/backups/{backup_id}": {
+      "delete": {
+        "tags": [
+          "Disaster Recovery"
+        ],
+        "summary": "删除备份",
+        "operationId": "delete_backup",
+        "responses": {
+          "200": {
+            "description": "备份删除成功"
+          }
+        }
+      }
+    },
+    "/api/dr/restore": {
+      "post": {
+        "tags": [
+          "Disaster Recovery"
+        ],
+        "summary": "从备份恢复",
+        "operationId": "restore_backup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestoreRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "恢复成功"
+          }
+        }
+      }
+    },
+    "/api/dr/status": {
+      "get": {
+        "tags": [
+          "Disaster Recovery"
+        ],
+        "summary": "获取灾备状态",
+        "operationId": "get_dr_status",
+        "responses": {
+          "200": {
+            "description": "灾备状态获取成功",
             "content": {
               "application/json": {
                 "schema": {
@@ -3825,6 +4099,892 @@
         }
       }
     },
+    "/api/v1/alarms": {
+      "get": {
+        "tags": [
+          "报警"
+        ],
+        "summary": "查询报警列表",
+        "operationId": "get_alarms",
+        "parameters": [
+          {
+            "name": "terminal_no",
+            "in": "query",
+            "description": "设备ID",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "nullable": true
+            }
+          },
+          {
+            "name": "alarm_type",
+            "in": "query",
+            "description": "报警类型",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "nullable": true
+            }
+          },
+          {
+            "name": "alarm_level",
+            "in": "query",
+            "description": "报警级别: 0-提示, 1-警告, 2-高危, 3-紧急",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "nullable": true
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "状态: pending, handled, ignored",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "nullable": true
+            }
+          },
+          {
+            "name": "start_time",
+            "in": "query",
+            "description": "开始时间 (ISO 8601)",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "nullable": true
+            }
+          },
+          {
+            "name": "end_time",
+            "in": "query",
+            "description": "结束时间 (ISO 8601)",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "nullable": true
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "返回数量限制",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "nullable": true,
+              "minimum": 0
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "偏移量",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "nullable": true,
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "查询成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AlarmRecord"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器错误"
+          }
+        }
+      }
+    },
+    "/api/v1/alarms/statistics": {
+      "get": {
+        "tags": [
+          "报警"
+        ],
+        "summary": "获取报警统计",
+        "operationId": "get_alarm_statistics",
+        "responses": {
+          "200": {
+            "description": "获取成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlarmStatistics"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器错误"
+          }
+        }
+      }
+    },
+    "/api/v1/alarms/{alarm_id}": {
+      "get": {
+        "tags": [
+          "报警"
+        ],
+        "summary": "获取报警详情",
+        "operationId": "get_alarm_detail",
+        "parameters": [
+          {
+            "name": "alarm_id",
+            "in": "path",
+            "description": "报警ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "获取成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlarmRecord"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "报警不存在"
+          },
+          "500": {
+            "description": "服务器错误"
+          }
+        }
+      }
+    },
+    "/api/v1/alarms/{alarm_id}/handle": {
+      "post": {
+        "tags": [
+          "报警"
+        ],
+        "summary": "处理报警",
+        "operationId": "handle_alarm",
+        "parameters": [
+          {
+            "name": "alarm_id",
+            "in": "path",
+            "description": "报警ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HandleAlarmRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "处理成功"
+          },
+          "404": {
+            "description": "报警不存在"
+          },
+          "500": {
+            "description": "服务器错误"
+          }
+        }
+      }
+    },
+    "/api/v1/alarms/{alarm_id}/ignore": {
+      "post": {
+        "tags": [
+          "报警"
+        ],
+        "summary": "忽略报警",
+        "operationId": "ignore_alarm",
+        "parameters": [
+          {
+            "name": "alarm_id",
+            "in": "path",
+            "description": "报警ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "忽略成功"
+          },
+          "404": {
+            "description": "报警不存在"
+          },
+          "500": {
+            "description": "服务器错误"
+          }
+        }
+      }
+    },
+    "/api/v1/cache/devices/{terminal_no}/clear": {
+      "post": {
+        "tags": [
+          "缓存"
+        ],
+        "summary": "清除设备缓存",
+        "operationId": "clear_device_cache",
+        "parameters": [
+          {
+            "name": "terminal_no",
+            "in": "path",
+            "description": "设备ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "清除成功"
+          },
+          "500": {
+            "description": "服务器错误"
+          }
+        }
+      }
+    },
+    "/api/v1/cache/devices/{terminal_no}/location": {
+      "get": {
+        "tags": [
+          "缓存"
+        ],
+        "summary": "获取设备实时位置",
+        "operationId": "get_device_location",
+        "parameters": [
+          {
+            "name": "terminal_no",
+            "in": "path",
+            "description": "设备ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "获取成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "数据不存在"
+          },
+          "500": {
+            "description": "服务器错误"
+          }
+        }
+      }
+    },
+    "/api/v1/cache/devices/{terminal_no}/sensors": {
+      "get": {
+        "tags": [
+          "缓存"
+        ],
+        "summary": "获取传感器数据",
+        "operationId": "get_sensor_data",
+        "parameters": [
+          {
+            "name": "terminal_no",
+            "in": "path",
+            "description": "设备ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "获取成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SensorDataResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "数据不存在"
+          },
+          "500": {
+            "description": "服务器错误"
+          }
+        }
+      }
+    },
+    "/api/v1/cache/devices/{terminal_no}/status": {
+      "get": {
+        "tags": [
+          "缓存"
+        ],
+        "summary": "获取设备状态",
+        "operationId": "get_device_status",
+        "parameters": [
+          {
+            "name": "terminal_no",
+            "in": "path",
+            "description": "设备ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "获取成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceStatusResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "数据不存在"
+          },
+          "500": {
+            "description": "服务器错误"
+          }
+        }
+      }
+    },
+    "/api/v1/cache/realtime/stats": {
+      "get": {
+        "tags": [
+          "缓存"
+        ],
+        "summary": "获取缓存统计信息",
+        "operationId": "get_cache_stats",
+        "responses": {
+          "200": {
+            "description": "获取成功"
+          },
+          "500": {
+            "description": "服务器错误"
+          }
+        }
+      }
+    },
+    "/api/v1/sensors": {
+      "get": {
+        "tags": [
+          "传感器"
+        ],
+        "summary": "查询传感器数据",
+        "operationId": "get_sensor_data",
+        "parameters": [
+          {
+            "name": "terminal_no",
+            "in": "query",
+            "description": "设备ID",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "nullable": true
+            }
+          },
+          {
+            "name": "sensor_type",
+            "in": "query",
+            "description": "传感器类型",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "nullable": true
+            }
+          },
+          {
+            "name": "start_time",
+            "in": "query",
+            "description": "开始时间 (ISO 8601)",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "nullable": true
+            }
+          },
+          {
+            "name": "end_time",
+            "in": "query",
+            "description": "结束时间 (ISO 8601)",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "nullable": true
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "返回数量限制",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "nullable": true,
+              "minimum": 0
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "偏移量",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "nullable": true,
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "查询成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SensorData"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器错误"
+          }
+        }
+      }
+    },
+    "/api/v1/sensors/anomalies": {
+      "get": {
+        "tags": [
+          "传感器"
+        ],
+        "summary": "获取传感器异常数据",
+        "operationId": "get_sensor_anomalies",
+        "parameters": [
+          {
+            "name": "terminal_no",
+            "in": "query",
+            "description": "设备ID",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "nullable": true
+            }
+          },
+          {
+            "name": "sensor_type",
+            "in": "query",
+            "description": "传感器类型",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "nullable": true
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "返回数量限制",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "nullable": true,
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "获取成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SensorData"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器错误"
+          }
+        }
+      }
+    },
+    "/api/v1/sensors/statistics": {
+      "get": {
+        "tags": [
+          "传感器"
+        ],
+        "summary": "获取传感器统计",
+        "operationId": "get_sensor_statistics",
+        "parameters": [
+          {
+            "name": "terminal_no",
+            "in": "query",
+            "description": "设备ID",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "nullable": true
+            }
+          },
+          {
+            "name": "sensor_type",
+            "in": "query",
+            "description": "传感器类型",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "nullable": true
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "获取成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SensorStatistics"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器错误"
+          }
+        }
+      }
+    },
+    "/api/v1/trajectory/{terminal_no}": {
+      "get": {
+        "tags": [
+          "轨迹"
+        ],
+        "summary": "查询轨迹",
+        "operationId": "get_trajectory",
+        "parameters": [
+          {
+            "name": "terminal_no",
+            "in": "path",
+            "description": "设备ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "start_time",
+            "in": "query",
+            "description": "开始时间 (ISO 8601)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "end_time",
+            "in": "query",
+            "description": "结束时间 (ISO 8601)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "description": "轨迹类型: motion, points, full",
+            "required": false,
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/TrajectoryType"
+                }
+              ],
+              "nullable": true
+            }
+          },
+          {
+            "name": "include_address",
+            "in": "query",
+            "description": "是否包含地址",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "nullable": true
+            }
+          },
+          {
+            "name": "simplify",
+            "in": "query",
+            "description": "是否简化轨迹",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "nullable": true
+            }
+          },
+          {
+            "name": "simplification_tolerance",
+            "in": "query",
+            "description": "简化容差(度)",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "format": "double",
+              "nullable": true
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "查询成功"
+          },
+          "400": {
+            "description": "参数错误"
+          },
+          "500": {
+            "description": "服务器错误"
+          }
+        }
+      }
+    },
+    "/api/v1/trajectory/{terminal_no}/cache": {
+      "delete": {
+        "tags": [
+          "轨迹"
+        ],
+        "summary": "清除轨迹缓存",
+        "operationId": "clear_trajectory_cache",
+        "parameters": [
+          {
+            "name": "terminal_no",
+            "in": "path",
+            "description": "设备ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "清除成功"
+          },
+          "500": {
+            "description": "服务器错误"
+          }
+        }
+      }
+    },
+    "/api/v1/trajectory/{terminal_no}/export": {
+      "get": {
+        "tags": [
+          "轨迹"
+        ],
+        "summary": "导出轨迹数据",
+        "operationId": "export_trajectory",
+        "parameters": [
+          {
+            "name": "terminal_no",
+            "in": "path",
+            "description": "设备ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "start_time",
+            "in": "query",
+            "description": "开始时间 (ISO 8601)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "end_time",
+            "in": "query",
+            "description": "结束时间 (ISO 8601)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "description": "导出格式: csv, excel, kml, json",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "导出成功"
+          },
+          "400": {
+            "description": "参数错误"
+          },
+          "500": {
+            "description": "服务器错误"
+          }
+        }
+      }
+    },
+    "/api/v1/trajectory/{terminal_no}/no_shutdown": {
+      "get": {
+        "tags": [
+          "轨迹"
+        ],
+        "summary": "查询停车未熄火记录",
+        "operationId": "get_no_shutdown_records",
+        "parameters": [
+          {
+            "name": "terminal_no",
+            "in": "path",
+            "description": "设备ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "start_time",
+            "in": "query",
+            "description": "开始时间 (ISO 8601)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "end_time",
+            "in": "query",
+            "description": "结束时间 (ISO 8601)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "查询成功"
+          },
+          "400": {
+            "description": "参数错误"
+          },
+          "500": {
+            "description": "服务器错误"
+          }
+        }
+      }
+    },
+    "/api/v1/trajectory/{terminal_no}/parking": {
+      "get": {
+        "tags": [
+          "轨迹"
+        ],
+        "summary": "查询停车记录",
+        "operationId": "get_parking_records",
+        "parameters": [
+          {
+            "name": "terminal_no",
+            "in": "path",
+            "description": "设备ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "start_time",
+            "in": "query",
+            "description": "开始时间 (ISO 8601)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "end_time",
+            "in": "query",
+            "description": "结束时间 (ISO 8601)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "查询成功"
+          },
+          "400": {
+            "description": "参数错误"
+          },
+          "500": {
+            "description": "服务器错误"
+          }
+        }
+      }
+    },
     "/api/vehicle-groups": {
       "get": {
         "tags": [
@@ -5649,6 +6809,102 @@
   },
   "components": {
     "schemas": {
+      "AlarmRecord": {
+        "type": "object",
+        "description": "API 响应类型（序列化用，服务层 AlarmRecord 的 HTTP 视图）",
+        "required": [
+          "terminal_no",
+          "alarm_type",
+          "alarm_level",
+          "alarm_time",
+          "status"
+        ],
+        "properties": {
+          "alarm_level": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "alarm_time": {
+            "type": "string"
+          },
+          "alarm_type": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "handled_at": {
+            "type": "string",
+            "nullable": true
+          },
+          "handled_by": {
+            "type": "string",
+            "nullable": true
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "location": {
+            "nullable": true
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string"
+          },
+          "terminal_no": {
+            "type": "string"
+          }
+        }
+      },
+      "AlarmStatistics": {
+        "type": "object",
+        "required": [
+          "total_count",
+          "pending_count",
+          "handled_count",
+          "ignored_count",
+          "by_level",
+          "by_type"
+        ],
+        "properties": {
+          "by_level": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "by_type": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "handled_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "ignored_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "pending_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "total_count": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "ApiResponse": {
         "type": "object",
         "description": "API统一响应格式",
@@ -5668,6 +6924,56 @@
           },
           "message": {
             "type": "string"
+          }
+        }
+      },
+      "BackupInfo": {
+        "type": "object",
+        "description": "备份信息",
+        "required": [
+          "id",
+          "backup_type",
+          "created_at",
+          "size_bytes",
+          "status"
+        ],
+        "properties": {
+          "backup_type": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "BackupListResponse": {
+        "type": "object",
+        "description": "备份列表响应",
+        "required": [
+          "backups",
+          "total"
+        ],
+        "properties": {
+          "backups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BackupInfo"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       },
@@ -5852,6 +7158,34 @@
           }
         }
       },
+      "ChunkUploadRequest": {
+        "type": "object",
+        "description": "分块上传请求",
+        "required": [
+          "filename",
+          "chunk_index",
+          "total_chunks",
+          "chunk_data_base64"
+        ],
+        "properties": {
+          "chunk_data_base64": {
+            "type": "string"
+          },
+          "chunk_index": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "filename": {
+            "type": "string"
+          },
+          "total_chunks": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
       "CommParamsRequest": {
         "type": "object",
         "description": "通信参数请求体",
@@ -5940,6 +7274,62 @@
           }
         }
       },
+      "CreateBackupRequest": {
+        "type": "object",
+        "description": "创建备份请求",
+        "properties": {
+          "backup_type": {
+            "type": "string",
+            "description": "备份类型: full, incremental, differential"
+          }
+        }
+      },
+      "DRStatusResponse": {
+        "type": "object",
+        "description": "灾备状态响应",
+        "required": [
+          "backup_enabled",
+          "replication_enabled",
+          "failover_enabled",
+          "rpo_minutes",
+          "rto_minutes",
+          "replication_status"
+        ],
+        "properties": {
+          "backup_enabled": {
+            "type": "boolean"
+          },
+          "failover_enabled": {
+            "type": "boolean"
+          },
+          "last_backup_size": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true,
+            "minimum": 0
+          },
+          "last_backup_time": {
+            "type": "string",
+            "nullable": true
+          },
+          "replication_enabled": {
+            "type": "boolean"
+          },
+          "replication_status": {
+            "type": "string"
+          },
+          "rpo_minutes": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "rto_minutes": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
       "DepartmentCreateRequest": {
         "type": "object",
         "description": "部门创建请求",
@@ -5995,6 +7385,67 @@
           "phone": {
             "type": "string",
             "nullable": true
+          }
+        }
+      },
+      "DeploymentHealthCheck": {
+        "type": "object",
+        "description": "健康检查响应（契约名 DeploymentHealthCheck，避免与 docs::HealthCheckResponse 重名）",
+        "required": [
+          "environment",
+          "healthy",
+          "response_time_ms",
+          "status_code",
+          "checked_at"
+        ],
+        "properties": {
+          "checked_at": {
+            "type": "string"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "healthy": {
+            "type": "boolean"
+          },
+          "response_time_ms": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "status_code": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "DeploymentStatusResponse": {
+        "type": "object",
+        "description": "部署状态响应",
+        "required": [
+          "current_environment",
+          "blue_status",
+          "green_status",
+          "canary_enabled",
+          "canary_percentage"
+        ],
+        "properties": {
+          "blue_status": {
+            "$ref": "#/components/schemas/EnvironmentStatus"
+          },
+          "canary_enabled": {
+            "type": "boolean"
+          },
+          "canary_percentage": {
+            "type": "number",
+            "format": "float"
+          },
+          "current_environment": {
+            "type": "string"
+          },
+          "green_status": {
+            "$ref": "#/components/schemas/EnvironmentStatus"
           }
         }
       },
@@ -6348,6 +7799,43 @@
             "type": "string",
             "description": "设备接入用户名",
             "nullable": true
+          }
+        }
+      },
+      "DeviceStatusResponse": {
+        "type": "object",
+        "required": [
+          "terminal_no",
+          "online",
+          "auth_status",
+          "last_activity"
+        ],
+        "properties": {
+          "auth_status": {
+            "type": "string"
+          },
+          "battery_level": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "heartbeat_time": {
+            "type": "string",
+            "nullable": true
+          },
+          "last_activity": {
+            "type": "string"
+          },
+          "online": {
+            "type": "boolean"
+          },
+          "signal_strength": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "terminal_no": {
+            "type": "string"
           }
         }
       },
@@ -6705,6 +8193,35 @@
           }
         }
       },
+      "EnvironmentStatus": {
+        "type": "object",
+        "description": "环境状态",
+        "required": [
+          "endpoint",
+          "status",
+          "health",
+          "traffic_percentage",
+          "version"
+        ],
+        "properties": {
+          "endpoint": {
+            "type": "string"
+          },
+          "health": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "traffic_percentage": {
+            "type": "number",
+            "format": "float"
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
       "ErrorResponse": {
         "type": "object",
         "description": "通用错误响应",
@@ -6856,6 +8373,21 @@
           }
         }
       },
+      "HandleAlarmRequest": {
+        "type": "object",
+        "required": [
+          "handled_by"
+        ],
+        "properties": {
+          "handled_by": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
       "HealthCheckResponse": {
         "type": "object",
         "description": "健康检查响应",
@@ -6994,6 +8526,51 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "LocationResponse": {
+        "type": "object",
+        "description": "响应类型",
+        "required": [
+          "terminal_no",
+          "latitude",
+          "longitude",
+          "timestamp"
+        ],
+        "properties": {
+          "address": {
+            "type": "string",
+            "nullable": true
+          },
+          "altitude": {
+            "type": "number",
+            "format": "float",
+            "nullable": true
+          },
+          "direction": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "latitude": {
+            "type": "number",
+            "format": "double"
+          },
+          "longitude": {
+            "type": "number",
+            "format": "double"
+          },
+          "speed": {
+            "type": "number",
+            "format": "float",
+            "nullable": true
+          },
+          "terminal_no": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
           }
         }
       },
@@ -7670,6 +9247,18 @@
           }
         }
       },
+      "RestoreRequest": {
+        "type": "object",
+        "description": "恢复请求",
+        "required": [
+          "backup_id"
+        ],
+        "properties": {
+          "backup_id": {
+            "type": "string"
+          }
+        }
+      },
       "RoleCreateRequest": {
         "type": "object",
         "required": [
@@ -7695,6 +9284,125 @@
           "role_name": {
             "type": "string",
             "nullable": true
+          }
+        }
+      },
+      "RollbackRequest": {
+        "type": "object",
+        "description": "回滚请求",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "SensorData": {
+        "type": "object",
+        "description": "响应类型",
+        "required": [
+          "terminal_no",
+          "sensor_type",
+          "sensor_value",
+          "timestamp",
+          "is_anomaly"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "is_anomaly": {
+            "type": "boolean"
+          },
+          "metadata": {
+            "nullable": true
+          },
+          "sensor_type": {
+            "type": "string"
+          },
+          "sensor_value": {
+            "type": "number",
+            "format": "double"
+          },
+          "terminal_no": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "SensorDataResponse": {
+        "type": "object",
+        "required": [
+          "terminal_no",
+          "sensors",
+          "timestamp"
+        ],
+        "properties": {
+          "sensors": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          "terminal_no": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          }
+        }
+      },
+      "SensorStatistics": {
+        "type": "object",
+        "required": [
+          "sensor_type",
+          "terminal_no",
+          "count",
+          "min_value",
+          "max_value",
+          "avg_value",
+          "total_value",
+          "anomaly_count"
+        ],
+        "properties": {
+          "anomaly_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "avg_value": {
+            "type": "number",
+            "format": "double"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "max_value": {
+            "type": "number",
+            "format": "double"
+          },
+          "min_value": {
+            "type": "number",
+            "format": "double"
+          },
+          "sensor_type": {
+            "type": "string"
+          },
+          "terminal_no": {
+            "type": "string"
+          },
+          "total_value": {
+            "type": "number",
+            "format": "double"
           }
         }
       },
@@ -7735,6 +9443,28 @@
               "type": "integer",
               "format": "int32"
             }
+          }
+        }
+      },
+      "SwitchTrafficRequest": {
+        "type": "object",
+        "description": "切换流量请求",
+        "required": [
+          "target_environment"
+        ],
+        "properties": {
+          "canary": {
+            "type": "boolean",
+            "description": "是否启用金丝雀发布"
+          },
+          "canary_percentage": {
+            "type": "number",
+            "format": "float",
+            "description": "金丝雀流量百分比 (0-100)"
+          },
+          "target_environment": {
+            "type": "string",
+            "description": "目标环境: blue 或 green"
           }
         }
       },
@@ -7837,6 +9567,15 @@
             }
           }
         }
+      },
+      "TrajectoryType": {
+        "type": "string",
+        "description": "轨迹类型",
+        "enum": [
+          "Motion",
+          "Points",
+          "Full"
+        ]
       },
       "UserCreate": {
         "type": "object",
@@ -9151,6 +10890,30 @@
     {
       "name": "BFF实时推送",
       "description": "前端实时数据订阅"
+    },
+    {
+      "name": "报警",
+      "description": "报警查询/处理/统计"
+    },
+    {
+      "name": "传感器",
+      "description": "传感器数据查询与统计"
+    },
+    {
+      "name": "缓存",
+      "description": "设备实时数据缓存查询"
+    },
+    {
+      "name": "轨迹",
+      "description": "历史轨迹/停车记录/导出"
+    },
+    {
+      "name": "Deployment",
+      "description": "蓝绿部署模拟端点（simulated feature）"
+    },
+    {
+      "name": "Disaster Recovery",
+      "description": "容灾备份/恢复模拟端点（simulated feature）"
     }
   ]
 }

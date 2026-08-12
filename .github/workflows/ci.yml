@@ -331,7 +331,8 @@ jobs:
             ${{ runner.os }}-cargo-
 
       - name: Export OpenAPI from backend annotations
-        run: cargo run --bin export_openapi -- target/openapi_exported.json
+        # 契约基线包含 simulated 端点，必须带 --features simulated（与 My_client/openapi.json 基线一致）
+        run: cargo run --features simulated --bin export_openapi -- target/openapi_exported.json
 
       - name: Compare with frontend baseline (paths + schemas)
         run: node .github/scripts/check_contract_drift.cjs

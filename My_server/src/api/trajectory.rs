@@ -3,10 +3,10 @@
 
 use actix_web::{web, HttpResponse, Responder};
 use serde::{Deserialize, Serialize};
-use tracing::{debug, info};
 use sqlx::PgPool;
+use tracing::{debug, error, info};
 
-use crate::services::trajectory::{TrajectoryService, TrajectoryQueryParams, TrajectoryType};
+use crate::services::trajectory::{TrajectoryQueryParams, TrajectoryService, TrajectoryType};
 
 /// 查询轨迹
 #[utoipa::path(
@@ -23,7 +23,7 @@ use crate::services::trajectory::{TrajectoryService, TrajectoryQueryParams, Traj
         ("simplification_tolerance" = Option<f64>, Query, description = "简化容差(度)")
     ),
     responses(
-        (status = 200, description = "查询成功", body = TrajectoryResult),
+        (status = 200, description = "查询成功"),
         (status = 400, description = "参数错误"),
         (status = 500, description = "服务器错误")
     )
@@ -45,7 +45,7 @@ pub async fn get_trajectory(
                 "error": "Invalid start_time",
                 "message": e
             }));
-        }
+        },
     };
 
     let end_time = match parse_time_flexible(&query.end_time) {
@@ -55,7 +55,7 @@ pub async fn get_trajectory(
                 "error": "Invalid end_time",
                 "message": e
             }));
-        }
+        },
     };
 
     // 构建查询参数
@@ -76,16 +76,19 @@ pub async fn get_trajectory(
     // 查询轨迹
     match service.query_trajectory(params).await {
         Ok(result) => {
-            info!("Trajectory query successful: {} points", result.points_count);
+            info!(
+                "Trajectory query successful: {} points",
+                result.points_count
+            );
             HttpResponse::Ok().json(result)
-        }
+        },
         Err(e) => {
             error!("Trajectory query failed: {}", e);
             HttpResponse::InternalServerError().json(serde_json::json!({
                 "error": "Query failed",
                 "message": e
             }))
-        }
+        },
     }
 }
 
@@ -100,7 +103,7 @@ pub async fn get_trajectory(
         ("end_time" = String, Query, description = "结束时间 (ISO 8601)")
     ),
     responses(
-        (status = 200, description = "查询成功", body = Vec<ParkingRecord>),
+        (status = 200, description = "查询成功"),
         (status = 400, description = "参数错误"),
         (status = 500, description = "服务器错误")
     )
@@ -112,23 +115,36 @@ pub async fn get_parking_records(
 ) -> impl Responder {
     let terminal_no = terminal_no.into_inner();
 
-    let start_time = parse_time(&query.start_time)?;
-    let end_time = parse_time(&query.end_time)?;
+    let start_time = match parse_time(&query.start_time) {
+        Ok(t) => t,
+        Err(resp) => return resp,
+    };
+    let end_time = match parse_time(&query.end_time) {
+        Ok(t) => t,
+        Err(resp) => return resp,
+    };
 
     let service = TrajectoryService::new(pool.get_ref().clone(), None);
 
-    match service.query_parking_records(&terminal_no, start_time, end_time).await {
+    match service
+        .query_parking_records(&terminal_no, start_time, end_time)
+        .await
+    {
         Ok(records) => {
-            info!("Found {} parking records for device {}", records.len(), terminal_no);
+            info!(
+                "Found {} parking records for device {}",
+                records.len(),
+                terminal_no
+            );
             HttpResponse::Ok().json(records)
-        }
+        },
         Err(e) => {
             error!("Parking records query failed: {}", e);
             HttpResponse::InternalServerError().json(serde_json::json!({
                 "error": "Query failed",
                 "message": e
             }))
-        }
+        },
     }
 }
 
@@ -143,7 +159,7 @@ pub async fn get_parking_records(
         ("end_time" = String, Query, description = "结束时间 (ISO 8601)")
     ),
     responses(
-        (status = 200, description = "查询成功", body = Vec<ParkingRecord>),
+        (status = 200, description = "查询成功"),
         (status = 400, description = "参数错误"),
         (status = 500, description = "服务器错误")
     )
@@ -155,23 +171,36 @@ pub async fn get_no_shutdown_records(
 ) -> impl Responder {
     let terminal_no = terminal_no.into_inner();
 
-    let start_time = parse_time(&query.start_time)?;
-    let end_time = parse_time(&query.end_time)?;
+    let start_time = match parse_time(&query.start_time) {
+        Ok(t) => t,
+        Err(resp) => return resp,
+    };
+    let end_time = match parse_time(&query.end_time) {
+        Ok(t) => t,
+        Err(resp) => return resp,
+    };
 
     let service = TrajectoryService::new(pool.get_ref().clone(), None);
 
-    match service.query_no_shutdown_records(&terminal_no, start_time, end_time).await {
+    match service
+        .query_no_shutdown_records(&terminal_no, start_time, end_time)
+        .await
+    {
         Ok(records) => {
-            info!("Found {} no-shutdown records for device {}", records.len(), terminal_no);
+            info!(
+                "Found {} no-shutdown records for device {}",
+                records.len(),
+                terminal_no
+            );
             HttpResponse::Ok().json(records)
-        }
+        },
         Err(e) => {
             error!("No-shutdown records query failed: {}", e);
             HttpResponse::InternalServerError().json(serde_json::json!({
                 "error": "Query failed",
                 "message": e
             }))
-        }
+        },
     }
 }
 
@@ -188,9 +217,7 @@ pub async fn get_no_shutdown_records(
         (status = 500, description = "服务器错误")
     )
 )]
-pub async fn clear_trajectory_cache(
-    terminal_no: web::Path<String>,
-) -> impl Responder {
+pub async fn clear_trajectory_cache(terminal_no: web::Path<String>) -> impl Responder {
     let terminal_no = terminal_no.into_inner();
 
     info!("Clearing trajectory cache for device {}", terminal_no);
@@ -225,12 +252,21 @@ pub async fn export_trajectory(
 ) -> impl Responder {
     let terminal_no = terminal_no.into_inner();
 
-    let start_time = parse_time(&query.start_time)?;
-    let end_time = parse_time(&query.end_time)?;
+    let start_time = match parse_time(&query.start_time) {
+        Ok(t) => t,
+        Err(resp) => return resp,
+    };
+    let end_time = match parse_time(&query.end_time) {
+        Ok(t) => t,
+        Err(resp) => return resp,
+    };
 
     let service = TrajectoryService::new(pool.get_ref().clone(), None);
 
-    match service.export_trajectory(&terminal_no, start_time, end_time, &query.format).await {
+    match service
+        .export_trajectory(&terminal_no, start_time, end_time, &query.format)
+        .await
+    {
         Ok(data) => {
             let content_type = match query.format.to_lowercase().as_str() {
                 "csv" => "text/csv",
@@ -240,24 +276,29 @@ pub async fn export_trajectory(
                 _ => "application/octet-stream",
             };
 
-            let filename = format!("trajectory_{}_{}_{:?}.{}",
+            let filename = format!(
+                "trajectory_{}_{}_{:?}.{}",
                 terminal_no,
                 chrono::Utc::now().format("%Y%m%d"),
                 query.format,
-                query.format);
+                query.format
+            );
 
             HttpResponse::Ok()
                 .content_type(content_type)
-                .insert_header(("Content-Disposition", format!("attachment; filename=\"{}\"", filename)))
+                .insert_header((
+                    "Content-Disposition",
+                    format!("attachment; filename=\"{}\"", filename),
+                ))
                 .body(data)
-        }
+        },
         Err(e) => {
             error!("Trajectory export failed: {}", e);
             HttpResponse::InternalServerError().json(serde_json::json!({
                 "error": "Export failed",
                 "message": e
             }))
-        }
+        },
     }
 }
 
@@ -298,6 +339,16 @@ fn parse_time(time_str: &str) -> Result<chrono::DateTime<chrono::Utc>, actix_web
         })
 }
 
+/// 解析时间字符串（宽容模式：RFC3339 或纯日期，纯日期视为当日 00:00 UTC）
+fn parse_time_flexible(time_str: &str) -> Result<chrono::DateTime<chrono::Utc>, String> {
+    if let Ok(dt) = chrono::DateTime::parse_from_rfc3339(time_str) {
+        return Ok(dt.with_timezone(&chrono::Utc));
+    }
+    chrono::NaiveDate::parse_from_str(time_str, "%Y-%m-%d")
+        .map(|d| d.and_hms_opt(0, 0, 0).expect("00:00:00 is valid").and_utc())
+        .map_err(|e| format!("Invalid time format: {}", e))
+}
+
 /// 响应类型
 #[derive(Debug, Serialize)]
 pub struct TrajectoryResult {
@@ -325,18 +376,23 @@ pub struct ParkingRecord {
     pub parking_duration: Option<i32>,
 }
 
-/// 配置轨迹路由
+/// 配置轨迹路由（挂载于 /api 与 /api/v1 scope 内，路径为相对路径）
 pub fn configure_trajectory_routes(cfg: &mut web::ServiceConfig) {
-    cfg
-        .service(get_trajectory)
-        .service(get_parking_records)
-        .service(get_no_shutdown_records)
-        .service(clear_trajectory_cache)
-        .service(export_trajectory);
+    cfg.route(
+        "/trajectory/{terminal_no}/parking",
+        web::get().to(get_parking_records),
+    )
+    .route(
+        "/trajectory/{terminal_no}/no_shutdown",
+        web::get().to(get_no_shutdown_records),
+    )
+    .route(
+        "/trajectory/{terminal_no}/cache",
+        web::delete().to(clear_trajectory_cache),
+    )
+    .route(
+        "/trajectory/{terminal_no}/export",
+        web::get().to(export_trajectory),
+    )
+    .route("/trajectory/{terminal_no}", web::get().to(get_trajectory));
 }
-
-
-
-
-
-

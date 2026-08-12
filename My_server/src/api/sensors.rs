@@ -3,10 +3,10 @@
 
 use actix_web::{web, HttpResponse, Responder};
 use serde::{Deserialize, Serialize};
-use tracing::{debug, info};
 use sqlx::PgPool;
+use tracing::{debug, error, info};
 
-use crate::services::sensor::{SensorService, SensorQueryParams};
+use crate::services::sensor::{SensorQueryParams, SensorService};
 
 /// 查询传感器数据
 #[utoipa::path(
@@ -47,14 +47,14 @@ pub async fn get_sensor_data(
         Ok(data) => {
             info!("Found {} sensor records", data.len());
             HttpResponse::Ok().json(data)
-        }
+        },
         Err(e) => {
             error!("Sensor data query failed: {}", e);
             HttpResponse::InternalServerError().json(serde_json::json!({
                 "error": "Query failed",
                 "message": e
             }))
-        }
+        },
     }
 }
 
@@ -90,16 +90,14 @@ pub async fn get_sensor_statistics(
     let service = SensorService::new(pool.get_ref().clone());
 
     match service.get_statistics(params).await {
-        Ok(stats) => {
-            HttpResponse::Ok().json(stats)
-        }
+        Ok(stats) => HttpResponse::Ok().json(stats),
         Err(e) => {
             error!("Sensor statistics query failed: {}", e);
             HttpResponse::InternalServerError().json(serde_json::json!({
                 "error": "Query failed",
                 "message": e
             }))
-        }
+        },
     }
 }
 
@@ -139,14 +137,14 @@ pub async fn get_sensor_anomalies(
         Ok(anomalies) => {
             info!("Found {} sensor anomalies", anomalies.len());
             HttpResponse::Ok().json(anomalies)
-        }
+        },
         Err(e) => {
             error!("Sensor anomalies query failed: {}", e);
             HttpResponse::InternalServerError().json(serde_json::json!({
                 "error": "Query failed",
                 "message": e
             }))
-        }
+        },
     }
 }
 
@@ -162,7 +160,7 @@ pub struct SensorQueryRequest {
 }
 
 /// 响应类型
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct SensorData {
     pub id: Option<i64>,
     pub terminal_no: String,
@@ -174,7 +172,7 @@ pub struct SensorData {
     pub is_anomaly: bool,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct SensorStatistics {
     pub sensor_type: String,
     pub terminal_no: String,
@@ -193,16 +191,9 @@ fn parse_time(time_str: &str) -> Result<chrono::DateTime<chrono::Utc>, String> {
         .map_err(|e| format!("Invalid time format: {}", e))
 }
 
-/// 配置传感器路由
+/// 配置传感器路由（挂载于 /api 与 /api/v1 scope 内，路径为相对路径）
 pub fn configure_sensor_routes(cfg: &mut web::ServiceConfig) {
-    cfg
-        .service(get_sensor_data)
-        .service(get_sensor_statistics)
-        .service(get_sensor_anomalies);
+    cfg.route("/sensors/statistics", web::get().to(get_sensor_statistics))
+        .route("/sensors/anomalies", web::get().to(get_sensor_anomalies))
+        .route("/sensors", web::get().to(get_sensor_data));
 }
-
-
-
-
-
-

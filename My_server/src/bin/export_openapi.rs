@@ -4,13 +4,13 @@
 //! 后端 handler 的 `#[utoipa::path]` 标注是唯一事实来源，本工具在编译期
 //! 收集全部已注册端点并落盘，无需启动服务器。
 //!
-//! 用法：`cargo run --bin export_openapi [-- OUTPUT_PATH]`
+//! 用法：`cargo run --features simulated --bin export_openapi [-- OUTPUT_PATH]`
 //! 默认输出：`../My_client/openapi.json`
-
-use utoipa::OpenApi;
+//!
+//! 注意：契约基线包含 simulated 端点，导出时务必带 `--features simulated`（CI 同理）。
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let doc = carptms::docs::openapi::ApiDoc::openapi();
+    let doc = carptms::docs::openapi::merged_openapi();
     let path_count = doc.paths.paths.len();
     let json = doc.to_pretty_json()?;
 

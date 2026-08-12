@@ -580,7 +580,9 @@ pub struct ExportRequest {
 }
 
 /// 车辆状态分布（在线口径: GPS 心跳新鲜度 < 60s，与全局统一口径一致）
-pub async fn get_vehicle_status_statistics(pool: web::Data<sqlx::PgPool>) -> AppResult<HttpResponse> {
+pub async fn get_vehicle_status_statistics(
+    pool: web::Data<sqlx::PgPool>,
+) -> AppResult<HttpResponse> {
     let online: i64 = sqlx::query_scalar(
         r#"SELECT COUNT(DISTINCT v.vehicle_id) FROM vehicles v
            LEFT JOIN vehicle_locations vl ON v.vehicle_id = vl.vehicle_id
@@ -629,20 +631,22 @@ pub async fn get_vehicle_type_statistics(pool: web::Data<sqlx::PgPool>) -> AppRe
         })
         .collect();
 
-    Ok(success_response(Some(json!({ "distribution": distribution }))))
+    Ok(success_response(Some(
+        json!({ "distribution": distribution }),
+    )))
 }
 
 /// 车辆分组统计
 ///
 /// 注: 当前 schema 中 vehicle_groups 无成员关联表，vehicle_count 暂为 0，
 /// 待成员表落地后补充真实值
-pub async fn get_vehicle_group_statistics(pool: web::Data<sqlx::PgPool>) -> AppResult<HttpResponse> {
-    let rows = sqlx::query(
-        "SELECT group_id, group_name FROM vehicle_groups ORDER BY group_id",
-    )
-    .fetch_all(pool.get_ref())
-    .await
-    .unwrap_or_default();
+pub async fn get_vehicle_group_statistics(
+    pool: web::Data<sqlx::PgPool>,
+) -> AppResult<HttpResponse> {
+    let rows = sqlx::query("SELECT group_id, group_name FROM vehicle_groups ORDER BY group_id")
+        .fetch_all(pool.get_ref())
+        .await
+        .unwrap_or_default();
 
     let groups: Vec<serde_json::Value> = rows
         .iter()
@@ -666,9 +670,7 @@ pub async fn get_alarm_statistics(
     pool: web::Data<sqlx::PgPool>,
     query: web::Query<AlarmStatsQuery>,
 ) -> AppResult<HttpResponse> {
-    let mut sql = String::from(
-        "SELECT alert_type, COUNT(*) AS cnt FROM alerts WHERE 1=1",
-    );
+    let mut sql = String::from("SELECT alert_type, COUNT(*) AS cnt FROM alerts WHERE 1=1");
     if query.start_time.is_some() {
         sql.push_str(" AND created_at >= $1::timestamp");
     }
@@ -703,7 +705,9 @@ pub async fn get_alarm_statistics(
         .collect();
 
     let total: i64 = stats.iter().map(|s| s["count"].as_i64().unwrap_or(0)).sum();
-    Ok(success_response(Some(json!({ "stats": stats, "total": total }))))
+    Ok(success_response(Some(
+        json!({ "stats": stats, "total": total }),
+    )))
 }
 
 /// 24 小时报警趋势（按小时分桶；在线数无历史快照口径，恒为 0）
@@ -874,7 +878,7 @@ pub async fn export_statistics(
                 ));
             }
             ("alarm_statistics.csv", buf)
-        }
+        },
         _ => {
             // 默认导出车辆概览
             let rows = sqlx::query(
@@ -889,7 +893,8 @@ pub async fn export_statistics(
             .await
             .unwrap_or_default();
 
-            let mut buf = String::from("vehicle_id,license_plate,vehicle_type,status,latitude,longitude\n");
+            let mut buf =
+                String::from("vehicle_id,license_plate,vehicle_type,status,latitude,longitude\n");
             for r in &rows {
                 buf.push_str(&format!(
                     "{},{},{},{},{},{}\n",
@@ -902,7 +907,7 @@ pub async fn export_statistics(
                 ));
             }
             ("vehicle_statistics.csv", buf)
-        }
+        },
     };
 
     Ok(HttpResponse::Ok()

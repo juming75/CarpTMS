@@ -249,8 +249,28 @@ Authorization: Bearer <your_jwt_token>
         // === BFF 实时推送 ===
         crate::bff::realtime::subscribe_vehicles,
 
+        // === API 域（api/*，报警/实时缓存/传感器/轨迹）===
+        crate::api::alarms::get_alarms,
+        crate::api::alarms::get_alarm_detail,
+        crate::api::alarms::get_alarm_statistics,
+        crate::api::alarms::handle_alarm,
+        crate::api::alarms::ignore_alarm,
+        crate::api::cache::get_device_location,
+        crate::api::cache::get_device_status,
+        crate::api::cache::get_sensor_data,
+        crate::api::cache::clear_device_cache,
+        crate::api::cache::get_cache_stats,
+        crate::api::sensors::get_sensor_data,
+        crate::api::sensors::get_sensor_statistics,
+        crate::api::sensors::get_sensor_anomalies,
+        crate::api::trajectory::get_trajectory,
+        crate::api::trajectory::get_parking_records,
+        crate::api::trajectory::get_no_shutdown_records,
+        crate::api::trajectory::clear_trajectory_cache,
+        crate::api::trajectory::export_trajectory,
+
         // 注：routes::deployment / routes::disaster_recovery 为 feature = "simulated"
-        // 专用模拟端点，src/api/* 为未挂载的历史孤儿模块，均不纳入契约。
+        // 专用模拟端点，通过 SimulatedApiDoc 条件化合并（见本文件底部）。
     ),
     components(
         schemas(
@@ -327,6 +347,16 @@ Authorization: Bearer <your_jwt_token>
             crate::routes::map::map_service::MapMetadataResponse,
             crate::routes::map::map_service::LayerInfo,
             crate::bff::realtime::SubscribeRequest,
+            // API 域 schema
+            crate::api::alarms::AlarmRecord,
+            crate::api::alarms::AlarmStatistics,
+            crate::api::alarms::HandleAlarmRequest,
+            crate::api::sensors::SensorData,
+            crate::api::sensors::SensorStatistics,
+            crate::api::cache::LocationResponse,
+            crate::api::cache::DeviceStatusResponse,
+            crate::api::cache::SensorDataResponse,
+            crate::services::trajectory::TrajectoryType,
         )
     ),
     tags(
@@ -335,6 +365,10 @@ Authorization: Bearer <your_jwt_token>
         (name = "Map", description = "地图元数据服务"),
         (name = "orders", description = "订单管理"),
         (name = "BFF实时推送", description = "前端实时数据订阅"),
+        (name = "报警", description = "报警查询/处理/统计"),
+        (name = "传感器", description = "传感器数据查询与统计"),
+        (name = "缓存", description = "设备实时数据缓存查询"),
+        (name = "轨迹", description = "历史轨迹/停车记录/导出"),
     )
 )]
 pub struct ApiDoc;
@@ -358,9 +392,62 @@ impl Modify for SecurityAddon {
     }
 }
 
+/// 模拟部署/容灾端点契约（仅 feature = "simulated" 编译，通过 merge 合并进主文档）
+#[cfg(feature = "simulated")]
+#[derive(OpenApi)]
+#[openapi(
+    paths(
+        // === 蓝绿部署模拟（routes/deployment.rs）===
+        crate::routes::deployment::get_deployment_status,
+        crate::routes::deployment::health_check,
+        crate::routes::deployment::switch_traffic,
+        crate::routes::deployment::rollback,
+        crate::routes::deployment::upload_server_file,
+        crate::routes::deployment::restart_server,
+        crate::routes::deployment::upload_chunk,
+        crate::routes::deployment::merge_chunks,
+        crate::routes::deployment::cleanup_old_files,
+        // === 容灾备份模拟（routes/disaster_recovery.rs）===
+        crate::routes::disaster_recovery::get_dr_status,
+        crate::routes::disaster_recovery::list_backups,
+        crate::routes::disaster_recovery::create_backup,
+        crate::routes::disaster_recovery::restore_backup,
+        crate::routes::disaster_recovery::delete_backup,
+    ),
+    components(
+        schemas(
+            crate::routes::deployment::DeploymentStatusResponse,
+            crate::routes::deployment::EnvironmentStatus,
+            crate::routes::deployment::SwitchTrafficRequest,
+            crate::routes::deployment::RollbackRequest,
+            crate::routes::deployment::HealthCheckResponse,
+            crate::routes::deployment::ChunkUploadRequest,
+            crate::routes::disaster_recovery::DRStatusResponse,
+            crate::routes::disaster_recovery::BackupListResponse,
+            crate::routes::disaster_recovery::BackupInfo,
+            crate::routes::disaster_recovery::CreateBackupRequest,
+            crate::routes::disaster_recovery::RestoreRequest,
+        )
+    ),
+    tags(
+        (name = "Deployment", description = "蓝绿部署模拟端点（simulated feature）"),
+        (name = "Disaster Recovery", description = "容灾备份/恢复模拟端点（simulated feature）"),
+    )
+)]
+pub struct SimulatedApiDoc;
+
+/// 合并主契约与 simulated 端点契约（未启用 feature 时仅返回主契约）
+pub fn merged_openapi() -> utoipa::openapi::OpenApi {
+    #[cfg_attr(not(feature = "simulated"), allow(unused_mut))]
+    let mut doc = ApiDoc::openapi();
+    #[cfg(feature = "simulated")]
+    doc.merge(SimulatedApiDoc::openapi());
+    doc
+}
+
 /// 配置Swagger UI
 pub fn configure_swagger(cfg: &mut actix_web::web::ServiceConfig) {
     cfg.service(
-        SwaggerUi::new("/swagger-ui/{_:.*}").url("/api-docs/openapi.json", ApiDoc::openapi()),
+        SwaggerUi::new("/swagger-ui/{_:.*}").url("/api-docs/openapi.json", merged_openapi()),
     );
 }

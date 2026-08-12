@@ -316,6 +316,8 @@ fn configure_authenticated_business_routes(cfg: &mut web::ServiceConfig) {
             .configure(jobs::configure_jobs_routes)
             // 设备域路由（设备/事件/JT808指令）
             .configure(device::configure_device_routes)
+            // API 域路由（报警/实时缓存/传感器/轨迹，原 src/api 孤儿模块激活）
+            .configure(crate::api::configure_api_routes)
             // 边缘计算路由(用户级权限)
             .service(crate::edge::routes::configure_edge_routes())
             // 统一调度路由

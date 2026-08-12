@@ -3,10 +3,10 @@
 
 use actix_web::{web, HttpResponse, Responder};
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 use tracing::{debug, error, info};
-use actix::Addr;
 
-use crate::infrastructure::cache::{RealtimeCache, GetCache, ClearDeviceCache, CacheStats, GetCacheStats};
+use crate::infrastructure::cache::{CacheKey, CacheValue, RealtimeCache};
 
 /// 获取设备实时位置
 #[utoipa::path(
@@ -24,37 +24,25 @@ use crate::infrastructure::cache::{RealtimeCache, GetCache, ClearDeviceCache, Ca
 )]
 pub async fn get_device_location(
     terminal_no: web::Path<String>,
-    cache: web::Data<Addr<RealtimeCache>>,
+    cache: web::Data<Arc<RealtimeCache>>,
 ) -> impl Responder {
     let terminal_no = terminal_no.into_inner();
 
     debug!("Querying location cache for device {}", terminal_no);
 
-    match cache.send(GetCache {
-        key: crate::infrastructure::cache::CacheKey::DeviceLocation(terminal_no.clone()),
-    }).await {
-        Ok(Some(crate::infrastructure::cache::CacheValue::Location(location))) => {
-            HttpResponse::Ok().json(location)
-        }
-        Ok(Some(_)) => {
-            HttpResponse::NotFound().json(serde_json::json!({
-                "error": "Invalid cache type",
-                "message": "Expected location data"
-            }))
-        }
-        Ok(None) => {
-            HttpResponse::NotFound().json(serde_json::json!({
-                "error": "Not found",
-                "message": format!("Location data not found for device {}", terminal_no)
-            }))
-        }
-        Err(e) => {
-            error!("Failed to query location cache: {:?}", e);
-            HttpResponse::InternalServerError().json(serde_json::json!({
-                "error": "Cache error",
-                "message": e.to_string()
-            }))
-        }
+    match cache
+        .get(&CacheKey::DeviceLocation(terminal_no.clone()))
+        .await
+    {
+        Some(CacheValue::Location(location)) => HttpResponse::Ok().json(location),
+        Some(_) => HttpResponse::NotFound().json(serde_json::json!({
+            "error": "Invalid cache type",
+            "message": "Expected location data"
+        })),
+        None => HttpResponse::NotFound().json(serde_json::json!({
+            "error": "Not found",
+            "message": format!("Location data not found for device {}", terminal_no)
+        })),
     }
 }
 
@@ -74,37 +62,25 @@ pub async fn get_device_location(
 )]
 pub async fn get_device_status(
     terminal_no: web::Path<String>,
-    cache: web::Data<Addr<RealtimeCache>>,
+    cache: web::Data<Arc<RealtimeCache>>,
 ) -> impl Responder {
     let terminal_no = terminal_no.into_inner();
 
     debug!("Querying status cache for device {}", terminal_no);
 
-    match cache.send(GetCache {
-        key: crate::infrastructure::cache::CacheKey::DeviceStatus(terminal_no.clone()),
-    }).await {
-        Ok(Some(crate::infrastructure::cache::CacheValue::DeviceStatus(status))) => {
-            HttpResponse::Ok().json(status)
-        }
-        Ok(Some(_)) => {
-            HttpResponse::NotFound().json(serde_json::json!({
-                "error": "Invalid cache type",
-                "message": "Expected status data"
-            }))
-        }
-        Ok(None) => {
-            HttpResponse::NotFound().json(serde_json::json!({
-                "error": "Not found",
-                "message": format!("Status data not found for device {}", terminal_no)
-            }))
-        }
-        Err(e) => {
-            error!("Failed to query status cache: {:?}", e);
-            HttpResponse::InternalServerError().json(serde_json::json!({
-                "error": "Cache error",
-                "message": e.to_string()
-            }))
-        }
+    match cache
+        .get(&CacheKey::DeviceStatus(terminal_no.clone()))
+        .await
+    {
+        Some(CacheValue::DeviceStatus(status)) => HttpResponse::Ok().json(status),
+        Some(_) => HttpResponse::NotFound().json(serde_json::json!({
+            "error": "Invalid cache type",
+            "message": "Expected status data"
+        })),
+        None => HttpResponse::NotFound().json(serde_json::json!({
+            "error": "Not found",
+            "message": format!("Status data not found for device {}", terminal_no)
+        })),
     }
 }
 
@@ -124,37 +100,22 @@ pub async fn get_device_status(
 )]
 pub async fn get_sensor_data(
     terminal_no: web::Path<String>,
-    cache: web::Data<Addr<RealtimeCache>>,
+    cache: web::Data<Arc<RealtimeCache>>,
 ) -> impl Responder {
     let terminal_no = terminal_no.into_inner();
 
     debug!("Querying sensor cache for device {}", terminal_no);
 
-    match cache.send(GetCache {
-        key: crate::infrastructure::cache::CacheKey::SensorData(terminal_no.clone()),
-    }).await {
-        Ok(Some(crate::infrastructure::cache::CacheValue::SensorData(sensors))) => {
-            HttpResponse::Ok().json(sensors)
-        }
-        Ok(Some(_)) => {
-            HttpResponse::NotFound().json(serde_json::json!({
-                "error": "Invalid cache type",
-                "message": "Expected sensor data"
-            }))
-        }
-        Ok(None) => {
-            HttpResponse::NotFound().json(serde_json::json!({
-                "error": "Not found",
-                "message": format!("Sensor data not found for device {}", terminal_no)
-            }))
-        }
-        Err(e) => {
-            error!("Failed to query sensor cache: {:?}", e);
-            HttpResponse::InternalServerError().json(serde_json::json!({
-                "error": "Cache error",
-                "message": e.to_string()
-            }))
-        }
+    match cache.get(&CacheKey::SensorData(terminal_no.clone())).await {
+        Some(CacheValue::SensorData(sensors)) => HttpResponse::Ok().json(sensors),
+        Some(_) => HttpResponse::NotFound().json(serde_json::json!({
+            "error": "Invalid cache type",
+            "message": "Expected sensor data"
+        })),
+        None => HttpResponse::NotFound().json(serde_json::json!({
+            "error": "Not found",
+            "message": format!("Sensor data not found for device {}", terminal_no)
+        })),
     }
 }
 
@@ -173,64 +134,44 @@ pub async fn get_sensor_data(
 )]
 pub async fn clear_device_cache(
     terminal_no: web::Path<String>,
-    cache: web::Data<Addr<RealtimeCache>>,
+    cache: web::Data<Arc<RealtimeCache>>,
 ) -> impl Responder {
     let terminal_no = terminal_no.into_inner();
 
     info!("Clearing cache for device {}", terminal_no);
 
-    match cache.send(ClearDeviceCache {
-        terminal_no: terminal_no.clone(),
-    }).await {
-        Ok(Ok(())) => {
-            HttpResponse::Ok().json(serde_json::json!({
-                "success": true,
-                "message": format!("Cache cleared for device {}", terminal_no)
-            }))
-        }
-        Ok(Err(e)) => {
+    match cache.clear_device(&terminal_no).await {
+        Ok(()) => HttpResponse::Ok().json(serde_json::json!({
+            "success": true,
+            "message": format!("Cache cleared for device {}", terminal_no)
+        })),
+        Err(e) => {
             error!("Failed to clear cache: {}", e);
             HttpResponse::InternalServerError().json(serde_json::json!({
                 "error": "Clear failed",
                 "message": e
             }))
-        }
-        Err(e) => {
-            error!("Cache actor error: {:?}", e);
-            HttpResponse::InternalServerError().json(serde_json::json!({
-                "error": "Cache error",
-                "message": e.to_string()
-            }))
-        }
+        },
     }
 }
 
 /// 获取缓存统计信息
 #[utoipa::path(
     get,
-    path = "/api/v1/cache/stats",
+    path = "/api/v1/cache/realtime/stats",
     tag = "缓存",
     responses(
-        (status = 200, description = "获取成功", body = CacheStats)
+        (status = 200, description = "获取成功"),
+        (status = 500, description = "服务器错误")
     )
 )]
-pub async fn get_cache_stats(
-    cache: web::Data<Addr<RealtimeCache>>,
-) -> impl Responder {
-    match cache.send(GetCacheStats).await {
-        Ok(stats) => HttpResponse::Ok().json(stats),
-        Err(e) => {
-            error!("Failed to get cache stats: {:?}", e);
-            HttpResponse::InternalServerError().json(serde_json::json!({
-                "error": "Cache error",
-                "message": e.to_string()
-            }))
-        }
-    }
+pub async fn get_cache_stats(cache: web::Data<Arc<RealtimeCache>>) -> impl Responder {
+    let stats = cache.get_stats().await;
+    HttpResponse::Ok().json(stats)
 }
 
 /// 响应类型
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct LocationResponse {
     pub terminal_no: String,
     pub latitude: f64,
@@ -242,7 +183,7 @@ pub struct LocationResponse {
     pub address: Option<String>,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct DeviceStatusResponse {
     pub terminal_no: String,
     pub online: bool,
@@ -253,25 +194,30 @@ pub struct DeviceStatusResponse {
     pub battery_level: Option<i32>,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct SensorDataResponse {
     pub terminal_no: String,
     pub sensors: std::collections::HashMap<String, f64>,
     pub timestamp: String,
 }
 
-/// 配置缓存路由
+/// 配置缓存路由（挂载于 /api 与 /api/v1 scope 内，路径为相对路径）
 pub fn configure_cache_routes(cfg: &mut web::ServiceConfig) {
-    cfg
-        .service(get_device_location)
-        .service(get_device_status)
-        .service(get_sensor_data)
-        .service(clear_device_cache)
-        .service(get_cache_stats);
+    cfg.route(
+        "/cache/devices/{terminal_no}/location",
+        web::get().to(get_device_location),
+    )
+    .route(
+        "/cache/devices/{terminal_no}/status",
+        web::get().to(get_device_status),
+    )
+    .route(
+        "/cache/devices/{terminal_no}/sensors",
+        web::get().to(get_sensor_data),
+    )
+    .route(
+        "/cache/devices/{terminal_no}/clear",
+        web::post().to(clear_device_cache),
+    )
+    .route("/cache/realtime/stats", web::get().to(get_cache_stats));
 }
-
-
-
-
-
-
