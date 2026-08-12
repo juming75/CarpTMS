@@ -19,9 +19,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .unwrap_or_else(|| "../My_client/openapi.json".to_string());
     std::fs::write(&out, json.as_bytes())?;
 
-    println!(
-        "OpenAPI exported: {} path entries -> {}",
-        path_count, out
-    );
+    println!("OpenAPI exported: {} path entries -> {}", path_count, out);
     Ok(())
 }

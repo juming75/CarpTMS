@@ -351,7 +351,7 @@ impl Modify for SecurityAddon {
                     HttpBuilder::new()
                         .scheme(HttpAuthScheme::Bearer)
                         .bearer_format("JWT")
-                        .build()
+                        .build(),
                 ),
             )
         }
@@ -361,7 +361,6 @@ impl Modify for SecurityAddon {
 /// 配置Swagger UI
 pub fn configure_swagger(cfg: &mut actix_web::web::ServiceConfig) {
     cfg.service(
-        SwaggerUi::new("/swagger-ui/{_:.*}")
-            .url("/api-docs/openapi.json", ApiDoc::openapi()),
+        SwaggerUi::new("/swagger-ui/{_:.*}").url("/api-docs/openapi.json", ApiDoc::openapi()),
     );
 }
