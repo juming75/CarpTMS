@@ -552,6 +552,16 @@ pub async fn delete_vehicle(
 // ============== 终端管理子路由（一车多终端）=============
 
 /// 获取某车辆的所有终端列表
+#[utoipa::path(
+    get,
+    path = "/api/v1/vehicles/{vehicle_id}/terminals",
+    tag = "Vehicles",
+    params(("vehicle_id" = i32, Path, description = "车辆ID")),
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_vehicle_terminals(
     pool: web::Data<PgPool>,
     path: web::Path<i32>,
@@ -594,6 +604,16 @@ pub async fn get_vehicle_terminals(
 }
 
 /// 为车辆添加终端
+#[utoipa::path(
+    post,
+    path = "/api/v1/vehicles/{vehicle_id}/terminals",
+    tag = "Vehicles",
+    params(("vehicle_id" = i32, Path, description = "车辆ID")),
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn add_vehicle_terminal(
     pool: web::Data<PgPool>,
     path: web::Path<i32>,
@@ -696,6 +716,19 @@ pub async fn add_vehicle_terminal(
 }
 
 /// 更新终端信息
+#[utoipa::path(
+    put,
+    path = "/api/v1/vehicles/{vehicle_id}/terminals/{terminal_id}",
+    tag = "Vehicles",
+    params(
+        ("vehicle_id" = i32, Path, description = "车辆ID"),
+        ("terminal_id" = i32, Path, description = "终端ID")
+    ),
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn update_vehicle_terminal(
     pool: web::Data<PgPool>,
     path: web::Path<(i32, i32)>, // (vehicle_id, terminal_id)
@@ -847,6 +880,19 @@ pub async fn update_vehicle_terminal(
 }
 
 /// 删除终端
+#[utoipa::path(
+    delete,
+    path = "/api/v1/vehicles/{vehicle_id}/terminals/{terminal_id}",
+    tag = "Vehicles",
+    params(
+        ("vehicle_id" = i32, Path, description = "车辆ID"),
+        ("terminal_id" = i32, Path, description = "终端ID")
+    ),
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn delete_vehicle_terminal(
     pool: web::Data<PgPool>,
     path: web::Path<(i32, i32)>, // (vehicle_id, terminal_id)

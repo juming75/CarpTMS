@@ -53,13 +53,31 @@ pub fn configure_edge_routes() -> Scope {
 }
 
 /// 获取所有设备
-async fn get_all_devices(edge_service: web::Data<EdgeComputingService>) -> HttpResponse {
+#[utoipa::path(
+    get,
+    path = "/api/v1/api/edge/devices",
+    tag = "Edge",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn get_all_devices(edge_service: web::Data<EdgeComputingService>) -> HttpResponse {
     let devices = edge_service.get_all_devices().await;
     HttpResponse::Ok().json(devices)
 }
 
 /// 注册设备
-async fn register_device(
+#[utoipa::path(
+    post,
+    path = "/api/v1/api/edge/devices",
+    tag = "Edge",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn register_device(
     edge_service: web::Data<EdgeComputingService>,
     req: web::Json<RegisterDeviceRequest>,
 ) -> HttpResponse {
@@ -97,7 +115,17 @@ async fn register_device(
 }
 
 /// 更新设备状态
-async fn update_device_status(
+#[utoipa::path(
+    put,
+    path = "/api/v1/api/edge/devices/{terminal_no}/status",
+    tag = "Edge",
+    params(("terminal_no" = String, Path, description = "终端编号")),
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn update_device_status(
     edge_service: web::Data<EdgeComputingService>,
     terminal_no: web::Path<String>,
     req: web::Json<UpdateDeviceStatusRequest>,
@@ -124,13 +152,31 @@ async fn update_device_status(
 }
 
 /// 获取所有任务
-async fn get_all_tasks(edge_service: web::Data<EdgeComputingService>) -> HttpResponse {
+#[utoipa::path(
+    get,
+    path = "/api/v1/api/edge/tasks",
+    tag = "Edge",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn get_all_tasks(edge_service: web::Data<EdgeComputingService>) -> HttpResponse {
     let tasks = edge_service.get_all_tasks().await;
     HttpResponse::Ok().json(tasks)
 }
 
 /// 提交任务
-async fn submit_task(
+#[utoipa::path(
+    post,
+    path = "/api/v1/api/edge/tasks",
+    tag = "Edge",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn submit_task(
     edge_service: web::Data<EdgeComputingService>,
     req: web::Json<SubmitTaskRequest>,
 ) -> HttpResponse {
@@ -176,7 +222,17 @@ async fn submit_task(
 }
 
 /// 获取任务状态
-async fn get_task_status(
+#[utoipa::path(
+    get,
+    path = "/api/v1/api/edge/tasks/{task_id}/status",
+    tag = "Edge",
+    params(("task_id" = String, Path, description = "任务ID")),
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn get_task_status(
     edge_service: web::Data<EdgeComputingService>,
     task_id: web::Path<String>,
 ) -> HttpResponse {
@@ -188,7 +244,17 @@ async fn get_task_status(
 }
 
 /// 获取任务结果
-async fn get_task_result(
+#[utoipa::path(
+    get,
+    path = "/api/v1/api/edge/tasks/{task_id}/result",
+    tag = "Edge",
+    params(("task_id" = String, Path, description = "任务ID")),
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn get_task_result(
     edge_service: web::Data<EdgeComputingService>,
     task_id: web::Path<String>,
 ) -> HttpResponse {

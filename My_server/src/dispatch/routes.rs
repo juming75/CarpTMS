@@ -17,6 +17,15 @@ pub struct SendCommandRequest {
 }
 
 /// 获取所有在线设备
+#[utoipa::path(
+    get,
+    path = "/api/v1/dispatch/devices",
+    tag = "Dispatch",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_devices(service: web::Data<Arc<UnifiedDispatchService>>) -> Result<HttpResponse> {
     match service.get_online_devices().await {
         Ok(devices) => Ok(HttpResponse::Ok().json(serde_json::json!({
@@ -31,6 +40,15 @@ pub async fn get_devices(service: web::Data<Arc<UnifiedDispatchService>>) -> Res
 }
 
 /// 获取调度组列表
+#[utoipa::path(
+    get,
+    path = "/api/v1/dispatch/groups",
+    tag = "Dispatch",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_groups(service: web::Data<Arc<UnifiedDispatchService>>) -> Result<HttpResponse> {
     match service.get_dispatch_groups().await {
         Ok(groups) => Ok(HttpResponse::Ok().json(serde_json::json!({
@@ -45,6 +63,15 @@ pub async fn get_groups(service: web::Data<Arc<UnifiedDispatchService>>) -> Resu
 }
 
 /// 发送调度指令
+#[utoipa::path(
+    post,
+    path = "/api/v1/dispatch/commands",
+    tag = "Dispatch",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn send_command(
     service: web::Data<Arc<UnifiedDispatchService>>,
     body: web::Json<SendCommandRequest>,
@@ -100,6 +127,16 @@ pub async fn send_command(
 }
 
 /// 获取指令状态
+#[utoipa::path(
+    get,
+    path = "/api/v1/dispatch/commands/{id}",
+    tag = "Dispatch",
+    params(("id" = String, Path, description = "ID")),
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_command_status(
     service: web::Data<Arc<UnifiedDispatchService>>,
     path: web::Path<String>,

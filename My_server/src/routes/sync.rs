@@ -10,11 +10,13 @@ use crate::schemas::SyncRequest;
 
 /// 执行数据同步
 #[utoipa::path(
-    post, path = "/sync/execute",
+    post,
+    path = "/api/v1/sync/execute",
+    tag = "Sync",
     request_body = SyncRequest,
     responses(
-        (status = 200, description = "Sync executed successfully", body = ApiResponse<SyncResponse>),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
     )
 )]
 pub async fn execute_sync(
@@ -33,11 +35,13 @@ pub async fn execute_sync(
 
 /// 获取同步状态
 #[utoipa::path(
-    get, path = "/sync/status/{sync_id}",
+    get,
+    path = "/api/v1/sync/status/{sync_id}",
+    tag = "Sync",
+    params(("sync_id" = String, Path, description = "同步任务ID")),
     responses(
-        (status = 200, description = "Sync status fetched successfully", body = ApiResponse<SyncStatus>),
-        (status = 404, description = "Sync not found", body = ApiResponse<()>),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
     )
 )]
 pub async fn get_sync_status(
@@ -53,10 +57,12 @@ pub async fn get_sync_status(
 
 /// 获取同步历史
 #[utoipa::path(
-    get, path = "/sync/history",
+    get,
+    path = "/api/v1/sync/history",
+    tag = "Sync",
     responses(
-        (status = 200, description = "Sync history fetched successfully", body = ApiResponse<Vec<SyncStatus>>),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
     )
 )]
 pub async fn get_sync_history(
@@ -71,11 +77,13 @@ pub async fn get_sync_history(
 
 /// 取消同步任务
 #[utoipa::path(
-    post, path = "/sync/cancel/{sync_id}",
+    post,
+    path = "/api/v1/sync/cancel/{sync_id}",
+    tag = "Sync",
+    params(("sync_id" = String, Path, description = "同步任务ID")),
     responses(
-        (status = 200, description = "Sync cancelled successfully", body = ApiResponse<SyncStatus>),
-        (status = 404, description = "Sync not found", body = ApiResponse<()>),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
     )
 )]
 pub async fn cancel_sync(
@@ -91,10 +99,12 @@ pub async fn cancel_sync(
 
 /// 清理同步历史
 #[utoipa::path(
-    delete, path = "/sync/history",
+    delete,
+    path = "/api/v1/sync/history",
+    tag = "Sync",
     responses(
-        (status = 200, description = "Sync history cleaned successfully", body = ApiResponse<() >),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
     )
 )]
 pub async fn clean_sync_history(

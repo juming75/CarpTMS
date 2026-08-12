@@ -120,7 +120,7 @@ impl AdaptiveAiManager {
         tracing::info!(
             "系统能力等级: {} ({})",
             config.capability_level,
-            config.recommended_model_size()
+            config.capability_level.recommended_model_size()
         );
         tracing::info!(
             "推荐模型: {} (量化: {}, 上下文: {})",

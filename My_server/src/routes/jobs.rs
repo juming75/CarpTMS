@@ -16,6 +16,15 @@ pub struct JobQuery {
 }
 
 /// 获取车辆作业数据（从 orders / logistics_tracks 表查询）
+#[utoipa::path(
+    get,
+    path = "/api/v1/jobs",
+    tag = "Jobs",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_jobs(
     _req: HttpRequest,
     query: web::Query<JobQuery>,

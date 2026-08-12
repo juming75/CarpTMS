@@ -376,7 +376,10 @@ impl BlueGreenDeploymentManager {
             last_health_check: None,
         };
 
-        *self.blue_instance.write().await = Some(blue_instance);
+        *self.blue_instance.write().await = Some(blue_instance.clone());
+
+        // 初始部署记入历史，保证 get_deployment_history 至少含一条记录
+        self.deployment_history.write().await.push(blue_instance);
 
         // Set initial routing to blue
         let routing_rules = vec![TrafficRoutingRule {

@@ -231,11 +231,12 @@ pub async fn reset_settings(
 
 // 获取组织品牌配置（OrganizationSettings.vue 使用）
 #[utoipa::path(
-    path = "/api/settings/org-config",
     get,
+    path = "/api/settings/org-config",
+    tag = "System",
     responses(
-        (status = 200, description = "Org config fetched successfully"),
-        (status = 401, description = "Unauthorized")
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
     )
 )]
 pub async fn get_org_config(
@@ -251,12 +252,13 @@ pub async fn get_org_config(
 
 // 更新组织品牌配置
 #[utoipa::path(
-    path = "/api/settings/org-config",
     put,
+    path = "/api/v1/settings/org-config",
+    tag = "System",
     request_body = serde_json::Value,
     responses(
-        (status = 200, description = "Org config updated successfully"),
-        (status = 401, description = "Unauthorized")
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
     )
 )]
 pub async fn update_org_config(

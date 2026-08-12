@@ -23,6 +23,15 @@ pub struct AuditQueryParams {
 }
 
 /// GET /api/audit/logs - 查询审计日志（DDD重构版）
+#[utoipa::path(
+    get,
+    path = "/audit/logs",
+    tag = "Audit",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_audit_logs(
     audit_uc: web::Data<Arc<AuditUseCases>>,
     query: web::Query<AuditQueryParams>,

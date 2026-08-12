@@ -88,6 +88,10 @@ impl ApiGateway {
         let realtime_cache = Arc::new(crate::infrastructure::cache::RealtimeCache::new(Arc::new(
             realtime_cache_pool,
         )));
+        // JT1078 设备管理器（video/jt1078 device 域端点，跨 worker 共享）
+        let jt1078_device_manager = Arc::new(
+            crate::video::jt1078::device::DeviceManager::new(Default::default()),
+        );
 
         let server = HttpServer::new(move || {
             let redis_client = config.redis_client.clone();
@@ -98,12 +102,25 @@ impl ApiGateway {
             let stream_token_manager = stream_token_manager.clone();
             let container = app_container.clone();
             let realtime_cache = realtime_cache.clone();
+            let jt1078_device_manager = jt1078_device_manager.clone();
 
             App::new()
                 // Phase 4.2 DI: 统一容器（所有服务 + infra 依赖的入口）
                 .app_data(web::Data::new(container.clone()))
                 // 实时数据缓存（api::cache 域端点）
                 .app_data(web::Data::new(realtime_cache.clone()))
+                // JT1078 设备管理器（video/jt1078 device 域端点）
+                .app_data(web::Data::new(jt1078_device_manager.clone()))
+                // AI 服务状态与 ML 直引用（feature = "ai"）
+                .configure(|cfg: &mut web::ServiceConfig| {
+                    #[cfg(feature = "ai")]
+                    {
+                        cfg.app_data(web::Data::from(c.ai_state.clone()));
+                        cfg.app_data(web::Data::from(c.monitoring.ml.clone()));
+                    }
+                    #[cfg(not(feature = "ai"))]
+                    let _ = cfg;
+                })
                 // === 基础设施 ===
                 .app_data(web::Data::new(c.infra.pool.clone()))
                 .app_data(web::Data::new(c.infra.ws_app_state.clone()))
@@ -248,6 +265,10 @@ impl ApiGateway {
         let realtime_cache = Arc::new(crate::infrastructure::cache::RealtimeCache::new(Arc::new(
             realtime_cache_pool,
         )));
+        // JT1078 设备管理器（video/jt1078 device 域端点，跨 worker 共享）
+        let jt1078_device_manager = Arc::new(
+            crate::video::jt1078::device::DeviceManager::new(Default::default()),
+        );
 
         HttpServer::new(move || {
             let redis_client = config.redis_client.clone();
@@ -258,12 +279,25 @@ impl ApiGateway {
             let stream_token_manager = stream_token_manager.clone();
             let container = app_container.clone();
             let realtime_cache = realtime_cache.clone();
+            let jt1078_device_manager = jt1078_device_manager.clone();
 
             App::new()
                 // Phase 4.2 DI: 统一容器入口
                 .app_data(web::Data::new(container.clone()))
                 // 实时数据缓存（api::cache 域端点）
                 .app_data(web::Data::new(realtime_cache.clone()))
+                // JT1078 设备管理器（video/jt1078 device 域端点）
+                .app_data(web::Data::new(jt1078_device_manager.clone()))
+                // AI 服务状态与 ML 直引用（feature = "ai"）
+                .configure(|cfg: &mut web::ServiceConfig| {
+                    #[cfg(feature = "ai")]
+                    {
+                        cfg.app_data(web::Data::from(c.ai_state.clone()));
+                        cfg.app_data(web::Data::from(c.monitoring.ml.clone()));
+                    }
+                    #[cfg(not(feature = "ai"))]
+                    let _ = cfg;
+                })
                 // === 基础设施 ===
                 .app_data(web::Data::new(c.infra.pool.clone()))
                 .app_data(web::Data::new(c.infra.ws_app_state.clone()))
@@ -371,6 +405,16 @@ impl ApiGateway {
 // ============================================================
 
 /// 代理OSM瓦片请求 → OpenStreetMap（HTTPS+HTTP双试）
+#[utoipa::path(
+    get,
+    path = "/osm-tiles/{path}",
+    tag = "Static",
+    params(("path" = String, Path, description = "路径")),
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn proxy_osm_tile(path: web::Path<String>, req: HttpRequest) -> HttpResponse {
     // 先尝试HTTPS，失败后fallback到HTTP（部分网络环境HTTPS不通但HTTP通）
     match proxy_tile_request_with_headers(
@@ -515,6 +559,16 @@ fn mime_type_from_ext(ext: &str) -> &'static str {
     }
 }
 
+#[utoipa::path(
+    get,
+    path = "/assets/{path}",
+    tag = "Static",
+    params(("path" = String, Path, description = "路径")),
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn serve_static_asset(path: web::Path<String>) -> HttpResponse {
     let file_path = path.into_inner();
     let dir = frontend_static_dir();
@@ -539,6 +593,15 @@ pub async fn serve_static_asset(path: web::Path<String>) -> HttpResponse {
     }
 }
 
+#[utoipa::path(
+    get,
+    path = "/favicon.svg",
+    tag = "Static",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn serve_favicon() -> HttpResponse {
     let dir = frontend_static_dir();
     let favicon_path = Path::new(&dir).join("favicon.svg");
@@ -621,4 +684,19 @@ async fn graceful_shutdown_signal() {
             tracing::info!("Received SIGTERM");
         }
     }
+}
+
+
+/// favicon.ico 兼容入口（转发到 serve_favicon，同 handler 多契约路径）
+#[utoipa::path(
+    get,
+    path = "/favicon.ico",
+    tag = "Static",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn serve_favicon_ico() -> impl actix_web::Responder {
+    serve_favicon().await
 }

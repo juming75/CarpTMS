@@ -12,7 +12,16 @@ use crate::application::services::video_service::*;
 
 /// [视频质量监控] 获取所有流的质量统计
 /// GET /api/video/quality-stats
-async fn get_quality_stats() -> HttpResponse {
+#[utoipa::path(
+    get,
+    path = "/api/video/quality-stats",
+    tag = "Video",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn get_quality_stats() -> HttpResponse {
     tracing::info!("[VIDEO-QUALITY-API] get_quality_stats called");
 
     let vsm = crate::video::VideoStreamManager::global();
@@ -31,7 +40,16 @@ async fn get_quality_stats() -> HttpResponse {
     }))
 }
 /// 诊断 MediaHub 和 VideoStreamManager 中的实际流状态
-async fn diagnose_streams() -> HttpResponse {
+#[utoipa::path(
+    get,
+    path = "/api/video/diagnose-streams",
+    tag = "Video",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn diagnose_streams() -> HttpResponse {
     // 检查 MediaHub
     let media_hub = crate::video::media_hub::MediaHub::global();
     let media_hub_streams = media_hub.list_active_streams().await;
@@ -53,11 +71,30 @@ async fn diagnose_streams() -> HttpResponse {
 }
 
 /// 视频链路诊断端点 — 逐段排查车辆→终端→连接→视频的完整路径
-async fn diagnose_video(pool: web::Data<sqlx::PgPool>, path: web::Path<String>) -> HttpResponse {
+#[utoipa::path(
+    get,
+    path = "/api/video/diagnose/{input}",
+    tag = "Video",
+    params(("input" = String, Path, description = "诊断输入")),
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn diagnose_video(pool: web::Data<sqlx::PgPool>, path: web::Path<String>) -> HttpResponse {
     diagnose_video_link(pool.get_ref(), path.into_inner()).await
 }
 /// GET /api/video/metrics - 视频流连接级指标（活跃流数/订阅者数）
-async fn get_stream_metrics() -> HttpResponse {
+#[utoipa::path(
+    get,
+    path = "/api/video/metrics",
+    tag = "Video",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn get_stream_metrics() -> HttpResponse {
     let vsm = crate::video::VideoStreamManager::global();
     let stats = vsm.get_statistics().await;
 
@@ -122,7 +159,17 @@ pub fn configure_video_routes(cfg: &mut ServiceConfig) {
 }
 
 /// 调试video_streams表
-async fn debug_video_streams(
+#[utoipa::path(
+    get,
+    path = "/api/video/streams/debug/{terminal_no}",
+    tag = "Video",
+    params(("terminal_no" = String, Path, description = "终端编号")),
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn debug_video_streams(
     terminal_no: web::Path<String>,
     pool: web::Data<sqlx::PgPool>,
 ) -> HttpResponse {
@@ -155,7 +202,16 @@ async fn debug_video_streams(
 // ==================== Phase 3 (P2/P3): QoS 监控 API ====================
 
 /// 获取 GCC 拥塞控制状态（从 MediaHub 聚合真实数据）
-async fn get_gcc_status() -> HttpResponse {
+#[utoipa::path(
+    get,
+    path = "/api/video/qos/gcc-status",
+    tag = "Video",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn get_gcc_status() -> HttpResponse {
     let hub = crate::video::media_hub::MediaHub::global();
     let stats = hub.get_stats().await;
     let frame_drop = hub.aggregate_frame_drop_stats().await;
@@ -194,7 +250,16 @@ async fn get_gcc_status() -> HttpResponse {
 }
 
 /// 获取自适应丢帧统计（从 MediaHub 聚合）
-async fn get_frame_drop_stats() -> HttpResponse {
+#[utoipa::path(
+    get,
+    path = "/api/video/qos/frame-drop-stats",
+    tag = "Video",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn get_frame_drop_stats() -> HttpResponse {
     let hub = crate::video::media_hub::MediaHub::global();
     let stats = hub.aggregate_frame_drop_stats().await;
 
@@ -218,7 +283,16 @@ async fn get_frame_drop_stats() -> HttpResponse {
 }
 
 /// 获取多核 UDP 服务器信息
-async fn get_multicore_info() -> HttpResponse {
+#[utoipa::path(
+    get,
+    path = "/api/video/qos/multicore-info",
+    tag = "Video",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn get_multicore_info() -> HttpResponse {
     let config = crate::video::MultiCoreConfig::default();
     HttpResponse::Ok().json(serde_json::json!({
         "code": 200,
@@ -240,7 +314,7 @@ async fn get_multicore_info() -> HttpResponse {
 
 /// 添加加密密钥请求
 #[derive(Debug, serde::Deserialize)]
-struct AddEncryptionKeyRequest {
+pub struct AddEncryptionKeyRequest {
     key_id: String,
     key_data: Option<String>,
     algorithm: Option<String>,
@@ -248,7 +322,16 @@ struct AddEncryptionKeyRequest {
 }
 
 /// 添加加密密钥
-async fn add_encryption_key(
+#[utoipa::path(
+    post,
+    path = "/api/video/encryption/keys",
+    tag = "Video",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn add_encryption_key(
     encryptor: web::Data<crate::video::VideoEncryptor>,
     body: web::Json<AddEncryptionKeyRequest>,
 ) -> HttpResponse {
@@ -288,7 +371,16 @@ async fn add_encryption_key(
 }
 
 /// 获取加密统计
-async fn get_encryption_stats(encryptor: web::Data<crate::video::VideoEncryptor>) -> HttpResponse {
+#[utoipa::path(
+    get,
+    path = "/api/video/encryption/stats",
+    tag = "Video",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn get_encryption_stats(encryptor: web::Data<crate::video::VideoEncryptor>) -> HttpResponse {
     let stats = encryptor.get_stats().await;
     HttpResponse::Ok().json(serde_json::json!({
         "code": 200,
@@ -297,7 +389,17 @@ async fn get_encryption_stats(encryptor: web::Data<crate::video::VideoEncryptor>
 }
 
 /// 激活指定的加密密钥
-async fn activate_encryption_key(
+#[utoipa::path(
+    post,
+    path = "/api/video/encryption/keys/{key_id}/activate",
+    tag = "Video",
+    params(("key_id" = String, Path, description = "密钥ID")),
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn activate_encryption_key(
     encryptor: web::Data<crate::video::VideoEncryptor>,
     path: web::Path<String>,
 ) -> HttpResponse {
@@ -318,7 +420,16 @@ async fn activate_encryption_key(
 }
 
 /// 获取所有已连接设备列表
-async fn get_connected_devices() -> HttpResponse {
+#[utoipa::path(
+    get,
+    path = "/api/video/connected-devices",
+    tag = "Video",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn get_connected_devices() -> HttpResponse {
     let dcm = DeviceConnectionManager::global();
     let devices = dcm.connected_devices();
     HttpResponse::Ok().json(serde_json::json!({
@@ -328,7 +439,16 @@ async fn get_connected_devices() -> HttpResponse {
 }
 
 /// 获取 IP→phone 映射表
-async fn get_ip_mapping() -> HttpResponse {
+#[utoipa::path(
+    get,
+    path = "/api/video/ip-mapping",
+    tag = "Video",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn get_ip_mapping() -> HttpResponse {
     let dcm = DeviceConnectionManager::global();
     let ip_mappings = dcm.get_all_ip_mappings();
 
@@ -344,7 +464,16 @@ async fn get_ip_mapping() -> HttpResponse {
 }
 
 /// 列出所有视频流（含 GPS 在线状态 + 组织树）
-async fn list_streams(req: actix_web::HttpRequest, pool: web::Data<sqlx::PgPool>) -> HttpResponse {
+#[utoipa::path(
+    get,
+    path = "/api/video/streams",
+    tag = "Video",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn list_streams(req: actix_web::HttpRequest, pool: web::Data<sqlx::PgPool>) -> HttpResponse {
     // [P0修复] 获取请求主机信息，用于为在线设备生成 WebSocket URL
     let host = req
         .headers()
@@ -363,12 +492,32 @@ async fn list_streams(req: actix_web::HttpRequest, pool: web::Data<sqlx::PgPool>
 }
 
 /// 获取视频流信息
-async fn get_stream_info(path: web::Path<String>, pool: web::Data<sqlx::PgPool>) -> HttpResponse {
+#[utoipa::path(
+    get,
+    path = "/api/video/streams/{stream_id}",
+    tag = "Video",
+    params(("stream_id" = String, Path, description = "流ID")),
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn get_stream_info(path: web::Path<String>, pool: web::Data<sqlx::PgPool>) -> HttpResponse {
     get_video_stream_info(pool.get_ref(), path.into_inner()).await
 }
 
 /// 播放视频流 — 注册流并下发 JT808 0x9101 指令请求终端推流，返回播放 URL
-async fn play_stream(
+#[utoipa::path(
+    get,
+    path = "/api/video/streams/{stream_id}/play",
+    tag = "Video",
+    params(("stream_id" = String, Path, description = "流ID")),
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn play_stream(
     path: web::Path<String>,
     pool: web::Data<sqlx::PgPool>,
     query: web::Query<serde_json::Value>,
@@ -388,7 +537,16 @@ async fn play_stream(
 // ==================== P0: 0x9201/0x9202 历史视频回放 ====================
 
 /// 启动历史视频回放 — 发送 JT808 0x9201 指令到终端（JT/T 1078-2016 §5.6）
-async fn playback_stream(
+#[utoipa::path(
+    post,
+    path = "/api/video/playback",
+    tag = "Video",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn playback_stream(
     body: web::Json<PlaybackRequest>,
     pool: web::Data<sqlx::PgPool>,
     req: actix_web::HttpRequest,
@@ -398,7 +556,17 @@ async fn playback_stream(
 }
 
 /// 控制回放（暂停/恢复/停止/倍速/拖动）
-async fn control_playback(
+#[utoipa::path(
+    post,
+    path = "/api/video/playback/{stream_id}/control",
+    tag = "Video",
+    params(("stream_id" = String, Path, description = "流ID")),
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn control_playback(
     path: web::Path<String>,
     body: web::Json<PlaybackControl>,
     pool: web::Data<sqlx::PgPool>,

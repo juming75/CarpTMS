@@ -81,7 +81,7 @@ fn repeat_kv(xs: Tensor, n_rep: usize) -> Result<Tensor> {
     let (b, n_kv_heads, seq_len, head_dim) = xs.dims4()?;
     let xs = xs
         .unsqueeze(2)?
-        .expand((b, n_kv_heads, n_rep, seq_len, head_dim), false)?
+        .expand((b, n_kv_heads, n_rep, seq_len, head_dim))?
         .reshape((b, n_kv_heads * n_rep, seq_len, head_dim))?;
     Ok(xs)
 }
@@ -108,11 +108,11 @@ fn apply_rotary_emb(xs: &Tensor, theta: f64, _device: &Device) -> Result<Tensor>
     let cos = cos
         .unsqueeze(0)?
         .unsqueeze(2)?
-        .expand((b, seq_len, num_heads, half_dim), false)?;
+        .expand((b, seq_len, num_heads, half_dim))?;
     let sin = sin
         .unsqueeze(0)?
         .unsqueeze(2)?
-        .expand((b, seq_len, num_heads, half_dim), false)?;
+        .expand((b, seq_len, num_heads, half_dim))?;
 
     let xs_f32 = xs.to_dtype(DType::F32)?;
     let x1 = xs_f32.narrow(3, 0, half_dim)?;

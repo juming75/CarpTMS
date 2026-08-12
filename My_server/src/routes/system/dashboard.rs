@@ -15,6 +15,15 @@ fn change_pct(current: f64, previous: f64) -> Option<f64> {
 /// 获取仪表盘统计数据
 ///
 /// [Phase3-A1] Redis 缓存 TTL=10s，写侧事务提交后主动失效
+#[utoipa::path(
+    get,
+    path = "/api/v1/dashboard/stats",
+    tag = "Dashboard",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_dashboard_stats(pool: web::Data<sqlx::PgPool>) -> HttpResponse {
     let cache_key = "dashboard:stats";
 
@@ -112,6 +121,15 @@ pub async fn get_dashboard_stats(pool: web::Data<sqlx::PgPool>) -> HttpResponse 
 }
 
 /// 获取仪表盘最新动态
+#[utoipa::path(
+    get,
+    path = "/api/v1/dashboard/dynamics",
+    tag = "Dashboard",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_dashboard_dynamics(pool: web::Data<sqlx::PgPool>) -> HttpResponse {
     let dynamics: Vec<(uuid::Uuid, String, String, String, chrono::NaiveDateTime)> = sqlx::query_as(
         r#"SELECT id, title, description, type, created_at
@@ -146,6 +164,15 @@ pub async fn get_dashboard_dynamics(pool: web::Data<sqlx::PgPool>) -> HttpRespon
 }
 
 /// 获取仪表盘待处理事项
+#[utoipa::path(
+    get,
+    path = "/api/v1/dashboard/tasks",
+    tag = "Dashboard",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_dashboard_tasks(pool: web::Data<sqlx::PgPool>) -> HttpResponse {
     let unprocessed_alerts: (i64,) =
         sqlx::query_as("SELECT COUNT(*) FROM alerts WHERE status = 'pending'")

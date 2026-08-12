@@ -69,6 +69,15 @@ pub struct FenceQuery {
     pub fence_type: Option<String>,
 }
 
+#[utoipa::path(
+    get,
+    path = "/api/v1/location/fences",
+    tag = "Location",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_fences(
     location_service: web::Data<Arc<LocationServiceImpl>>,
     query: web::Query<FenceQuery>,
@@ -125,6 +134,15 @@ pub async fn get_fences(
     ))
 }
 
+#[utoipa::path(
+    post,
+    path = "/api/v1/location/fences",
+    tag = "Location",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn create_fence(
     location_service: web::Data<Arc<LocationServiceImpl>>,
     fence: web::Json<FenceCreate>,
@@ -167,6 +185,16 @@ pub async fn create_fence(
     ))
 }
 
+#[utoipa::path(
+    put,
+    path = "/api/v1/location/fences/{id}",
+    tag = "Location",
+    params(("id" = i32, Path, description = "ID")),
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn update_fence(
     location_service: web::Data<Arc<LocationServiceImpl>>,
     path: web::Path<(i32,)>,
@@ -218,6 +246,16 @@ pub async fn update_fence(
     }
 }
 
+#[utoipa::path(
+    delete,
+    path = "/api/v1/location/fences/{id}",
+    tag = "Location",
+    params(("id" = i32, Path, description = "ID")),
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn delete_fence(
     location_service: web::Data<Arc<LocationServiceImpl>>,
     path: web::Path<(i32,)>,
@@ -281,6 +319,15 @@ pub struct LocationQuery {
     pub page_size: Option<i32>,
 }
 
+#[utoipa::path(
+    get,
+    path = "/api/v1/location/positions",
+    tag = "Location",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_positions(
     location_service: web::Data<Arc<LocationServiceImpl>>,
     query: web::Query<LocationQuery>,
@@ -326,6 +373,15 @@ pub async fn get_positions(
     ))
 }
 
+#[utoipa::path(
+    post,
+    path = "/api/v1/location/positions",
+    tag = "Location",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn create_position(
     location_service: web::Data<Arc<LocationServiceImpl>>,
     location: web::Json<LocationCreate>,
@@ -360,6 +416,16 @@ pub async fn create_position(
     ))
 }
 
+#[utoipa::path(
+    put,
+    path = "/api/v1/location/positions/{id}",
+    tag = "Location",
+    params(("id" = i32, Path, description = "ID")),
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn update_position(
     location_service: web::Data<Arc<LocationServiceImpl>>,
     path: web::Path<(i32,)>,
@@ -403,6 +469,16 @@ pub async fn update_position(
     }
 }
 
+#[utoipa::path(
+    delete,
+    path = "/api/v1/location/positions/{id}",
+    tag = "Location",
+    params(("id" = i32, Path, description = "ID")),
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn delete_position(
     location_service: web::Data<Arc<LocationServiceImpl>>,
     path: web::Path<(i32,)>,
@@ -466,6 +542,15 @@ pub struct PlaceQuery {
     pub page_size: Option<i32>,
 }
 
+#[utoipa::path(
+    get,
+    path = "/api/v1/location/places",
+    tag = "Location",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_places(
     location_service: web::Data<Arc<LocationServiceImpl>>,
     query: web::Query<PlaceQuery>,
@@ -514,6 +599,15 @@ pub async fn get_places(
     ))
 }
 
+#[utoipa::path(
+    post,
+    path = "/api/v1/location/places",
+    tag = "Location",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn create_place(
     location_service: web::Data<Arc<LocationServiceImpl>>,
     place: web::Json<PlaceCreate>,
@@ -554,6 +648,16 @@ pub async fn create_place(
     ))
 }
 
+#[utoipa::path(
+    put,
+    path = "/api/v1/location/places/{id}",
+    tag = "Location",
+    params(("id" = i32, Path, description = "ID")),
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn update_place(
     location_service: web::Data<Arc<LocationServiceImpl>>,
     path: web::Path<(i32,)>,
@@ -603,6 +707,16 @@ pub async fn update_place(
     }
 }
 
+#[utoipa::path(
+    delete,
+    path = "/api/v1/location/places/{id}",
+    tag = "Location",
+    params(("id" = i32, Path, description = "ID")),
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn delete_place(
     location_service: web::Data<Arc<LocationServiceImpl>>,
     path: web::Path<(i32,)>,
@@ -678,6 +792,15 @@ pub struct RouteQuery {
     pub end_place_id: Option<i32>,
 }
 
+#[utoipa::path(
+    get,
+    path = "/api/v1/location/routes",
+    tag = "Location",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_routes(
     location_service: web::Data<Arc<LocationServiceImpl>>,
     query: web::Query<RouteQuery>,
@@ -731,6 +854,15 @@ pub async fn get_routes(
     ))
 }
 
+#[utoipa::path(
+    post,
+    path = "/api/v1/location/routes",
+    tag = "Location",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn create_route(
     location_service: web::Data<Arc<LocationServiceImpl>>,
     route: web::Json<RouteCreate>,
@@ -777,6 +909,16 @@ pub async fn create_route(
     ))
 }
 
+#[utoipa::path(
+    put,
+    path = "/api/v1/location/routes/{id}",
+    tag = "Location",
+    params(("id" = i32, Path, description = "ID")),
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn update_route(
     location_service: web::Data<Arc<LocationServiceImpl>>,
     path: web::Path<(i32,)>,
@@ -832,6 +974,16 @@ pub async fn update_route(
     }
 }
 
+#[utoipa::path(
+    delete,
+    path = "/api/v1/location/routes/{id}",
+    tag = "Location",
+    params(("id" = i32, Path, description = "ID")),
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn delete_route(
     location_service: web::Data<Arc<LocationServiceImpl>>,
     path: web::Path<(i32,)>,

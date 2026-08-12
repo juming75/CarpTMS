@@ -886,6 +886,15 @@ fn mount_point_match<'a>(
 // ═══════════════════════════════════════════════════════════════
 
 /// GET /api/selfheal/status — 获取自愈引擎状态
+#[utoipa::path(
+    get,
+    path = "/api/v1/selfheal/status",
+    tag = "SelfHeal",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_self_heal_status() -> actix_web::HttpResponse {
     match SelfHealEngine::global() {
         Some(engine) => {
@@ -900,6 +909,15 @@ pub async fn get_self_heal_status() -> actix_web::HttpResponse {
 }
 
 /// PUT /api/selfheal/config — 动态更新配置
+#[utoipa::path(
+    put,
+    path = "/api/v1/selfheal/config",
+    tag = "SelfHeal",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn update_self_heal_config(
     config: actix_web::web::Json<SelfHealConfig>,
 ) -> actix_web::HttpResponse {
@@ -919,6 +937,15 @@ pub async fn update_self_heal_config(
 }
 
 /// POST /api/selfheal/recover — 手动触发自愈
+#[utoipa::path(
+    post,
+    path = "/api/v1/selfheal/recover",
+    tag = "SelfHeal",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn trigger_manual_recovery() -> actix_web::HttpResponse {
     match SelfHealEngine::global() {
         Some(engine) => {
@@ -941,6 +968,15 @@ pub async fn trigger_manual_recovery() -> actix_web::HttpResponse {
 // ═══════════════════════════════════════════════════════════════
 
 /// GET /api/selfheal/watchdog/status — 获取进程守护状态
+#[utoipa::path(
+    get,
+    path = "/api/v1/selfheal/watchdog/status",
+    tag = "SelfHeal",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_watchdog_status() -> actix_web::HttpResponse {
     match SelfHealEngine::global() {
         Some(engine) => {

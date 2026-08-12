@@ -14,6 +14,549 @@
     "version": "1.0.0"
   },
   "paths": {
+    "/api/ai/adaptive/capability": {
+      "get": {
+        "tags": [
+          "AI"
+        ],
+        "operationId": "capability",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/ai/adaptive/inference": {
+      "post": {
+        "tags": [
+          "AI"
+        ],
+        "operationId": "inference",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/ai/adaptive/resources": {
+      "get": {
+        "tags": [
+          "AI"
+        ],
+        "operationId": "resources",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/ai/adaptive/status": {
+      "get": {
+        "tags": [
+          "AI"
+        ],
+        "operationId": "status",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/ai/ml/models": {
+      "get": {
+        "tags": [
+          "ML"
+        ],
+        "summary": "AI 域 ML 模型列表（转发到 get_all_models，同 handler 多契约路径）",
+        "operationId": "ai_get_all_models",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/ai/ml/models/{model_type}": {
+      "get": {
+        "tags": [
+          "AI"
+        ],
+        "operationId": "model_info",
+        "parameters": [
+          {
+            "name": "model_type",
+            "in": "path",
+            "description": "模型类型",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/ai/ml/predict": {
+      "post": {
+        "tags": [
+          "ML"
+        ],
+        "summary": "AI 域 ML 预测（转发到 predict，同 handler 多契约路径）",
+        "operationId": "ai_predict",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/ai/ml/train": {
+      "post": {
+        "tags": [
+          "ML"
+        ],
+        "summary": "AI 域 ML 训练（转发到 train，同 handler 多契约路径）",
+        "operationId": "ai_train",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/ai/qwen/calibration/analyze": {
+      "post": {
+        "tags": [
+          "AI"
+        ],
+        "operationId": "qca",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/ai/qwen/calibration/calculate": {
+      "post": {
+        "tags": [
+          "AI"
+        ],
+        "operationId": "qcc",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/ai/qwen/code-quality/analyze": {
+      "post": {
+        "tags": [
+          "AI"
+        ],
+        "operationId": "qcq",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/ai/qwen/field-consistency/check": {
+      "post": {
+        "tags": [
+          "AI"
+        ],
+        "operationId": "qfc",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/ai/qwen/inference": {
+      "post": {
+        "tags": [
+          "AI"
+        ],
+        "operationId": "qi",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/ai/qwen/location/monitor": {
+      "post": {
+        "tags": [
+          "AI"
+        ],
+        "operationId": "qlm",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/ai/qwen/report/generate": {
+      "post": {
+        "tags": [
+          "AI"
+        ],
+        "operationId": "qr",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/ai/qwen/status": {
+      "get": {
+        "tags": [
+          "AI"
+        ],
+        "operationId": "qs",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/ai/qwen/video/anomaly": {
+      "post": {
+        "tags": [
+          "AI"
+        ],
+        "operationId": "qva",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/auth/change-password": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "POST /api/auth/change-password - 修改密码",
+        "operationId": "change_password",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/auth/login": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "POST /api/auth/login - 用户登录",
+        "description": "S4-2 安全增强: 集成暴力破解防护\n- 检查账户锁定状态（超过阈值返回 429）\n- IP 级别速率限制（防止分布式攻击）\n- 失败计数记录 + 成功后清除",
+        "operationId": "login",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/auth/logout": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "POST /api/auth/logout - 用户登出",
+        "operationId": "logout",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/auth/refresh": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "POST /api/auth/refresh - 刷新访问令牌",
+        "operationId": "refresh_token",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/auth/user": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "GET /api/auth/user - 从 Token 获取当前用户信息",
+        "operationId": "get_current_user_by_token",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/auth/user/{id}": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "GET /api/auth/user/{id} - 根据路径 ID 获取用户信息",
+        "operationId": "get_current_user",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/bff/devices": {
+      "post": {
+        "tags": [
+          "BFF"
+        ],
+        "summary": "创建设备",
+        "operationId": "create_device",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/bff/devices/{id}": {
+      "put": {
+        "tags": [
+          "BFF"
+        ],
+        "summary": "更新设备",
+        "operationId": "update_device",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "BFF"
+        ],
+        "summary": "删除设备",
+        "operationId": "delete_device",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/bff/vehicles": {
+      "post": {
+        "tags": [
+          "BFF"
+        ],
+        "summary": "创建车辆",
+        "operationId": "create_vehicle",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/bff/vehicles/{id}": {
+      "put": {
+        "tags": [
+          "BFF"
+        ],
+        "summary": "更新车辆",
+        "operationId": "update_vehicle",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "BFF"
+        ],
+        "summary": "删除车辆",
+        "operationId": "delete_vehicle",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
     "/api/departments": {
       "get": {
         "tags": [
@@ -1444,6 +1987,42 @@
         }
       }
     },
+    "/api/flv/stats": {
+      "get": {
+        "tags": [
+          "Streaming"
+        ],
+        "summary": "获取FLV统计信息",
+        "description": "GET /api/flv/stats",
+        "operationId": "get_flv_stats",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/gps/realtime": {
+      "get": {
+        "tags": [
+          "GPS"
+        ],
+        "summary": "获取所有车辆实时位置",
+        "description": "策略：先查 vehicle_locations 获取真实GPS数据，\n对没有真实数据的车辆补充模拟坐标。",
+        "operationId": "get_realtime_positions",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
     "/api/health": {
       "get": {
         "tags": [
@@ -1540,6 +2119,23 @@
         }
       }
     },
+    "/api/health/pool": {
+      "get": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "P1: 数据库连接池监控端点（`GET /api/health/pool`）",
+        "operationId": "pool_stats",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
     "/api/health/ready": {
       "get": {
         "tags": [
@@ -1558,27 +2154,562 @@
         }
       }
     },
+    "/api/hls/history/start": {
+      "post": {
+        "tags": [
+          "Streaming"
+        ],
+        "summary": "创建历史回放HLS流",
+        "description": "POST /api/hls/history/start",
+        "operationId": "start_history_playback",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/hls/history/stop/{stream_id}": {
+      "post": {
+        "tags": [
+          "Streaming"
+        ],
+        "summary": "停止历史回放",
+        "description": "POST /api/hls/history/stop/{stream_id}",
+        "operationId": "stop_history_playback",
+        "parameters": [
+          {
+            "name": "stream_id",
+            "in": "path",
+            "description": "流ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/hls/history/streams": {
+      "get": {
+        "tags": [
+          "Streaming"
+        ],
+        "summary": "获取历史回放流列表",
+        "description": "GET /api/hls/history/streams",
+        "operationId": "get_history_streams",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/hls/recordings": {
+      "get": {
+        "tags": [
+          "Streaming"
+        ],
+        "summary": "获取录像列表",
+        "description": "GET /api/hls/recordings",
+        "operationId": "get_recordings",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/hls/stats": {
+      "get": {
+        "tags": [
+          "Streaming"
+        ],
+        "summary": "获取HLS统计信息（v2.2: 包含转码器级别的分片计数）",
+        "description": "GET /api/hls/stats",
+        "operationId": "get_hls_stats",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/hls/stream-info/{stream_id}": {
+      "get": {
+        "tags": [
+          "Streaming"
+        ],
+        "summary": "获取单个 HLS 流的详细转码器信息",
+        "description": "GET /api/hls/stream-info/{stream_id}",
+        "operationId": "get_hls_stream_info",
+        "parameters": [
+          {
+            "name": "stream_id",
+            "in": "path",
+            "description": "流ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/jt1078/command/alarm-attachment-upload": {
+      "post": {
+        "tags": [
+          "JT1078"
+        ],
+        "summary": "POST /api/jt1078/command/alarm-attachment-upload",
+        "operationId": "alarm_attachment_upload",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/jt1078/command/audio-start/{terminal_no}": {
+      "get": {
+        "tags": [
+          "JT1078"
+        ],
+        "summary": "GET /api/jt1078/command/audio-start/{terminal_no}",
+        "operationId": "start_audio_intercom",
+        "parameters": [
+          {
+            "name": "terminal_no",
+            "in": "path",
+            "description": "终端编号",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/jt1078/command/audio-stop/{terminal_no}": {
+      "get": {
+        "tags": [
+          "JT1078"
+        ],
+        "summary": "GET /api/jt1078/command/audio-stop/{terminal_no}",
+        "operationId": "stop_audio_intercom",
+        "parameters": [
+          {
+            "name": "terminal_no",
+            "in": "path",
+            "description": "终端编号",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/jt1078/command/camera-capture": {
+      "post": {
+        "tags": [
+          "JT1078"
+        ],
+        "summary": "POST /api/jt1078/command/camera-capture",
+        "operationId": "camera_capture",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/jt1078/command/fallback-status": {
+      "get": {
+        "tags": [
+          "JT1078"
+        ],
+        "summary": "GET /api/jt1078/command/fallback-status",
+        "description": "查询所有活跃的 TCP→UDP 回退任务状态",
+        "operationId": "list_fallback_status",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/jt1078/command/fallback-status/{terminal_no}/{channel}": {
+      "get": {
+        "tags": [
+          "JT1078"
+        ],
+        "summary": "GET /api/jt1078/command/fallback-status/{terminal_no}/{channel}",
+        "description": "查询指定设备通道的回退状态",
+        "operationId": "get_fallback_status",
+        "parameters": [
+          {
+            "name": "terminal_no",
+            "in": "path",
+            "description": "终端编号",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "channel",
+            "in": "path",
+            "description": "通道号",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/jt1078/command/file-upload": {
+      "post": {
+        "tags": [
+          "JT1078"
+        ],
+        "summary": "POST /api/jt1078/command/file-upload",
+        "operationId": "file_upload",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/jt1078/command/ptz": {
+      "post": {
+        "tags": [
+          "JT1078"
+        ],
+        "summary": "POST /api/jt1078/command/ptz",
+        "description": "云台控制命令 (0x9301-0x9306)",
+        "operationId": "ptz_control",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/jt1078/command/query-resource": {
+      "post": {
+        "tags": [
+          "JT1078"
+        ],
+        "summary": "POST /api/jt1078/command/query-resource",
+        "operationId": "query_resources",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/jt1078/command/realtime-av": {
+      "post": {
+        "tags": [
+          "JT1078"
+        ],
+        "summary": "POST /api/jt1078/command/realtime-av",
+        "operationId": "request_realtime_av",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/jt1078/command/replay-av": {
+      "post": {
+        "tags": [
+          "JT1078"
+        ],
+        "summary": "POST /api/jt1078/command/replay-av",
+        "operationId": "replay_av",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/jt1078/command/stream-control": {
+      "post": {
+        "tags": [
+          "JT1078"
+        ],
+        "summary": "POST /api/jt1078/command/stream-control",
+        "operationId": "stream_control",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/jt808/command": {
+      "post": {
+        "tags": [
+          "JT808"
+        ],
+        "summary": "发送JT808指令到单个设备",
+        "operationId": "send_command",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/jt808/command/batch": {
+      "post": {
+        "tags": [
+          "JT808"
+        ],
+        "summary": "批量发送JT808指令",
+        "operationId": "send_batch_command",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/jt808/command/{terminal_no}/history": {
+      "get": {
+        "tags": [
+          "JT808"
+        ],
+        "summary": "查询指令历史",
+        "operationId": "get_command_history",
+        "parameters": [
+          {
+            "name": "terminal_no",
+            "in": "path",
+            "description": "终端编号",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/jt808/command/{terminal_no}/status": {
+      "get": {
+        "tags": [
+          "JT808"
+        ],
+        "summary": "查询指令执行状态",
+        "operationId": "get_command_status",
+        "parameters": [
+          {
+            "name": "terminal_no",
+            "in": "path",
+            "description": "终端编号",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
     "/api/map/metadata": {
       "get": {
         "tags": [
           "Map"
         ],
-        "summary": "获取本地地图 GeoSet 元数据",
-        "description": "# 功能说明\n解析 2014.gst 文件并返回图层信息、中心坐标、投影等元数据",
         "operationId": "get_map_metadata",
         "responses": {
           "200": {
-            "description": "获取地图元数据成功",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MapMetadataResponse"
-                }
-              }
-            }
+            "description": "操作成功"
           },
-          "404": {
-            "description": "地图文件不存在"
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/map/{filename}": {
+      "get": {
+        "tags": [
+          "Map"
+        ],
+        "operationId": "download_map_file",
+        "parameters": [
+          {
+            "name": "filename",
+            "in": "path",
+            "description": "文件名",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/onvif/device-info": {
+      "post": {
+        "tags": [
+          "Media"
+        ],
+        "summary": "POST /api/onvif/device-info — 查询设备信息",
+        "operationId": "get_device_info",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/onvif/discover": {
+      "post": {
+        "tags": [
+          "Media"
+        ],
+        "summary": "POST /api/onvif/discover — WS-Discovery 搜索",
+        "operationId": "discover_onvif_devices",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/onvif/ptz": {
+      "post": {
+        "tags": [
+          "Media"
+        ],
+        "summary": "POST /api/onvif/ptz — PTZ 控制",
+        "operationId": "ptz_control",
+        "responses": {
+          "200": {
+            "description": "操作成功"
           },
           "500": {
             "description": "服务器内部错误"
@@ -2114,18 +3245,27 @@
     "/api/openapi/platforms/{id}/test": {
       "post": {
         "tags": [
-          "crate::routes::admin::openapi_platforms"
+          "OpenAPI"
         ],
         "operationId": "test_platform_connection",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
         "responses": {
           "200": {
-            "description": "Connection test result"
-          },
-          "404": {
-            "description": "Platform not found"
+            "description": "操作成功"
           },
           "500": {
-            "description": "Internal server error"
+            "description": "服务器内部错误"
           }
         }
       }
@@ -2639,6 +3779,137 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/ports/health": {
+      "get": {
+        "tags": [
+          "System"
+        ],
+        "summary": "GET /api/ports/health — 执行所有端口 TCP 主动健康检测",
+        "operationId": "get_port_health",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/ports/stats": {
+      "get": {
+        "tags": [
+          "System"
+        ],
+        "summary": "GET /api/ports/stats — 获取所有端口统计数据（无需认证，调试用途）",
+        "operationId": "get_port_stats",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/protocol/allocate-port": {
+      "post": {
+        "tags": [
+          "Protocol"
+        ],
+        "operationId": "allocate_port",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/protocol/detect": {
+      "get": {
+        "tags": [
+          "Protocol"
+        ],
+        "operationId": "protocol_version_detect",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/protocol/extensions": {
+      "get": {
+        "tags": [
+          "Protocol"
+        ],
+        "operationId": "get_extensions",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/protocol/jt808-diagnostic": {
+      "get": {
+        "tags": [
+          "Protocol"
+        ],
+        "summary": "获取JT808协议处理诊断报告 — 全部从真实数据源查询",
+        "operationId": "get_jt808_diagnostic_report",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/protocol/negotiate": {
+      "post": {
+        "tags": [
+          "Protocol"
+        ],
+        "operationId": "negotiate_protocol",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/protocol/versions": {
+      "get": {
+        "tags": [
+          "Protocol"
+        ],
+        "operationId": "get_supported_versions",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
           }
         }
       }
@@ -3358,26 +4629,88 @@
         }
       }
     },
+    "/api/rtmp/stats": {
+      "get": {
+        "tags": [
+          "Streaming"
+        ],
+        "summary": "获取 RTMP 统计信息",
+        "description": "GET /api/rtmp/stats",
+        "operationId": "get_rtmp_stats",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/rtsp/describe": {
+      "post": {
+        "tags": [
+          "Media"
+        ],
+        "summary": "POST /api/rtsp/describe — 连接 RTSP 获取 SDP",
+        "operationId": "rtsp_describe",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/service-bus/services": {
+      "get": {
+        "tags": [
+          "System"
+        ],
+        "summary": "服务总线中的服务列表",
+        "operationId": "service_bus_services",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/service-bus/status": {
+      "get": {
+        "tags": [
+          "System"
+        ],
+        "summary": "服务总线健康状态（无需认证，运维诊断用）",
+        "operationId": "service_bus_status",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
     "/api/services/status": {
       "get": {
         "tags": [
-          "crate::routes::system::services"
+          "System"
         ],
         "summary": "获取所有服务状态",
         "operationId": "get_services_status",
         "responses": {
           "200": {
-            "description": "All services status fetched successfully",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResponse"
-                }
-              }
-            }
+            "description": "操作成功"
           },
-          "401": {
-            "description": "Unauthorized"
+          "500": {
+            "description": "服务器内部错误"
           }
         }
       }
@@ -3570,37 +4903,15 @@
     "/api/settings/org-config": {
       "get": {
         "tags": [
-          "crate::routes::system::settings"
+          "System"
         ],
         "operationId": "get_org_config",
         "responses": {
           "200": {
-            "description": "Org config fetched successfully"
+            "description": "操作成功"
           },
-          "401": {
-            "description": "Unauthorized"
-          }
-        }
-      },
-      "put": {
-        "tags": [
-          "crate::routes::system::settings"
-        ],
-        "operationId": "update_org_config",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {}
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Org config updated successfully"
-          },
-          "401": {
-            "description": "Unauthorized"
+          "500": {
+            "description": "服务器内部错误"
           }
         }
       }
@@ -3620,6 +4931,42 @@
           },
           "403": {
             "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/sli/error-budget": {
+      "get": {
+        "tags": [
+          "SLI"
+        ],
+        "summary": "GET /api/sli/error-budget",
+        "description": "返回错误预算消耗详情",
+        "operationId": "get_error_budget",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/sli/status": {
+      "get": {
+        "tags": [
+          "SLI"
+        ],
+        "summary": "GET /api/sli/status",
+        "description": "返回所有 SLI 当前值 + SLO 达标状态",
+        "operationId": "get_sli_status",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
           }
         }
       }
@@ -3811,6 +5158,118 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/tracking/alarm-events": {
+      "get": {
+        "tags": [
+          "Tracking"
+        ],
+        "operationId": "get_alarm_events",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/tracking/load-analysis": {
+      "get": {
+        "tags": [
+          "Tracking"
+        ],
+        "operationId": "get_load_analysis",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/tracking/loading-positions": {
+      "get": {
+        "tags": [
+          "Tracking"
+        ],
+        "operationId": "get_loading_positions",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/tracking/loading-trips": {
+      "get": {
+        "tags": [
+          "Tracking"
+        ],
+        "operationId": "get_loading_trips",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/tracking/playback": {
+      "get": {
+        "tags": [
+          "Tracking"
+        ],
+        "operationId": "get_playback",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/tracking/track-data": {
+      "get": {
+        "tags": [
+          "Tracking"
+        ],
+        "operationId": "get_track_data",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/tracking/transport-jobs": {
+      "get": {
+        "tags": [
+          "Tracking"
+        ],
+        "operationId": "get_transport_jobs",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
           }
         }
       }
@@ -4099,6 +5558,196 @@
         }
       }
     },
+    "/api/v1/admin/protocol/cache/header-stats": {
+      "get": {
+        "tags": [
+          "Admin Protocol"
+        ],
+        "summary": "GET /api/admin/protocol/cache/header-stats",
+        "description": "返回 JT1078 帧头布局缓存 (HeaderLayoutCache) 的运行时统计，\n包括总调用次数、命中/未命中数、写入数、各类失效原因、命中率等，\n用于判断高并发下缓存是否达到预期命中率（目标：连续流≥99%）。",
+        "operationId": "get_jt1078_header_cache_stats",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/protocol/cache/header-stats/reset": {
+      "post": {
+        "tags": [
+          "Admin Protocol"
+        ],
+        "summary": "POST /api/admin/protocol/cache/header-stats/reset",
+        "description": "重置 JT1078 HeaderLayoutCache 的全局计数器（不清空缓存条目本身，\n仅重置 hits/misses/writes/invalidates 等计数），常用于：\n- 压测前清零以便统计\"压测窗口内\"的命中率\n- 排查问题后恢复基准线",
+        "operationId": "reset_jt1078_header_cache_stats",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/protocol/graceful-shutdown": {
+      "post": {
+        "tags": [
+          "Admin Protocol"
+        ],
+        "summary": "POST /api/admin/protocol/graceful-shutdown",
+        "description": "执行协议网关优雅关闭：\n1. 保存连接快照到 Redis\n2. 向所有已连接设备发送 RST 信令（预留）\n3. 关闭监听端口（当前版本通过停止线程实现）\n\n注意：当前版本中协议线程运行在 std::thread（无取消机制），\n优雅关闭通过终止进程来完成。此处主要保存快照状态。",
+        "operationId": "graceful_shutdown",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/protocol/restart": {
+      "post": {
+        "tags": [
+          "Admin Protocol"
+        ],
+        "summary": "POST /api/admin/protocol/restart",
+        "description": "触发协议网关软重启。\n\n当前实现：保存快照 → 通知调用方重启进程。\n完整的线程级热重启需要网关线程使用 CancellationToken 机制，\n计划在 v3.1 实现（当前使用 NSSM 进程重启作为兜底）。",
+        "operationId": "restart_gateway",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/protocol/snapshot/load": {
+      "post": {
+        "tags": [
+          "Admin Protocol"
+        ],
+        "summary": "POST /api/admin/protocol/snapshot/load",
+        "description": "手动从 Redis 加载连接快照到 DeviceConnectionManager",
+        "operationId": "load_snapshot_manual",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/protocol/snapshot/save": {
+      "post": {
+        "tags": [
+          "Admin Protocol"
+        ],
+        "summary": "POST /api/admin/protocol/snapshot/save",
+        "description": "手动触发连接快照保存",
+        "operationId": "save_snapshot_manual",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/protocol/status": {
+      "get": {
+        "tags": [
+          "Admin Protocol"
+        ],
+        "summary": "GET /api/admin/protocol/status",
+        "description": "返回 JT808/JT1078 完整运行状态",
+        "operationId": "get_protocol_status",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/protocol/video/health": {
+      "get": {
+        "tags": [
+          "Admin Protocol"
+        ],
+        "summary": "GET /api/admin/protocol/video/health",
+        "description": "返回最新一轮视频健康检查报告",
+        "operationId": "get_video_health",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/rate-limiter/config": {
+      "get": {
+        "tags": [
+          "System"
+        ],
+        "operationId": "get_current_config",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "System"
+        ],
+        "operationId": "update_config",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/rate-limiter/config/reset": {
+      "post": {
+        "tags": [
+          "System"
+        ],
+        "operationId": "reset_config",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
     "/api/v1/alarms": {
       "get": {
         "tags": [
@@ -4348,6 +5997,674 @@
         }
       }
     },
+    "/api/v1/alerts": {
+      "get": {
+        "tags": [
+          "Alerts"
+        ],
+        "operationId": "get_alerts",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/alerts/batch-process": {
+      "put": {
+        "tags": [
+          "Alerts"
+        ],
+        "operationId": "batch_process",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/alerts/quick-process": {
+      "get": {
+        "tags": [
+          "Alerts"
+        ],
+        "operationId": "get_quick_process",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/alerts/quick-process/{alert_type}": {
+      "put": {
+        "tags": [
+          "Alerts"
+        ],
+        "operationId": "quick_process_by_type",
+        "parameters": [
+          {
+            "name": "alert_type",
+            "in": "path",
+            "description": "报警类型",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/alerts/stats": {
+      "get": {
+        "tags": [
+          "Alerts"
+        ],
+        "operationId": "get_alert_stats",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/alerts/trend": {
+      "get": {
+        "tags": [
+          "Alerts"
+        ],
+        "operationId": "get_alert_trend",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/alerts/types": {
+      "get": {
+        "tags": [
+          "Alerts"
+        ],
+        "operationId": "get_alert_types",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/alerts/{id}/process": {
+      "put": {
+        "tags": [
+          "Alerts"
+        ],
+        "operationId": "process_alert",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/api/blockchain/connect": {
+      "post": {
+        "tags": [
+          "Blockchain"
+        ],
+        "summary": "连接到区块链网络",
+        "operationId": "connect",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/api/blockchain/disconnect": {
+      "post": {
+        "tags": [
+          "Blockchain"
+        ],
+        "summary": "断开与区块链网络的连接",
+        "operationId": "disconnect",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/api/blockchain/transactions": {
+      "get": {
+        "tags": [
+          "Blockchain"
+        ],
+        "summary": "获取所有交易",
+        "operationId": "get_all_transactions",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Blockchain"
+        ],
+        "summary": "提交交易",
+        "operationId": "submit_transaction",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/api/blockchain/transactions/{transaction_id}": {
+      "get": {
+        "tags": [
+          "Blockchain"
+        ],
+        "summary": "获取交易",
+        "operationId": "get_transaction",
+        "parameters": [
+          {
+            "name": "transaction_id",
+            "in": "path",
+            "description": "交易ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/api/blockchain/verify/data": {
+      "post": {
+        "tags": [
+          "Blockchain"
+        ],
+        "summary": "验证数据",
+        "operationId": "verify_data",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/api/blockchain/verify/transaction": {
+      "post": {
+        "tags": [
+          "Blockchain"
+        ],
+        "summary": "验证交易",
+        "operationId": "verify_transaction",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/api/disaster-recovery/backups": {
+      "get": {
+        "tags": [
+          "Disaster Recovery"
+        ],
+        "summary": "获取备份列表",
+        "operationId": "get_backups",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Disaster Recovery"
+        ],
+        "summary": "创建备份",
+        "operationId": "create_backup",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/api/disaster-recovery/backups/{backup_id}": {
+      "get": {
+        "tags": [
+          "Disaster Recovery"
+        ],
+        "summary": "获取单个备份",
+        "operationId": "get_backup",
+        "parameters": [
+          {
+            "name": "backup_id",
+            "in": "path",
+            "description": "备份ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/api/disaster-recovery/consistency": {
+      "get": {
+        "tags": [
+          "Disaster Recovery"
+        ],
+        "summary": "检查一致性",
+        "operationId": "check_consistency",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/api/disaster-recovery/failover": {
+      "post": {
+        "tags": [
+          "Disaster Recovery"
+        ],
+        "summary": "触发故障转移",
+        "operationId": "trigger_failover",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/api/disaster-recovery/status": {
+      "get": {
+        "tags": [
+          "Disaster Recovery"
+        ],
+        "summary": "获取灾备恢复状态",
+        "operationId": "get_status",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/api/edge/devices": {
+      "get": {
+        "tags": [
+          "Edge"
+        ],
+        "summary": "获取所有设备",
+        "operationId": "get_all_devices",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Edge"
+        ],
+        "summary": "注册设备",
+        "operationId": "register_device",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/api/edge/devices/{terminal_no}/status": {
+      "put": {
+        "tags": [
+          "Edge"
+        ],
+        "summary": "更新设备状态",
+        "operationId": "update_device_status",
+        "parameters": [
+          {
+            "name": "terminal_no",
+            "in": "path",
+            "description": "终端编号",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/api/edge/tasks": {
+      "get": {
+        "tags": [
+          "Edge"
+        ],
+        "summary": "获取所有任务",
+        "operationId": "get_all_tasks",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Edge"
+        ],
+        "summary": "提交任务",
+        "operationId": "submit_task",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/api/edge/tasks/{task_id}/result": {
+      "get": {
+        "tags": [
+          "Edge"
+        ],
+        "summary": "获取任务结果",
+        "operationId": "get_task_result",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "description": "任务ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/api/edge/tasks/{task_id}/status": {
+      "get": {
+        "tags": [
+          "Edge"
+        ],
+        "summary": "获取任务状态",
+        "operationId": "get_task_status",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "description": "任务ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/api/ml/models": {
+      "get": {
+        "tags": [
+          "ML"
+        ],
+        "summary": "获取所有模型信息",
+        "operationId": "get_all_models",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/api/ml/models/{model_type}": {
+      "get": {
+        "tags": [
+          "ML"
+        ],
+        "summary": "获取模型信息",
+        "operationId": "get_model_info",
+        "parameters": [
+          {
+            "name": "model_type",
+            "in": "path",
+            "description": "模型类型",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/api/ml/predict": {
+      "post": {
+        "tags": [
+          "ML"
+        ],
+        "summary": "进行预测",
+        "operationId": "predict",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/api/ml/train": {
+      "post": {
+        "tags": [
+          "ML"
+        ],
+        "summary": "训练模型",
+        "operationId": "train",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/areas": {
+      "get": {
+        "tags": [
+          "Reports"
+        ],
+        "summary": "GET /api/areas — 区域列表（来源: vehicles.operation_area 去重）",
+        "operationId": "get_areas",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/benchmark/http": {
+      "post": {
+        "tags": [
+          "Benchmark"
+        ],
+        "summary": "执行 HTTP 基准测试（需认证，仅管理员可操作）",
+        "operationId": "run_http_benchmark",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/benchmark/jt1078": {
+      "post": {
+        "tags": [
+          "Benchmark"
+        ],
+        "summary": "执行 JT1078 流量模拟（需认证，仅管理员可操作）",
+        "operationId": "run_jt1078_simulation",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
     "/api/v1/cache/devices/{terminal_no}/clear": {
       "post": {
         "tags": [
@@ -4503,6 +6820,1395 @@
           },
           "500": {
             "description": "服务器错误"
+          }
+        }
+      }
+    },
+    "/api/v1/cache/stats": {
+      "get": {
+        "tags": [
+          "Cache"
+        ],
+        "summary": "获取缓存统计信息（需认证，仅管理员可操作）",
+        "operationId": "get_cache_stats",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/dashboard/dynamics": {
+      "get": {
+        "tags": [
+          "Dashboard"
+        ],
+        "summary": "获取仪表盘最新动态",
+        "operationId": "get_dashboard_dynamics",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/dashboard/stats": {
+      "get": {
+        "tags": [
+          "Dashboard"
+        ],
+        "summary": "获取仪表盘统计数据",
+        "description": "[Phase3-A1] Redis 缓存 TTL=10s，写侧事务提交后主动失效",
+        "operationId": "get_dashboard_stats",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/dashboard/tasks": {
+      "get": {
+        "tags": [
+          "Dashboard"
+        ],
+        "summary": "获取仪表盘待处理事项",
+        "operationId": "get_dashboard_tasks",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/dispatch/commands": {
+      "post": {
+        "tags": [
+          "Dispatch"
+        ],
+        "summary": "发送调度指令",
+        "operationId": "send_command",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/dispatch/commands/{id}": {
+      "get": {
+        "tags": [
+          "Dispatch"
+        ],
+        "summary": "获取指令状态",
+        "operationId": "get_command_status",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/dispatch/devices": {
+      "get": {
+        "tags": [
+          "Dispatch"
+        ],
+        "summary": "获取所有在线设备",
+        "operationId": "get_devices",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/dispatch/groups": {
+      "get": {
+        "tags": [
+          "Dispatch"
+        ],
+        "summary": "获取调度组列表",
+        "operationId": "get_groups",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/events": {
+      "get": {
+        "tags": [
+          "Device"
+        ],
+        "summary": "获取事件查询数据（从 alerts 表查询报警/事件记录）",
+        "operationId": "get_events",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/feature-flags": {
+      "get": {
+        "tags": [
+          "Feature Flags"
+        ],
+        "summary": "获取所有特性标志",
+        "operationId": "get_all_flags",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Feature Flags"
+        ],
+        "summary": "创建特性标志",
+        "operationId": "create_flag",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/feature-flags/check/{name}": {
+      "get": {
+        "tags": [
+          "Feature Flags"
+        ],
+        "summary": "检查特性标志是否启用",
+        "operationId": "check_flag",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "名称",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/feature-flags/{name}": {
+      "get": {
+        "tags": [
+          "Feature Flags"
+        ],
+        "summary": "获取单个特性标志",
+        "operationId": "get_flag",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "名称",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Feature Flags"
+        ],
+        "summary": "更新特性标志",
+        "operationId": "update_flag",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "名称",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Feature Flags"
+        ],
+        "summary": "删除特性标志",
+        "operationId": "delete_flag",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "名称",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/group-templates": {
+      "get": {
+        "tags": [
+          "Organization"
+        ],
+        "summary": "Get all group templates",
+        "operationId": "get_templates",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Organization"
+        ],
+        "summary": "Create new group template",
+        "operationId": "create_template",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/group-templates/{template_id}": {
+      "get": {
+        "tags": [
+          "Organization"
+        ],
+        "summary": "Get single group template",
+        "operationId": "get_template",
+        "parameters": [
+          {
+            "name": "template_id",
+            "in": "path",
+            "description": "模板ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Organization"
+        ],
+        "summary": "Update group template",
+        "operationId": "update_template",
+        "parameters": [
+          {
+            "name": "template_id",
+            "in": "path",
+            "description": "模板ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Organization"
+        ],
+        "summary": "Delete group template",
+        "operationId": "delete_template",
+        "parameters": [
+          {
+            "name": "template_id",
+            "in": "path",
+            "description": "模板ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/group-templates/{template_id}/apply": {
+      "post": {
+        "tags": [
+          "Organization"
+        ],
+        "summary": "Apply template to organizations",
+        "operationId": "apply_template_to_orgs",
+        "parameters": [
+          {
+            "name": "template_id",
+            "in": "path",
+            "description": "模板ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/group-templates/{template_id}/config": {
+      "put": {
+        "tags": [
+          "Organization"
+        ],
+        "summary": "Update template configuration",
+        "operationId": "update_template_config",
+        "parameters": [
+          {
+            "name": "template_id",
+            "in": "path",
+            "description": "模板ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/jobs": {
+      "get": {
+        "tags": [
+          "Jobs"
+        ],
+        "summary": "获取车辆作业数据（从 orders / logistics_tracks 表查询）",
+        "operationId": "get_jobs",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/jt1078/device/register": {
+      "post": {
+        "tags": [
+          "JT1078"
+        ],
+        "summary": "注册设备",
+        "description": "POST /api/v1/jt1078/device/register",
+        "operationId": "register_device",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/jt1078/device/{sim_number}": {
+      "get": {
+        "tags": [
+          "JT1078"
+        ],
+        "summary": "获取设备详情",
+        "description": "GET /api/v1/jt1078/device/{sim_number}",
+        "operationId": "get_device",
+        "parameters": [
+          {
+            "name": "sim_number",
+            "in": "path",
+            "description": "SIM卡号",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/jt1078/device/{sim_number}/heartbeat": {
+      "post": {
+        "tags": [
+          "JT1078"
+        ],
+        "summary": "更新设备状态（心跳）",
+        "description": "POST /api/v1/jt1078/device/{sim_number}/heartbeat",
+        "operationId": "device_heartbeat",
+        "parameters": [
+          {
+            "name": "sim_number",
+            "in": "path",
+            "description": "SIM卡号",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/jt1078/devices": {
+      "get": {
+        "tags": [
+          "JT1078"
+        ],
+        "summary": "查询设备列表",
+        "description": "GET /api/v1/jt1078/devices",
+        "operationId": "list_devices",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/jt1078/login": {
+      "post": {
+        "tags": [
+          "JT1078"
+        ],
+        "summary": "设备登录",
+        "description": "POST /api/v1/jt1078/login",
+        "operationId": "device_login",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/jt1078/statistics": {
+      "get": {
+        "tags": [
+          "JT1078"
+        ],
+        "summary": "获取设备统计",
+        "description": "GET /api/v1/jt1078/statistics",
+        "operationId": "get_statistics",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/jt1078/stream/query": {
+      "get": {
+        "tags": [
+          "JT1078"
+        ],
+        "summary": "查询推流参数",
+        "description": "GET /api/v1/jt1078/stream/query?sim={sim}&channel={channel}\n兼容旧接口：/jtt-cam-query-by-bg.do",
+        "operationId": "query_stream_params",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/location/fences": {
+      "get": {
+        "tags": [
+          "Location"
+        ],
+        "operationId": "get_fences",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Location"
+        ],
+        "operationId": "create_fence",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/location/fences/{id}": {
+      "put": {
+        "tags": [
+          "Location"
+        ],
+        "operationId": "update_fence",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Location"
+        ],
+        "operationId": "delete_fence",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/location/places": {
+      "get": {
+        "tags": [
+          "Location"
+        ],
+        "operationId": "get_places",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Location"
+        ],
+        "operationId": "create_place",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/location/places/{id}": {
+      "put": {
+        "tags": [
+          "Location"
+        ],
+        "operationId": "update_place",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Location"
+        ],
+        "operationId": "delete_place",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/location/positions": {
+      "get": {
+        "tags": [
+          "Location"
+        ],
+        "operationId": "get_positions",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Location"
+        ],
+        "operationId": "create_position",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/location/positions/{id}": {
+      "put": {
+        "tags": [
+          "Location"
+        ],
+        "operationId": "update_position",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Location"
+        ],
+        "operationId": "delete_position",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/location/routes": {
+      "get": {
+        "tags": [
+          "Location"
+        ],
+        "operationId": "get_routes",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Location"
+        ],
+        "operationId": "create_route",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/location/routes/{id}": {
+      "put": {
+        "tags": [
+          "Location"
+        ],
+        "operationId": "update_route",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Location"
+        ],
+        "operationId": "delete_route",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/reports/area-statistics": {
+      "get": {
+        "tags": [
+          "Reports"
+        ],
+        "summary": "GET /api/reports/area-statistics — 按运营区域聚合车辆数与 GPS 活跃度",
+        "operationId": "get_area_statistics",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/reports/file-records": {
+      "get": {
+        "tags": [
+          "Reports"
+        ],
+        "summary": "GET /api/reports/file-records — 文件记录（采集链路未接入，返回空列表）",
+        "operationId": "get_file_records",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/reports/file-records/export": {
+      "get": {
+        "tags": [
+          "Reports"
+        ],
+        "summary": "GET /api/reports/file-records/export — CSV 导出（仅表头）",
+        "operationId": "export_file_records",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/reports/fleet-job": {
+      "get": {
+        "tags": [
+          "Reports"
+        ],
+        "summary": "车队作业报表（转发到 get_job_report_stub，同 handler 多契约路径）",
+        "operationId": "get_fleet_job_report",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/reports/fuel-consumption": {
+      "get": {
+        "tags": [
+          "Reports"
+        ],
+        "summary": "GET /api/reports/fuel-consumption — 油耗报表（油位数据源未接入）",
+        "operationId": "get_fuel_consumption_report",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/reports/loading-job": {
+      "get": {
+        "tags": [
+          "Reports"
+        ],
+        "summary": "装载作业报表（转发到 get_job_report_stub，同 handler 多契约路径）",
+        "operationId": "get_loading_job_report",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/reports/overload": {
+      "get": {
+        "tags": [
+          "Reports"
+        ],
+        "summary": "GET /api/reports/overload — 超载记录（weighing_data.net_weight 超过车辆核定载重）",
+        "operationId": "get_overload_report",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/reports/speeding": {
+      "get": {
+        "tags": [
+          "Reports"
+        ],
+        "summary": "GET /api/reports/speeding — 超速记录（vehicle_gps_history.speed 超过阈值）",
+        "operationId": "get_speeding_report",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/reports/transport-job": {
+      "get": {
+        "tags": [
+          "Reports"
+        ],
+        "summary": "运输作业报表（转发到 get_job_report_stub，同 handler 多契约路径）",
+        "operationId": "get_transport_job_report",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/reports/unloading-job": {
+      "get": {
+        "tags": [
+          "Reports"
+        ],
+        "summary": "卸载作业报表（转发到 get_job_report_stub，同 handler 多契约路径）",
+        "operationId": "get_unloading_job_report",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/reports/vehicle-job": {
+      "get": {
+        "tags": [
+          "Reports"
+        ],
+        "summary": "作业类报表统一空实现（vehicle-job/loading-job/unloading-job/transport-job/fleet-job）",
+        "operationId": "get_job_report_stub",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/reports/vehicle-operation": {
+      "get": {
+        "tags": [
+          "Reports"
+        ],
+        "summary": "GET /api/reports/vehicle-operation — 车辆运营报表",
+        "description": "基于 vehicle_gps_history 聚合：活跃天数/上报点数/最高速度/平均速度",
+        "operationId": "get_vehicle_operation_report",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/reports/vehicle-operation/export": {
+      "get": {
+        "tags": [
+          "Reports"
+        ],
+        "summary": "GET /api/reports/vehicle-operation/export — CSV 导出",
+        "operationId": "export_vehicle_operation_report",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/schedules": {
+      "get": {
+        "tags": [
+          "Schedules"
+        ],
+        "summary": "GET /api/schedules — 排班列表（关联司机姓名与车牌）",
+        "operationId": "get_schedules",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Schedules"
+        ],
+        "summary": "POST /api/schedules — 创建排班",
+        "operationId": "create_schedule",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/schedules/{schedule_id}": {
+      "put": {
+        "tags": [
+          "Schedules"
+        ],
+        "summary": "PUT /api/schedules/{schedule_id} — 更新排班（仅更新提供的字段）",
+        "operationId": "update_schedule",
+        "parameters": [
+          {
+            "name": "schedule_id",
+            "in": "path",
+            "description": "排班ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Schedules"
+        ],
+        "summary": "DELETE /api/schedules/{schedule_id} — 删除排班",
+        "operationId": "delete_schedule",
+        "parameters": [
+          {
+            "name": "schedule_id",
+            "in": "path",
+            "description": "排班ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/security/elkeid-alert": {
+      "post": {
+        "tags": [
+          "Security"
+        ],
+        "operationId": "receive_elkeid_alert",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/security/stats": {
+      "get": {
+        "tags": [
+          "Security"
+        ],
+        "operationId": "get_security_stats",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/selfheal/config": {
+      "put": {
+        "tags": [
+          "SelfHeal"
+        ],
+        "summary": "PUT /api/selfheal/config — 动态更新配置",
+        "operationId": "update_self_heal_config",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/selfheal/recover": {
+      "post": {
+        "tags": [
+          "SelfHeal"
+        ],
+        "summary": "POST /api/selfheal/recover — 手动触发自愈",
+        "operationId": "trigger_manual_recovery",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/selfheal/status": {
+      "get": {
+        "tags": [
+          "SelfHeal"
+        ],
+        "summary": "GET /api/selfheal/status — 获取自愈引擎状态",
+        "operationId": "get_self_heal_status",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/selfheal/watchdog/status": {
+      "get": {
+        "tags": [
+          "SelfHeal"
+        ],
+        "summary": "GET /api/selfheal/watchdog/status — 获取进程守护状态",
+        "operationId": "get_watchdog_status",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
           }
         }
       }
@@ -4703,6 +8409,335 @@
           },
           "500": {
             "description": "服务器错误"
+          }
+        }
+      }
+    },
+    "/api/v1/settings/org-config": {
+      "put": {
+        "tags": [
+          "System"
+        ],
+        "operationId": "update_org_config",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/statistics": {
+      "get": {
+        "tags": [
+          "Statistics"
+        ],
+        "summary": "获取仪表盘聚合统计（DataVisualization.vue 前端接口）",
+        "description": "[Phase3-A2] Redis 缓存 TTL=60s",
+        "operationId": "get_dashboard_statistics",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/statistics/alarm-stats": {
+      "get": {
+        "tags": [
+          "Statistics"
+        ],
+        "summary": "报警统计：按报警类型分组计数，支持时间区间与类型过滤",
+        "operationId": "get_alarm_statistics",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/statistics/export": {
+      "post": {
+        "tags": [
+          "Statistics"
+        ],
+        "summary": "导出统计报表（CSV）",
+        "operationId": "export_statistics",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/statistics/fuel-stats": {
+      "get": {
+        "tags": [
+          "Statistics"
+        ],
+        "summary": "油耗统计：油位/加油数据源尚未接入，返回空序列并注明原因",
+        "operationId": "get_fuel_statistics",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/statistics/hourly-trend": {
+      "get": {
+        "tags": [
+          "Statistics"
+        ],
+        "summary": "24 小时报警趋势（按小时分桶；在线数无历史快照口径，恒为 0）",
+        "operationId": "get_hourly_trend_statistics",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/statistics/mileage-stats": {
+      "get": {
+        "tags": [
+          "Statistics"
+        ],
+        "summary": "里程统计：基于 vehicle_gps_history 相邻点位球面距离（haversine）累加",
+        "operationId": "get_mileage_statistics",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/statistics/sensor-trend": {
+      "get": {
+        "tags": [
+          "Statistics"
+        ],
+        "summary": "传感器趋势",
+        "description": "当前 schema 无独立传感器数据表，按诚实原则返回空序列并注明原因，\n前端图表将渲染为空状态而非误导性的假数据",
+        "operationId": "get_sensor_trend_statistics",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/statistics/transport": {
+      "get": {
+        "tags": [
+          "Statistics"
+        ],
+        "summary": "获取运输统计数据（从 orders 表查询真实统计数据）",
+        "operationId": "get_transport_statistics",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/statistics/vehicle-groups": {
+      "get": {
+        "tags": [
+          "Statistics"
+        ],
+        "summary": "车辆分组统计",
+        "description": "注: 当前 schema 中 vehicle_groups 无成员关联表，vehicle_count 暂为 0，\n待成员表落地后补充真实值",
+        "operationId": "get_vehicle_group_statistics",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/statistics/vehicle-status": {
+      "get": {
+        "tags": [
+          "Statistics"
+        ],
+        "summary": "车辆状态分布（在线口径: GPS 心跳新鲜度 < 60s，与全局统一口径一致）",
+        "operationId": "get_vehicle_status_statistics",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/statistics/vehicle-types": {
+      "get": {
+        "tags": [
+          "Statistics"
+        ],
+        "summary": "车辆类型分布",
+        "operationId": "get_vehicle_type_statistics",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/sync/cancel/{sync_id}": {
+      "post": {
+        "tags": [
+          "Sync"
+        ],
+        "summary": "取消同步任务",
+        "operationId": "cancel_sync",
+        "parameters": [
+          {
+            "name": "sync_id",
+            "in": "path",
+            "description": "同步任务ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/sync/execute": {
+      "post": {
+        "tags": [
+          "Sync"
+        ],
+        "summary": "执行数据同步",
+        "operationId": "execute_sync",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyncRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/sync/history": {
+      "get": {
+        "tags": [
+          "Sync"
+        ],
+        "summary": "获取同步历史",
+        "operationId": "get_sync_history",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Sync"
+        ],
+        "summary": "清理同步历史",
+        "operationId": "clean_sync_history",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/sync/status/{sync_id}": {
+      "get": {
+        "tags": [
+          "Sync"
+        ],
+        "summary": "获取同步状态",
+        "operationId": "get_sync_status",
+        "parameters": [
+          {
+            "name": "sync_id",
+            "in": "path",
+            "description": "同步任务ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
           }
         }
       }
@@ -4985,6 +9020,138 @@
         }
       }
     },
+    "/api/v1/vehicles/{vehicle_id}/terminals": {
+      "get": {
+        "tags": [
+          "Vehicles"
+        ],
+        "summary": "获取某车辆的所有终端列表",
+        "operationId": "get_vehicle_terminals",
+        "parameters": [
+          {
+            "name": "vehicle_id",
+            "in": "path",
+            "description": "车辆ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Vehicles"
+        ],
+        "summary": "为车辆添加终端",
+        "operationId": "add_vehicle_terminal",
+        "parameters": [
+          {
+            "name": "vehicle_id",
+            "in": "path",
+            "description": "车辆ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/v1/vehicles/{vehicle_id}/terminals/{terminal_id}": {
+      "put": {
+        "tags": [
+          "Vehicles"
+        ],
+        "summary": "更新终端信息",
+        "operationId": "update_vehicle_terminal",
+        "parameters": [
+          {
+            "name": "vehicle_id",
+            "in": "path",
+            "description": "车辆ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "terminal_id",
+            "in": "path",
+            "description": "终端ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Vehicles"
+        ],
+        "summary": "删除终端",
+        "operationId": "delete_vehicle_terminal",
+        "parameters": [
+          {
+            "name": "vehicle_id",
+            "in": "path",
+            "description": "车辆ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "terminal_id",
+            "in": "path",
+            "description": "终端ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
     "/api/vehicle-groups": {
       "get": {
         "tags": [
@@ -5235,6 +9402,379 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/video/connected-devices": {
+      "get": {
+        "tags": [
+          "Video"
+        ],
+        "summary": "获取所有已连接设备列表",
+        "operationId": "get_connected_devices",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/video/diagnose-streams": {
+      "get": {
+        "tags": [
+          "Video"
+        ],
+        "summary": "诊断 MediaHub 和 VideoStreamManager 中的实际流状态",
+        "operationId": "diagnose_streams",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/video/diagnose/{input}": {
+      "get": {
+        "tags": [
+          "Video"
+        ],
+        "summary": "视频链路诊断端点 — 逐段排查车辆→终端→连接→视频的完整路径",
+        "operationId": "diagnose_video",
+        "parameters": [
+          {
+            "name": "input",
+            "in": "path",
+            "description": "诊断输入",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/video/encryption/keys": {
+      "post": {
+        "tags": [
+          "Video"
+        ],
+        "summary": "添加加密密钥",
+        "operationId": "add_encryption_key",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/video/encryption/keys/{key_id}/activate": {
+      "post": {
+        "tags": [
+          "Video"
+        ],
+        "summary": "激活指定的加密密钥",
+        "operationId": "activate_encryption_key",
+        "parameters": [
+          {
+            "name": "key_id",
+            "in": "path",
+            "description": "密钥ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/video/encryption/stats": {
+      "get": {
+        "tags": [
+          "Video"
+        ],
+        "summary": "获取加密统计",
+        "operationId": "get_encryption_stats",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/video/ip-mapping": {
+      "get": {
+        "tags": [
+          "Video"
+        ],
+        "summary": "获取 IP→phone 映射表",
+        "operationId": "get_ip_mapping",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/video/metrics": {
+      "get": {
+        "tags": [
+          "Video"
+        ],
+        "summary": "GET /api/video/metrics - 视频流连接级指标（活跃流数/订阅者数）",
+        "operationId": "get_stream_metrics",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/video/playback": {
+      "post": {
+        "tags": [
+          "Video"
+        ],
+        "summary": "启动历史视频回放 — 发送 JT808 0x9201 指令到终端（JT/T 1078-2016 §5.6）",
+        "operationId": "playback_stream",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/video/playback/{stream_id}/control": {
+      "post": {
+        "tags": [
+          "Video"
+        ],
+        "summary": "控制回放（暂停/恢复/停止/倍速/拖动）",
+        "operationId": "control_playback",
+        "parameters": [
+          {
+            "name": "stream_id",
+            "in": "path",
+            "description": "流ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/video/qos/frame-drop-stats": {
+      "get": {
+        "tags": [
+          "Video"
+        ],
+        "summary": "获取自适应丢帧统计（从 MediaHub 聚合）",
+        "operationId": "get_frame_drop_stats",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/video/qos/gcc-status": {
+      "get": {
+        "tags": [
+          "Video"
+        ],
+        "summary": "获取 GCC 拥塞控制状态（从 MediaHub 聚合真实数据）",
+        "operationId": "get_gcc_status",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/video/qos/multicore-info": {
+      "get": {
+        "tags": [
+          "Video"
+        ],
+        "summary": "获取多核 UDP 服务器信息",
+        "operationId": "get_multicore_info",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/video/quality-stats": {
+      "get": {
+        "tags": [
+          "Video"
+        ],
+        "summary": "[视频质量监控] 获取所有流的质量统计",
+        "description": "GET /api/video/quality-stats",
+        "operationId": "get_quality_stats",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/video/streams": {
+      "get": {
+        "tags": [
+          "Video"
+        ],
+        "summary": "列出所有视频流（含 GPS 在线状态 + 组织树）",
+        "operationId": "list_streams",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/video/streams/debug/{terminal_no}": {
+      "get": {
+        "tags": [
+          "Video"
+        ],
+        "summary": "调试video_streams表",
+        "operationId": "debug_video_streams",
+        "parameters": [
+          {
+            "name": "terminal_no",
+            "in": "path",
+            "description": "终端编号",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/video/streams/{stream_id}": {
+      "get": {
+        "tags": [
+          "Video"
+        ],
+        "summary": "获取视频流信息",
+        "operationId": "get_stream_info",
+        "parameters": [
+          {
+            "name": "stream_id",
+            "in": "path",
+            "description": "流ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/api/video/streams/{stream_id}/play": {
+      "get": {
+        "tags": [
+          "Video"
+        ],
+        "summary": "播放视频流 — 注册流并下发 JT808 0x9101 指令请求终端推流，返回播放 URL",
+        "operationId": "play_stream",
+        "parameters": [
+          {
+            "name": "stream_id",
+            "in": "path",
+            "description": "流ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
           }
         }
       }
@@ -5727,6 +10267,50 @@
         }
       }
     },
+    "/assets/{path}": {
+      "get": {
+        "tags": [
+          "Static"
+        ],
+        "operationId": "serve_static_asset",
+        "parameters": [
+          {
+            "name": "path",
+            "in": "path",
+            "description": "路径",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/audit/logs": {
+      "get": {
+        "tags": [
+          "Audit"
+        ],
+        "summary": "GET /api/audit/logs - 查询审计日志（DDD重构版）",
+        "operationId": "get_audit_logs",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
     "/bff/realtime/subscribe": {
       "post": {
         "tags": [
@@ -5757,6 +10341,183 @@
         }
       }
     },
+    "/clean/vehicles": {
+      "get": {
+        "tags": [
+          "Vehicles"
+        ],
+        "operationId": "get_clean_vehicles",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Vehicles"
+        ],
+        "operationId": "create_clean_vehicle",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/favicon.ico": {
+      "get": {
+        "tags": [
+          "Static"
+        ],
+        "summary": "favicon.ico 兼容入口（转发到 serve_favicon，同 handler 多契约路径）",
+        "operationId": "serve_favicon_ico",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/favicon.svg": {
+      "get": {
+        "tags": [
+          "Static"
+        ],
+        "operationId": "serve_favicon",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/hls/{stream_id}/index.m3u8": {
+      "get": {
+        "tags": [
+          "Streaming"
+        ],
+        "summary": "获取M3U8播放列表",
+        "description": "GET /{stream_id}/index.m3u8 （配置在 /hls scope 下，实际路径为 /hls/{stream_id}/index.m3u8）",
+        "operationId": "get_hls_playlist",
+        "parameters": [
+          {
+            "name": "stream_id",
+            "in": "path",
+            "description": "流ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "M3U8 播放列表"
+          },
+          "404": {
+            "description": "流不存在或密钥错误"
+          }
+        }
+      }
+    },
+    "/hls/{stream_id}/{segment}": {
+      "get": {
+        "tags": [
+          "Streaming"
+        ],
+        "summary": "获取TS分片",
+        "description": "GET /{stream_id}/{segment} （配置在 /hls scope 下，实际路径为 /hls/{stream_id}/{segment}）",
+        "operationId": "get_hls_segment",
+        "parameters": [
+          {
+            "name": "stream_id",
+            "in": "path",
+            "description": "流ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "segment",
+            "in": "path",
+            "description": "TS 分片名",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "TS 分片数据"
+          },
+          "404": {
+            "description": "分片不存在"
+          }
+        }
+      }
+    },
+    "/jtt-cam-query-by-bg.do": {
+      "get": {
+        "tags": [
+          "JT1078"
+        ],
+        "summary": "兼容旧版接口",
+        "description": "GET /jtt-cam-query-by-bg.do",
+        "operationId": "legacy_query_stream_params",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/live/{stream_id}.flv": {
+      "get": {
+        "tags": [
+          "Streaming"
+        ],
+        "summary": "HTTP-FLV播放端点",
+        "description": "GET /{stream_id}.flv （配置在 /live scope 下，实际路径为 /live/{stream_id}.flv）\n\nCORS 说明：全局 CORS 中间件已处理跨域，此处不再手动设置 Access-Control-Allow-Origin\n之前手动设置 \"*\" 会与全局白名单模式冲突，导致浏览器在某些情况下拒绝请求",
+        "operationId": "play_flv",
+        "parameters": [
+          {
+            "name": "stream_id",
+            "in": "path",
+            "description": "流ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "FLV 视频流"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
     "/metrics": {
       "get": {
         "tags": [
@@ -5768,6 +10529,73 @@
         "responses": {
           "200": {
             "description": "Prometheus metrics"
+          }
+        }
+      }
+    },
+    "/monitoring/status": {
+      "get": {
+        "tags": [
+          "Monitoring"
+        ],
+        "summary": "GET /api/monitoring/status - 获取系统状态",
+        "operationId": "get_system_status",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/monitoring/switching/history": {
+      "get": {
+        "tags": [
+          "Monitoring"
+        ],
+        "summary": "GET /api/monitoring/switching/history - 获取切换历史",
+        "operationId": "get_switching_history",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/monitoring/switching/manual": {
+      "post": {
+        "tags": [
+          "Monitoring"
+        ],
+        "operationId": "manual_switch",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/monitoring/switching/recommendation": {
+      "get": {
+        "tags": [
+          "Monitoring"
+        ],
+        "summary": "GET /api/monitoring/switching/recommendation - 获取切换建议",
+        "operationId": "get_switching_recommendation",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
           }
         }
       }
@@ -6274,6 +11102,34 @@
         }
       }
     },
+    "/osm-tiles/{path}": {
+      "get": {
+        "tags": [
+          "Static"
+        ],
+        "summary": "代理OSM瓦片请求 → OpenStreetMap（HTTPS+HTTP双试）",
+        "operationId": "proxy_osm_tile",
+        "parameters": [
+          {
+            "name": "path",
+            "in": "path",
+            "description": "路径",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
     "/statistics/custom": {
       "get": {
         "tags": [
@@ -6424,185 +11280,30 @@
         }
       }
     },
-    "/sync/cancel/{sync_id}": {
-      "post": {
-        "tags": [
-          "crate::routes::sync"
-        ],
-        "summary": "取消同步任务",
-        "operationId": "cancel_sync",
-        "responses": {
-          "200": {
-            "description": "Sync cancelled successfully",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Sync not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/sync/execute": {
-      "post": {
-        "tags": [
-          "crate::routes::sync"
-        ],
-        "summary": "执行数据同步",
-        "operationId": "execute_sync",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SyncRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Sync executed successfully",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/sync/history": {
+    "/tianditu/{path}": {
       "get": {
         "tags": [
-          "crate::routes::sync"
+          "Map"
         ],
-        "summary": "获取同步历史",
-        "operationId": "get_sync_history",
-        "responses": {
-          "200": {
-            "description": "Sync history fetched successfully",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResponse"
-                }
-              }
+        "summary": "代理 /tianditu/{path} 到 t0-t7（轮询 + 失败重试 + 节点熔断）",
+        "operationId": "tianditu_proxy",
+        "parameters": [
+          {
+            "name": "path",
+            "in": "path",
+            "description": "路径",
+            "required": true,
+            "schema": {
+              "type": "string"
             }
           }
-        }
-      },
-      "delete": {
-        "tags": [
-          "crate::routes::sync"
         ],
-        "summary": "清理同步历史",
-        "operationId": "clean_sync_history",
         "responses": {
           "200": {
-            "description": "Sync history cleaned successfully",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResponse"
-                }
-              }
-            }
+            "description": "操作成功"
           },
           "500": {
-            "description": "Internal server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/sync/status/{sync_id}": {
-      "get": {
-        "tags": [
-          "crate::routes::sync"
-        ],
-        "summary": "获取同步状态",
-        "operationId": "get_sync_status",
-        "responses": {
-          "200": {
-            "description": "Sync status fetched successfully",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Sync not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResponse"
-                }
-              }
-            }
+            "description": "服务器内部错误"
           }
         }
       }
@@ -6802,6 +11503,57 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/ws": {
+      "get": {
+        "tags": [
+          "WebSocket"
+        ],
+        "operationId": "websocket_index_route",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/ws/video": {
+      "get": {
+        "tags": [
+          "WebSocket"
+        ],
+        "summary": "WebSocket视频流处理端点（v3.0 + 流令牌/JWT双模式认证 + 连接池限流）",
+        "description": "从查询参数 `?token=xxx` 提取令牌：\n- 优先按 play_stream 签发的流令牌（tk_XXX）校验（与生成端共享同一 TokenManager 实例）\n- 其次回退按登录 JWT 校验（兼容旧客户端）",
+        "operationId": "video_ws_index_auth",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
+          }
+        }
+      }
+    },
+    "/ws/webrtc": {
+      "get": {
+        "tags": [
+          "WebRTC"
+        ],
+        "summary": "WebSocket 升级入口（无需认证 — ICE 协商完成后 Pin 码在 Offer 中验证）",
+        "operationId": "webrtc_signaling_ws",
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "500": {
+            "description": "服务器内部错误"
           }
         }
       }
@@ -10908,12 +15660,176 @@
       "description": "历史轨迹/停车记录/导出"
     },
     {
+      "name": "AI",
+      "description": "AI 服务（ML/自适应推理/Qwen）"
+    },
+    {
+      "name": "ML",
+      "description": "机器学习模型训练与预测"
+    },
+    {
+      "name": "BFF",
+      "description": "前端专用数据聚合层"
+    },
+    {
+      "name": "Dispatch",
+      "description": "统一调度（设备/分组/指令）"
+    },
+    {
+      "name": "Edge",
+      "description": "边缘计算设备与任务"
+    },
+    {
+      "name": "Static",
+      "description": "静态资源与瓦片代理"
+    },
+    {
+      "name": "Admin Protocol",
+      "description": "协议管理/网关运维（仅管理员）"
+    },
+    {
+      "name": "Vehicles",
+      "description": "车辆与车载终端管理"
+    },
+    {
+      "name": "Device",
+      "description": "设备事件"
+    },
+    {
+      "name": "JT808",
+      "description": "JT808 指令下发与状态"
+    },
+    {
+      "name": "JT1078",
+      "description": "JT1078 音视频命令/设备管理"
+    },
+    {
+      "name": "Jobs",
+      "description": "作业管理"
+    },
+    {
+      "name": "Media",
+      "description": "ONVIF/RTSP 设备发现与流接入"
+    },
+    {
+      "name": "Video",
+      "description": "视频流管理/回放/加密/QoS"
+    },
+    {
+      "name": "WebRTC",
+      "description": "WebRTC 信令 WebSocket"
+    },
+    {
+      "name": "WebSocket",
+      "description": "WebSocket 入口"
+    },
+    {
+      "name": "Streaming",
+      "description": "HTTP-FLV/HLS/RTMP 视频分发"
+    },
+    {
+      "name": "System",
+      "description": "系统运维（服务总线/端口/限流/设置）"
+    },
+    {
+      "name": "Cache",
+      "description": "增强缓存统计"
+    },
+    {
+      "name": "Benchmark",
+      "description": "基准测试（仅管理员）"
+    },
+    {
+      "name": "Organization",
+      "description": "组织分组模板"
+    },
+    {
+      "name": "Protocol",
+      "description": "协议版本协商/端口分配/诊断"
+    },
+    {
+      "name": "Reports",
+      "description": "扩展报表（超速/超载/运营/作业）"
+    },
+    {
+      "name": "Auth",
+      "description": "认证（登录/刷新/登出/改密）"
+    },
+    {
+      "name": "Security",
+      "description": "安全 SIEM 告警接入与统计"
+    },
+    {
+      "name": "Alerts",
+      "description": "报警处理/趋势/类型统计"
+    },
+    {
+      "name": "Audit",
+      "description": "审计日志"
+    },
+    {
+      "name": "Dashboard",
+      "description": "仪表盘统计/动态/任务"
+    },
+    {
+      "name": "Feature Flags",
+      "description": "特性开关管理"
+    },
+    {
+      "name": "Monitoring",
+      "description": "系统监控与架构切换"
+    },
+    {
+      "name": "SLI",
+      "description": "SLI/SLO 状态与错误预算"
+    },
+    {
+      "name": "Statistics",
+      "description": "统计分析（车辆/报警/里程/油耗）"
+    },
+    {
+      "name": "GPS",
+      "description": "GPS 实时位置"
+    },
+    {
+      "name": "Location",
+      "description": "围栏/位置点/地点/线路"
+    },
+    {
+      "name": "Schedules",
+      "description": "排班管理"
+    },
+    {
+      "name": "Tracking",
+      "description": "轨迹跟踪与回放"
+    },
+    {
+      "name": "SelfHeal",
+      "description": "自愈引擎状态与恢复"
+    },
+    {
+      "name": "Health",
+      "description": "健康检查与连接池"
+    },
+    {
+      "name": "OpenAPI",
+      "description": "开放平台对接"
+    },
+    {
+      "name": "Sync",
+      "description": "数据同步"
+    },
+    {
       "name": "Deployment",
       "description": "蓝绿部署模拟端点（simulated feature）"
     },
     {
       "name": "Disaster Recovery",
       "description": "容灾备份/恢复模拟端点（simulated feature）"
+    },
+    {
+      "name": "Blockchain",
+      "description": "区块链存证/验证模拟端点（simulated feature）"
     }
   ]
 }

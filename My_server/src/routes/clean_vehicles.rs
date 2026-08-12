@@ -10,6 +10,15 @@ use crate::errors::{success_response, AppError, AppResult};
 use crate::infrastructure::repositories::vehicle_repository::PgVehicleRepository;
 
 // 创建车辆路由
+#[utoipa::path(
+    post,
+    path = "/clean/vehicles",
+    tag = "Vehicles",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn create_clean_vehicle(
     pool: web::Data<Arc<sqlx::PgPool>>,
     vehicle: web::Json<VehicleCreate>,
@@ -32,6 +41,15 @@ pub async fn create_clean_vehicle(
 }
 
 // 获取车辆列表路由
+#[utoipa::path(
+    get,
+    path = "/clean/vehicles",
+    tag = "Vehicles",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_clean_vehicles(
     pool: web::Data<Arc<sqlx::PgPool>>,
     query: web::Query<VehicleQuery>,

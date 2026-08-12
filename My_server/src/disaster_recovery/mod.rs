@@ -1083,7 +1083,9 @@ mod tests {
     #[tokio::test]
     async fn test_backup_manager() {
         let config = DisasterRecoveryConfig::default();
-        let storage = Arc::new(LocalStorageBackend::new(PathBuf::from("/tmp/test_backups")));
+        let backup_dir = std::env::temp_dir().join("carptms_test_backups");
+        std::fs::create_dir_all(&backup_dir).expect("temp dir creation should succeed");
+        let storage = Arc::new(LocalStorageBackend::new(backup_dir));
         let backup_manager = BackupManager::new(config, storage);
 
         let backup_id = "test-backup";
@@ -1141,7 +1143,13 @@ mod tests {
 
     #[tokio::test]
     async fn test_consistency_checker() {
-        let config = DisasterRecoveryConfig::default();
+        let mut config = DisasterRecoveryConfig::default();
+        // 文件系统一致性检查依赖 backup_storage_path 实际存在，指向临时目录
+        let tmp = std::env::temp_dir().join("carptms_test_dr_consistency");
+        std::fs::create_dir_all(&tmp).expect("temp dir creation should succeed");
+        config.backup_storage_path = tmp;
+        // 复制一致性检查会 HTTP 探活各端点，单测环境置空避免网络依赖
+        config.replication_endpoints = vec![];
         let checker = ConsistencyChecker::new(config);
 
         let result = checker

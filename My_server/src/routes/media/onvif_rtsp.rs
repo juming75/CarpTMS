@@ -33,6 +33,15 @@ pub struct RtspPullRequest {
 }
 
 /// POST /api/onvif/discover — WS-Discovery 搜索
+#[utoipa::path(
+    post,
+    path = "/api/onvif/discover",
+    tag = "Media",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn discover_onvif_devices(body: web::Json<OnvifDiscoverRequest>) -> HttpResponse {
     let mut protocol = if let (Some(u), Some(p)) = (&body.username, &body.password) {
         crate::protocols::onvif::OnvifProtocol::with_auth(u.clone(), p.clone())
@@ -60,6 +69,15 @@ pub async fn discover_onvif_devices(body: web::Json<OnvifDiscoverRequest>) -> Ht
 }
 
 /// POST /api/onvif/device-info — 查询设备信息
+#[utoipa::path(
+    post,
+    path = "/api/onvif/device-info",
+    tag = "Media",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_device_info(body: web::Json<serde_json::Value>) -> HttpResponse {
     let address = body.get("address").and_then(|v| v.as_str()).unwrap_or("");
     let protocol = crate::protocols::onvif::OnvifProtocol::new();
@@ -86,6 +104,15 @@ pub async fn get_device_info(body: web::Json<serde_json::Value>) -> HttpResponse
 }
 
 /// POST /api/onvif/ptz — PTZ 控制
+#[utoipa::path(
+    post,
+    path = "/api/onvif/ptz",
+    tag = "Media",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn ptz_control(body: web::Json<PtzControlRequest>) -> HttpResponse {
     let cfg = match body.action.as_str() {
         "up" => crate::protocols::onvif::PtzConfig {
@@ -131,6 +158,15 @@ pub async fn ptz_control(body: web::Json<PtzControlRequest>) -> HttpResponse {
 }
 
 /// POST /api/rtsp/describe — 连接 RTSP 获取 SDP
+#[utoipa::path(
+    post,
+    path = "/api/rtsp/describe",
+    tag = "Media",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn rtsp_describe(body: web::Json<RtspPullRequest>) -> HttpResponse {
     let mut protocol = crate::protocols::rtsp::RtspProtocol::new();
     match protocol.connect_and_describe(&body.rtsp_url).await {

@@ -782,6 +782,15 @@ fn parse_bcd_time(s: &str) -> [u8; 6] {
 // ============== 路由处理器 ==============
 
 /// POST /api/jt1078/command/realtime-av
+#[utoipa::path(
+    post,
+    path = "/api/jt1078/command/realtime-av",
+    tag = "JT1078",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn request_realtime_av(
     body: web::Json<RealtimeAVRequest>,
     pool: web::Data<PgPool>,
@@ -1120,6 +1129,15 @@ async fn schedule_tcp_udp_fallback(
 }
 
 /// POST /api/jt1078/command/camera-capture
+#[utoipa::path(
+    post,
+    path = "/api/jt1078/command/camera-capture",
+    tag = "JT1078",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn camera_capture(
     body: web::Json<CameraCaptureRequest>,
     pool: web::Data<PgPool>,
@@ -1165,6 +1183,15 @@ pub async fn camera_capture(
 }
 
 /// POST /api/jt1078/command/query-resource
+#[utoipa::path(
+    post,
+    path = "/api/jt1078/command/query-resource",
+    tag = "JT1078",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn query_resources(
     body: web::Json<ResourceQueryRequest>,
     pool: web::Data<PgPool>,
@@ -1206,6 +1233,15 @@ pub async fn query_resources(
 }
 
 /// POST /api/jt1078/command/stream-control
+#[utoipa::path(
+    post,
+    path = "/api/jt1078/command/stream-control",
+    tag = "JT1078",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn stream_control(
     body: web::Json<StreamControlRequest>,
     pool: web::Data<PgPool>,
@@ -1285,6 +1321,16 @@ pub async fn stream_control(
 }
 
 /// GET /api/jt1078/command/audio-start/{terminal_no}
+#[utoipa::path(
+    get,
+    path = "/api/jt1078/command/audio-start/{terminal_no}",
+    tag = "JT1078",
+    params(("terminal_no" = String, Path, description = "终端编号")),
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn start_audio_intercom(
     path: web::Path<String>,
     pool: web::Data<PgPool>,
@@ -1324,6 +1370,16 @@ pub async fn start_audio_intercom(
 }
 
 /// GET /api/jt1078/command/audio-stop/{terminal_no}
+#[utoipa::path(
+    get,
+    path = "/api/jt1078/command/audio-stop/{terminal_no}",
+    tag = "JT1078",
+    params(("terminal_no" = String, Path, description = "终端编号")),
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn stop_audio_intercom(path: web::Path<String>, pool: web::Data<PgPool>) -> HttpResponse {
     let terminal_no = path.into_inner();
     tracing::info!("[JT1078] 停止音频对讲: device={}", terminal_no);
@@ -1356,6 +1412,15 @@ pub async fn stop_audio_intercom(path: web::Path<String>, pool: web::Data<PgPool
 }
 
 /// POST /api/jt1078/command/replay-av
+#[utoipa::path(
+    post,
+    path = "/api/jt1078/command/replay-av",
+    tag = "JT1078",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn replay_av(body: web::Json<ReplayAVRequest>, pool: web::Data<PgPool>) -> HttpResponse {
     let channel = body.channel;
     let media_type = body.media_type.unwrap_or(0); // 音视频
@@ -1422,6 +1487,15 @@ pub async fn replay_av(body: web::Json<ReplayAVRequest>, pool: web::Data<PgPool>
 }
 
 /// POST /api/jt1078/command/file-upload
+#[utoipa::path(
+    post,
+    path = "/api/jt1078/command/file-upload",
+    tag = "JT1078",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn file_upload(
     body: web::Json<FileUploadRequest>,
     pool: web::Data<PgPool>,
@@ -1503,6 +1577,15 @@ pub async fn file_upload(
 }
 
 /// POST /api/jt1078/command/alarm-attachment-upload
+#[utoipa::path(
+    post,
+    path = "/api/jt1078/command/alarm-attachment-upload",
+    tag = "JT1078",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn alarm_attachment_upload(
     body: web::Json<AlarmAttachmentUploadRequest>,
     pool: web::Data<PgPool>,
@@ -1561,6 +1644,15 @@ pub async fn alarm_attachment_upload(
 
 /// POST /api/jt1078/command/ptz
 /// 云台控制命令 (0x9301-0x9306)
+#[utoipa::path(
+    post,
+    path = "/api/jt1078/command/ptz",
+    tag = "JT1078",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn ptz_control(
     body: web::Json<PtzControlRequest>,
     pool: web::Data<PgPool>,
@@ -1632,6 +1724,15 @@ pub async fn ptz_control(
 
 /// GET /api/jt1078/command/fallback-status
 /// 查询所有活跃的 TCP→UDP 回退任务状态
+#[utoipa::path(
+    get,
+    path = "/api/jt1078/command/fallback-status",
+    tag = "JT1078",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn list_fallback_status() -> HttpResponse {
     let records = fallback_registry::list_all();
     HttpResponse::Ok().json(serde_json::json!({
@@ -1643,6 +1744,19 @@ pub async fn list_fallback_status() -> HttpResponse {
 
 /// GET /api/jt1078/command/fallback-status/{terminal_no}/{channel}
 /// 查询指定设备通道的回退状态
+#[utoipa::path(
+    get,
+    path = "/api/jt1078/command/fallback-status/{terminal_no}/{channel}",
+    tag = "JT1078",
+    params(
+        ("terminal_no" = String, Path, description = "终端编号"),
+        ("channel" = String, Path, description = "通道号")
+    ),
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_fallback_status(path: web::Path<(String, u8)>) -> HttpResponse {
     let (terminal_no, channel) = path.into_inner();
     match fallback_registry::get(&terminal_no, channel) {

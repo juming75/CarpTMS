@@ -64,6 +64,15 @@ pub struct VideoStatus {
 /// GET /api/admin/protocol/status
 ///
 /// 返回 JT808/JT1078 完整运行状态
+#[utoipa::path(
+    get,
+    path = "/api/v1/admin/protocol/status",
+    tag = "Admin Protocol",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_protocol_status() -> AppResult<HttpResponse> {
     info!("HTTP: GET /api/admin/protocol/status");
 
@@ -104,6 +113,15 @@ pub async fn get_protocol_status() -> AppResult<HttpResponse> {
 /// GET /api/admin/protocol/video/health
 ///
 /// 返回最新一轮视频健康检查报告
+#[utoipa::path(
+    get,
+    path = "/api/v1/admin/protocol/video/health",
+    tag = "Admin Protocol",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_video_health() -> AppResult<HttpResponse> {
     info!("HTTP: GET /api/admin/protocol/video/health");
 
@@ -121,6 +139,15 @@ pub async fn get_video_health() -> AppResult<HttpResponse> {
 /// 返回 JT1078 帧头布局缓存 (HeaderLayoutCache) 的运行时统计，
 /// 包括总调用次数、命中/未命中数、写入数、各类失效原因、命中率等，
 /// 用于判断高并发下缓存是否达到预期命中率（目标：连续流≥99%）。
+#[utoipa::path(
+    get,
+    path = "/api/v1/admin/protocol/cache/header-stats",
+    tag = "Admin Protocol",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_jt1078_header_cache_stats() -> AppResult<HttpResponse> {
     info!("HTTP: GET /api/admin/protocol/cache/header-stats");
     let stats = crate::protocols::jt1078::get_header_cache_stats();
@@ -147,6 +174,15 @@ pub async fn get_jt1078_header_cache_stats() -> AppResult<HttpResponse> {
 /// 仅重置 hits/misses/writes/invalidates 等计数），常用于：
 /// - 压测前清零以便统计"压测窗口内"的命中率
 /// - 排查问题后恢复基准线
+#[utoipa::path(
+    post,
+    path = "/api/v1/admin/protocol/cache/header-stats/reset",
+    tag = "Admin Protocol",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn reset_jt1078_header_cache_stats() -> AppResult<HttpResponse> {
     info!("HTTP: POST /api/admin/protocol/cache/header-stats/reset");
     let before = crate::protocols::jt1078::get_header_cache_stats();
@@ -187,6 +223,15 @@ pub async fn reset_jt1078_header_cache_stats() -> AppResult<HttpResponse> {
 ///
 /// 注意：当前版本中协议线程运行在 std::thread（无取消机制），
 /// 优雅关闭通过终止进程来完成。此处主要保存快照状态。
+#[utoipa::path(
+    post,
+    path = "/api/v1/admin/protocol/graceful-shutdown",
+    tag = "Admin Protocol",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn graceful_shutdown() -> AppResult<HttpResponse> {
     info!("HTTP: POST /api/admin/protocol/graceful-shutdown");
 
@@ -225,6 +270,15 @@ pub async fn graceful_shutdown() -> AppResult<HttpResponse> {
 /// 当前实现：保存快照 → 通知调用方重启进程。
 /// 完整的线程级热重启需要网关线程使用 CancellationToken 机制，
 /// 计划在 v3.1 实现（当前使用 NSSM 进程重启作为兜底）。
+#[utoipa::path(
+    post,
+    path = "/api/v1/admin/protocol/restart",
+    tag = "Admin Protocol",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn restart_gateway() -> AppResult<HttpResponse> {
     info!("HTTP: POST /api/admin/protocol/restart");
 
@@ -254,6 +308,15 @@ pub async fn restart_gateway() -> AppResult<HttpResponse> {
 /// POST /api/admin/protocol/snapshot/save
 ///
 /// 手动触发连接快照保存
+#[utoipa::path(
+    post,
+    path = "/api/v1/admin/protocol/snapshot/save",
+    tag = "Admin Protocol",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn save_snapshot_manual() -> AppResult<HttpResponse> {
     info!("HTTP: POST /api/admin/protocol/snapshot/save");
 
@@ -271,6 +334,15 @@ pub async fn save_snapshot_manual() -> AppResult<HttpResponse> {
 /// POST /api/admin/protocol/snapshot/load
 ///
 /// 手动从 Redis 加载连接快照到 DeviceConnectionManager
+#[utoipa::path(
+    post,
+    path = "/api/v1/admin/protocol/snapshot/load",
+    tag = "Admin Protocol",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn load_snapshot_manual() -> AppResult<HttpResponse> {
     info!("HTTP: POST /api/admin/protocol/snapshot/load");
 

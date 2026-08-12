@@ -42,7 +42,16 @@ const CENTER_LNG: f64 = 120.1551;
 ///
 /// 策略：先查 vehicle_locations 获取真实GPS数据，
 /// 对没有真实数据的车辆补充模拟坐标。
-async fn get_realtime_positions(
+#[utoipa::path(
+    get,
+    path = "/api/gps/realtime",
+    tag = "GPS",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn get_realtime_positions(
     pool: web::Data<sqlx::PgPool>,
     query: web::Query<GpsQuery>,
 ) -> HttpResponse {

@@ -1052,6 +1052,15 @@ pub fn configure_video_ws_routes(cfg: &mut web::ServiceConfig) {
 /// 从查询参数 `?token=xxx` 提取令牌：
 /// - 优先按 play_stream 签发的流令牌（tk_XXX）校验（与生成端共享同一 TokenManager 实例）
 /// - 其次回退按登录 JWT 校验（兼容旧客户端）
+#[utoipa::path(
+    get,
+    path = "/ws/video",
+    tag = "WebSocket",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn video_ws_index_auth(
     req: HttpRequest,
     stream: web::Payload,

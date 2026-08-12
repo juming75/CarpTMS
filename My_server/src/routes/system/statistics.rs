@@ -293,6 +293,15 @@ pub async fn get_safety_ranking(
 }
 
 /// 获取运输统计数据（从 orders 表查询真实统计数据）
+#[utoipa::path(
+    get,
+    path = "/api/v1/statistics/transport",
+    tag = "Statistics",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_transport_statistics(
     _req: HttpRequest,
     query: web::Query<TransportQuery>,
@@ -477,6 +486,15 @@ pub async fn get_custom_statistics(
 /// 获取仪表盘聚合统计（DataVisualization.vue 前端接口）
 ///
 /// [Phase3-A2] Redis 缓存 TTL=60s
+#[utoipa::path(
+    get,
+    path = "/api/v1/statistics",
+    tag = "Statistics",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_dashboard_statistics(pool: web::Data<sqlx::PgPool>) -> AppResult<HttpResponse> {
     info!("Fetching dashboard statistics");
 
@@ -580,6 +598,15 @@ pub struct ExportRequest {
 }
 
 /// 车辆状态分布（在线口径: GPS 心跳新鲜度 < 60s，与全局统一口径一致）
+#[utoipa::path(
+    get,
+    path = "/api/v1/statistics/vehicle-status",
+    tag = "Statistics",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_vehicle_status_statistics(
     pool: web::Data<sqlx::PgPool>,
 ) -> AppResult<HttpResponse> {
@@ -612,6 +639,15 @@ pub async fn get_vehicle_status_statistics(
 }
 
 /// 车辆类型分布
+#[utoipa::path(
+    get,
+    path = "/api/v1/statistics/vehicle-types",
+    tag = "Statistics",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_vehicle_type_statistics(pool: web::Data<sqlx::PgPool>) -> AppResult<HttpResponse> {
     let rows = sqlx::query(
         r#"SELECT COALESCE(NULLIF(TRIM(vehicle_type), ''), '未分类') AS vehicle_type, COUNT(*) AS cnt
@@ -640,6 +676,15 @@ pub async fn get_vehicle_type_statistics(pool: web::Data<sqlx::PgPool>) -> AppRe
 ///
 /// 注: 当前 schema 中 vehicle_groups 无成员关联表，vehicle_count 暂为 0，
 /// 待成员表落地后补充真实值
+#[utoipa::path(
+    get,
+    path = "/api/v1/statistics/vehicle-groups",
+    tag = "Statistics",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_vehicle_group_statistics(
     pool: web::Data<sqlx::PgPool>,
 ) -> AppResult<HttpResponse> {
@@ -666,6 +711,15 @@ pub async fn get_vehicle_group_statistics(
 }
 
 /// 报警统计：按报警类型分组计数，支持时间区间与类型过滤
+#[utoipa::path(
+    get,
+    path = "/api/v1/statistics/alarm-stats",
+    tag = "Statistics",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_alarm_statistics(
     pool: web::Data<sqlx::PgPool>,
     query: web::Query<AlarmStatsQuery>,
@@ -711,6 +765,15 @@ pub async fn get_alarm_statistics(
 }
 
 /// 24 小时报警趋势（按小时分桶；在线数无历史快照口径，恒为 0）
+#[utoipa::path(
+    get,
+    path = "/api/v1/statistics/hourly-trend",
+    tag = "Statistics",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_hourly_trend_statistics(
     pool: web::Data<sqlx::PgPool>,
     query: web::Query<TimeRangeQuery>,
@@ -755,6 +818,15 @@ pub async fn get_hourly_trend_statistics(
 ///
 /// 当前 schema 无独立传感器数据表，按诚实原则返回空序列并注明原因，
 /// 前端图表将渲染为空状态而非误导性的假数据
+#[utoipa::path(
+    get,
+    path = "/api/v1/statistics/sensor-trend",
+    tag = "Statistics",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_sensor_trend_statistics(
     _pool: web::Data<sqlx::PgPool>,
     query: web::Query<SensorTrendQuery>,
@@ -768,6 +840,15 @@ pub async fn get_sensor_trend_statistics(
 }
 
 /// 里程统计：基于 vehicle_gps_history 相邻点位球面距离（haversine）累加
+#[utoipa::path(
+    get,
+    path = "/api/v1/statistics/mileage-stats",
+    tag = "Statistics",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_mileage_statistics(
     pool: web::Data<sqlx::PgPool>,
     query: web::Query<VehicleRangeQuery>,
@@ -835,6 +916,15 @@ pub async fn get_mileage_statistics(
 }
 
 /// 油耗统计：油位/加油数据源尚未接入，返回空序列并注明原因
+#[utoipa::path(
+    get,
+    path = "/api/v1/statistics/fuel-stats",
+    tag = "Statistics",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_fuel_statistics(
     _pool: web::Data<sqlx::PgPool>,
     _query: web::Query<VehicleRangeQuery>,
@@ -846,6 +936,15 @@ pub async fn get_fuel_statistics(
 }
 
 /// 导出统计报表（CSV）
+#[utoipa::path(
+    post,
+    path = "/api/v1/statistics/export",
+    tag = "Statistics",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn export_statistics(
     pool: web::Data<sqlx::PgPool>,
     body: web::Json<ExportRequest>,

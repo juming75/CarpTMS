@@ -47,6 +47,15 @@ pub struct ScheduleUpdate {
 }
 
 /// GET /api/schedules — 排班列表（关联司机姓名与车牌）
+#[utoipa::path(
+    get,
+    path = "/api/v1/schedules",
+    tag = "Schedules",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_schedules(
     pool: web::Data<sqlx::PgPool>,
     query: web::Query<ScheduleQuery>,
@@ -126,6 +135,15 @@ pub async fn get_schedules(
 }
 
 /// POST /api/schedules — 创建排班
+#[utoipa::path(
+    post,
+    path = "/api/v1/schedules",
+    tag = "Schedules",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn create_schedule(
     pool: web::Data<sqlx::PgPool>,
     body: web::Json<ScheduleCreate>,
@@ -157,6 +175,16 @@ pub async fn create_schedule(
 }
 
 /// PUT /api/schedules/{schedule_id} — 更新排班（仅更新提供的字段）
+#[utoipa::path(
+    put,
+    path = "/api/v1/schedules/{schedule_id}",
+    tag = "Schedules",
+    params(("schedule_id" = i32, Path, description = "排班ID")),
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn update_schedule(
     pool: web::Data<sqlx::PgPool>,
     path: web::Path<i32>,
@@ -205,6 +233,16 @@ pub async fn update_schedule(
 }
 
 /// DELETE /api/schedules/{schedule_id} — 删除排班
+#[utoipa::path(
+    delete,
+    path = "/api/v1/schedules/{schedule_id}",
+    tag = "Schedules",
+    params(("schedule_id" = i32, Path, description = "排班ID")),
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn delete_schedule(
     pool: web::Data<sqlx::PgPool>,
     path: web::Path<i32>,

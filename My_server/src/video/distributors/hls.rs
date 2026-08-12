@@ -1,7 +1,7 @@
 //! HLS 输出模块 (原 distributors.rs Section 2)
 //! HLS 转码 + M3U8/TS 分片 + 历史回放
 
-use actix_web::{get, web, Error, HttpResponse};
+use actix_web::{web, Error, HttpResponse};
 use bytes::Bytes;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -625,7 +625,16 @@ pub struct HlsPlayQuery {
 
 /// 获取M3U8播放列表
 /// GET /{stream_id}/index.m3u8 （配置在 /hls scope 下，实际路径为 /hls/{stream_id}/index.m3u8）
-#[get("/{stream_id}/index.m3u8")]
+#[utoipa::path(
+    get,
+    path = "/hls/{stream_id}/index.m3u8",
+    tag = "Streaming",
+    params(("stream_id" = String, Path, description = "流ID")),
+    responses(
+        (status = 200, description = "M3U8 播放列表"),
+        (status = 404, description = "流不存在或密钥错误")
+    )
+)]
 pub async fn get_hls_playlist(
     path: web::Path<String>,
     query: web::Query<HlsPlayQuery>,
@@ -668,7 +677,19 @@ pub async fn get_hls_playlist(
 
 /// 获取TS分片
 /// GET /{stream_id}/{segment} （配置在 /hls scope 下，实际路径为 /hls/{stream_id}/{segment}）
-#[get("/{stream_id}/{segment}")]
+#[utoipa::path(
+    get,
+    path = "/hls/{stream_id}/{segment}",
+    tag = "Streaming",
+    params(
+        ("stream_id" = String, Path, description = "流ID"),
+        ("segment" = String, Path, description = "TS 分片名")
+    ),
+    responses(
+        (status = 200, description = "TS 分片数据"),
+        (status = 404, description = "分片不存在")
+    )
+)]
 pub async fn get_hls_segment(
     path: web::Path<(String, String)>,
     query: web::Query<HlsPlayQuery>,
@@ -710,6 +731,15 @@ pub async fn get_hls_segment(
 
 /// 获取HLS统计信息（v2.2: 包含转码器级别的分片计数）
 /// GET /api/hls/stats
+#[utoipa::path(
+    get,
+    path = "/api/hls/stats",
+    tag = "Streaming",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_hls_stats(hls_manager: web::Data<Arc<HlsStreamManager>>) -> HttpResponse {
     let stats = hls_manager.get_stats().await;
     let stream_info = hls_manager.get_all_stream_info().await;
@@ -722,6 +752,16 @@ pub async fn get_hls_stats(hls_manager: web::Data<Arc<HlsStreamManager>>) -> Htt
 
 /// 获取单个 HLS 流的详细转码器信息
 /// GET /api/hls/stream-info/{stream_id}
+#[utoipa::path(
+    get,
+    path = "/api/hls/stream-info/{stream_id}",
+    tag = "Streaming",
+    params(("stream_id" = String, Path, description = "流ID")),
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_hls_stream_info(
     path: web::Path<String>,
     hls_manager: web::Data<Arc<HlsStreamManager>>,
@@ -750,6 +790,15 @@ pub struct HistoryPlaybackRequest {
 
 /// 创建历史回放HLS流
 /// POST /api/hls/history/start
+#[utoipa::path(
+    post,
+    path = "/api/hls/history/start",
+    tag = "Streaming",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn start_history_playback(
     req: web::Json<HistoryPlaybackRequest>,
     hls_manager: web::Data<Arc<HlsStreamManager>>,
@@ -787,6 +836,15 @@ pub async fn start_history_playback(
 
 /// 获取历史回放流列表
 /// GET /api/hls/history/streams
+#[utoipa::path(
+    get,
+    path = "/api/hls/history/streams",
+    tag = "Streaming",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_history_streams(hls_manager: web::Data<Arc<HlsStreamManager>>) -> HttpResponse {
     let streams = hls_manager.get_history_streams().await;
     let history_streams: Vec<String> = streams
@@ -802,6 +860,16 @@ pub async fn get_history_streams(hls_manager: web::Data<Arc<HlsStreamManager>>) 
 
 /// 停止历史回放
 /// POST /api/hls/history/stop/{stream_id}
+#[utoipa::path(
+    post,
+    path = "/api/hls/history/stop/{stream_id}",
+    tag = "Streaming",
+    params(("stream_id" = String, Path, description = "流ID")),
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn stop_history_playback(
     path: web::Path<String>,
     hls_manager: web::Data<Arc<HlsStreamManager>>,
@@ -822,6 +890,15 @@ pub async fn stop_history_playback(
 
 /// 获取录像列表
 /// GET /api/hls/recordings
+#[utoipa::path(
+    get,
+    path = "/api/hls/recordings",
+    tag = "Streaming",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_recordings(
     query: web::Query<crate::video::recording::RecordingRequest>,
     recording_manager: web::Data<Arc<crate::video::recording::RecordingManager>>,
@@ -851,8 +928,8 @@ pub async fn get_recordings(
 
 /// 配置HLS路由
 pub fn configure_hls_routes(cfg: &mut web::ServiceConfig) {
-    cfg.service(get_hls_playlist)
-        .service(get_hls_segment)
+    cfg.route("/{stream_id}/index.m3u8", web::get().to(get_hls_playlist))
+        .route("/{stream_id}/{segment}", web::get().to(get_hls_segment))
         .route("/api/hls/stats", web::get().to(get_hls_stats))
         .route(
             "/api/hls/stream-info/{stream_id}",

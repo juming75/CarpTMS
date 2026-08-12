@@ -17,7 +17,7 @@ fn next_flow_no() -> u16 {
 }
 
 #[derive(Debug, Deserialize)]
-struct Jt808CommandRequest {
+pub struct Jt808CommandRequest {
     terminal_no: String,
     command_type: serde_json::Value, // 支持字符串("position_query")或数字(0x8201)
     parameters: Option<serde_json::Value>,
@@ -43,7 +43,7 @@ fn map_command_type(val: &serde_json::Value) -> Option<u16> {
 }
 
 #[derive(Debug, Deserialize)]
-struct BatchCommandRequest {
+pub struct BatchCommandRequest {
     terminal_nos: Vec<String>,
     command_type: u16,
     parameters: Option<serde_json::Value>,
@@ -231,7 +231,16 @@ fn send_to_device(
 }
 
 /// 发送JT808指令到单个设备
-async fn send_command(
+#[utoipa::path(
+    post,
+    path = "/api/jt808/command",
+    tag = "JT808",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn send_command(
     pool: web::Data<sqlx::PgPool>,
     req: web::Json<Jt808CommandRequest>,
 ) -> HttpResponse {
@@ -310,7 +319,16 @@ async fn send_command(
 }
 
 /// 批量发送JT808指令
-async fn send_batch_command(
+#[utoipa::path(
+    post,
+    path = "/api/jt808/command/batch",
+    tag = "JT808",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn send_batch_command(
     pool: web::Data<sqlx::PgPool>,
     req: web::Json<BatchCommandRequest>,
 ) -> HttpResponse {
@@ -386,7 +404,17 @@ async fn send_batch_command(
 }
 
 /// 查询指令执行状态
-async fn get_command_status(
+#[utoipa::path(
+    get,
+    path = "/api/jt808/command/{terminal_no}/status",
+    tag = "JT808",
+    params(("terminal_no" = String, Path, description = "终端编号")),
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn get_command_status(
     path: web::Path<String>,
     pool: web::Data<sqlx::PgPool>,
 ) -> HttpResponse {
@@ -431,7 +459,17 @@ async fn get_command_status(
 }
 
 /// 查询指令历史
-async fn get_command_history(
+#[utoipa::path(
+    get,
+    path = "/api/jt808/command/{terminal_no}/history",
+    tag = "JT808",
+    params(("terminal_no" = String, Path, description = "终端编号")),
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn get_command_history(
     path: web::Path<String>,
     pool: web::Data<sqlx::PgPool>,
 ) -> HttpResponse {

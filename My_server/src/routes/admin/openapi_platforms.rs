@@ -466,12 +466,13 @@ pub async fn pull_data_from_endpoint(
 }
 
 #[utoipa::path(
-    path = "/api/openapi/platforms/{id}/test",
     post,
+    path = "/api/openapi/platforms/{id}/test",
+    tag = "OpenAPI",
+    params(("id" = i32, Path, description = "ID")),
     responses(
-        (status = 200, description = "Connection test result"),
-        (status = 404, description = "Platform not found"),
-        (status = 500, description = "Internal server error")
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
     )
 )]
 pub async fn test_platform_connection(

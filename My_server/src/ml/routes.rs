@@ -35,13 +35,32 @@ pub fn configure_ml_routes() -> Scope {
 }
 
 /// 获取所有模型信息
-async fn get_all_models(ml_service: web::Data<MachineLearningService>) -> HttpResponse {
+#[utoipa::path(
+    get,
+    path = "/api/v1/api/ml/models",
+    tag = "ML",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn get_all_models(ml_service: web::Data<MachineLearningService>) -> HttpResponse {
     let models = ml_service.get_all_models().await;
     HttpResponse::Ok().json(models)
 }
 
 /// 获取模型信息
-async fn get_model_info(
+#[utoipa::path(
+    get,
+    path = "/api/v1/api/ml/models/{model_type}",
+    tag = "ML",
+    params(("model_type" = String, Path, description = "模型类型")),
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn get_model_info(
     ml_service: web::Data<MachineLearningService>,
     model_type: web::Path<String>,
 ) -> HttpResponse {
@@ -64,7 +83,16 @@ async fn get_model_info(
 }
 
 /// 进行预测
-async fn predict(
+#[utoipa::path(
+    post,
+    path = "/api/v1/api/ml/predict",
+    tag = "ML",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn predict(
     ml_service: web::Data<MachineLearningService>,
     req: web::Json<PredictRequest>,
 ) -> HttpResponse {
@@ -87,7 +115,16 @@ async fn predict(
 }
 
 /// 训练模型
-async fn train(
+#[utoipa::path(
+    post,
+    path = "/api/v1/api/ml/train",
+    tag = "ML",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn train(
     ml_service: web::Data<MachineLearningService>,
     req: web::Json<TrainRequest>,
 ) -> HttpResponse {
@@ -109,4 +146,49 @@ async fn train(
         Err(error) => HttpResponse::InternalServerError()
             .json(serde_json::json!({"error": error.to_string()})),
     }
+}
+
+
+/// AI 域 ML 模型列表（转发到 get_all_models，同 handler 多契约路径）
+#[utoipa::path(
+    get,
+    path = "/api/ai/ml/models",
+    tag = "ML",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn ai_get_all_models(ml_service: web::Data<MachineLearningService>) -> impl actix_web::Responder {
+    get_all_models(ml_service).await
+}
+
+
+/// AI 域 ML 预测（转发到 predict，同 handler 多契约路径）
+#[utoipa::path(
+    post,
+    path = "/api/ai/ml/predict",
+    tag = "ML",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn ai_predict(ml_service: web::Data<MachineLearningService>, req: web::Json<PredictRequest>) -> impl actix_web::Responder {
+    predict(ml_service, req).await
+}
+
+
+/// AI 域 ML 训练（转发到 train，同 handler 多契约路径）
+#[utoipa::path(
+    post,
+    path = "/api/ai/ml/train",
+    tag = "ML",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn ai_train(ml_service: web::Data<MachineLearningService>, req: web::Json<TrainRequest>) -> impl actix_web::Responder {
+    train(ml_service, req).await
 }

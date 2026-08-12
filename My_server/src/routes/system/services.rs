@@ -91,11 +91,12 @@ async fn check_redis_status() -> ServiceStatus {
 
 /// 获取所有服务状态
 #[utoipa::path(
-    path = "/api/services/status",
     get,
+    path = "/api/services/status",
+    tag = "System",
     responses(
-        (status = 200, description = "All services status fetched successfully", body = ApiResponse<AllServicesStatus>),
-        (status = 401, description = "Unauthorized")
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
     )
 )]
 pub async fn get_services_status(pool: web::Data<PgPool>) -> AppResult<HttpResponse> {

@@ -32,6 +32,15 @@ fn empty_report(note: &str) -> serde_json::Value {
 }
 
 /// GET /api/areas — 区域列表（来源: vehicles.operation_area 去重）
+#[utoipa::path(
+    get,
+    path = "/api/v1/areas",
+    tag = "Reports",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_areas(pool: web::Data<sqlx::PgPool>) -> AppResult<HttpResponse> {
     let rows = sqlx::query(
         r#"SELECT DISTINCT TRIM(operation_area) AS area_name
@@ -62,6 +71,15 @@ pub async fn get_areas(pool: web::Data<sqlx::PgPool>) -> AppResult<HttpResponse>
 }
 
 /// GET /api/reports/area-statistics — 按运营区域聚合车辆数与 GPS 活跃度
+#[utoipa::path(
+    get,
+    path = "/api/v1/reports/area-statistics",
+    tag = "Reports",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_area_statistics(
     pool: web::Data<sqlx::PgPool>,
     query: web::Query<ExtReportQuery>,
@@ -113,6 +131,15 @@ pub async fn get_area_statistics(
 }
 
 /// GET /api/reports/speeding — 超速记录（vehicle_gps_history.speed 超过阈值）
+#[utoipa::path(
+    get,
+    path = "/api/v1/reports/speeding",
+    tag = "Reports",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_speeding_report(
     pool: web::Data<sqlx::PgPool>,
     query: web::Query<ExtReportQuery>,
@@ -171,6 +198,15 @@ pub async fn get_speeding_report(
 }
 
 /// GET /api/reports/overload — 超载记录（weighing_data.net_weight 超过车辆核定载重）
+#[utoipa::path(
+    get,
+    path = "/api/v1/reports/overload",
+    tag = "Reports",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_overload_report(
     pool: web::Data<sqlx::PgPool>,
     query: web::Query<ExtReportQuery>,
@@ -230,6 +266,15 @@ pub async fn get_overload_report(
 
 /// GET /api/reports/vehicle-operation — 车辆运营报表
 /// 基于 vehicle_gps_history 聚合：活跃天数/上报点数/最高速度/平均速度
+#[utoipa::path(
+    get,
+    path = "/api/v1/reports/vehicle-operation",
+    tag = "Reports",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_vehicle_operation_report(
     pool: web::Data<sqlx::PgPool>,
     query: web::Query<ExtReportQuery>,
@@ -291,6 +336,15 @@ pub async fn get_vehicle_operation_report(
 }
 
 /// GET /api/reports/vehicle-operation/export — CSV 导出
+#[utoipa::path(
+    get,
+    path = "/api/v1/reports/vehicle-operation/export",
+    tag = "Reports",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn export_vehicle_operation_report(
     pool: web::Data<sqlx::PgPool>,
     query: web::Query<ExtReportQuery>,
@@ -342,6 +396,15 @@ pub async fn export_vehicle_operation_report(
 }
 
 /// GET /api/reports/file-records — 文件记录（采集链路未接入，返回空列表）
+#[utoipa::path(
+    get,
+    path = "/api/v1/reports/file-records",
+    tag = "Reports",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_file_records(
     _pool: web::Data<sqlx::PgPool>,
     _query: web::Query<ExtReportQuery>,
@@ -352,6 +415,15 @@ pub async fn get_file_records(
 }
 
 /// GET /api/reports/file-records/export — CSV 导出（仅表头）
+#[utoipa::path(
+    get,
+    path = "/api/v1/reports/file-records/export",
+    tag = "Reports",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn export_file_records(
     _pool: web::Data<sqlx::PgPool>,
     _query: web::Query<ExtReportQuery>,
@@ -366,11 +438,29 @@ pub async fn export_file_records(
 }
 
 /// 作业类报表统一空实现（vehicle-job/loading-job/unloading-job/transport-job/fleet-job）
+#[utoipa::path(
+    get,
+    path = "/api/v1/reports/vehicle-job",
+    tag = "Reports",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_job_report_stub() -> AppResult<HttpResponse> {
     Ok(success_response(Some(empty_report(NOT_CONNECTED))))
 }
 
 /// GET /api/reports/fuel-consumption — 油耗报表（油位数据源未接入）
+#[utoipa::path(
+    get,
+    path = "/api/v1/reports/fuel-consumption",
+    tag = "Reports",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_fuel_consumption_report(
     _pool: web::Data<sqlx::PgPool>,
     _query: web::Query<ExtReportQuery>,
@@ -410,4 +500,64 @@ pub fn configure_report_extended_routes(cfg: &mut web::ServiceConfig) {
         .route("/reports/unloading-job", web::get().to(get_job_report_stub))
         .route("/reports/transport-job", web::get().to(get_job_report_stub))
         .route("/reports/fleet-job", web::get().to(get_job_report_stub));
+}
+
+
+/// 装载作业报表（转发到 get_job_report_stub，同 handler 多契约路径）
+#[utoipa::path(
+    get,
+    path = "/api/v1/reports/loading-job",
+    tag = "Reports",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn get_loading_job_report() -> impl actix_web::Responder {
+    get_job_report_stub().await
+}
+
+
+/// 卸载作业报表（转发到 get_job_report_stub，同 handler 多契约路径）
+#[utoipa::path(
+    get,
+    path = "/api/v1/reports/unloading-job",
+    tag = "Reports",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn get_unloading_job_report() -> impl actix_web::Responder {
+    get_job_report_stub().await
+}
+
+
+/// 运输作业报表（转发到 get_job_report_stub，同 handler 多契约路径）
+#[utoipa::path(
+    get,
+    path = "/api/v1/reports/transport-job",
+    tag = "Reports",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn get_transport_job_report() -> impl actix_web::Responder {
+    get_job_report_stub().await
+}
+
+
+/// 车队作业报表（转发到 get_job_report_stub，同 handler 多契约路径）
+#[utoipa::path(
+    get,
+    path = "/api/v1/reports/fleet-job",
+    tag = "Reports",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn get_fleet_job_report() -> impl actix_web::Responder {
+    get_job_report_stub().await
 }

@@ -34,7 +34,16 @@ pub fn configure_disaster_recovery_routes() -> Scope {
 }
 
 /// 获取灾备恢复状态
-async fn get_status(dr_manager: web::Data<DisasterRecoveryManager>) -> HttpResponse {
+#[utoipa::path(
+    get,
+    path = "/api/v1/api/disaster-recovery/status",
+    tag = "Disaster Recovery",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn get_status(dr_manager: web::Data<DisasterRecoveryManager>) -> HttpResponse {
     let backups = dr_manager.get_backups().await.unwrap_or_default();
     let status = DisasterRecoveryStatus {
         is_initialized: true,
@@ -45,7 +54,16 @@ async fn get_status(dr_manager: web::Data<DisasterRecoveryManager>) -> HttpRespo
 }
 
 /// 获取备份列表
-async fn get_backups(dr_manager: web::Data<DisasterRecoveryManager>) -> HttpResponse {
+#[utoipa::path(
+    get,
+    path = "/api/v1/api/disaster-recovery/backups",
+    tag = "Disaster Recovery",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn get_backups(dr_manager: web::Data<DisasterRecoveryManager>) -> HttpResponse {
     match dr_manager.get_backups().await {
         Ok(backups) => HttpResponse::Ok().json(backups),
         Err(e) => {
@@ -55,7 +73,16 @@ async fn get_backups(dr_manager: web::Data<DisasterRecoveryManager>) -> HttpResp
 }
 
 /// 创建备份
-async fn create_backup(
+#[utoipa::path(
+    post,
+    path = "/api/v1/api/disaster-recovery/backups",
+    tag = "Disaster Recovery",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn create_backup(
     dr_manager: web::Data<DisasterRecoveryManager>,
     req: web::Json<CreateBackupRequest>,
 ) -> HttpResponse {
@@ -95,7 +122,17 @@ async fn create_backup(
 }
 
 /// 获取单个备份
-async fn get_backup(
+#[utoipa::path(
+    get,
+    path = "/api/v1/api/disaster-recovery/backups/{backup_id}",
+    tag = "Disaster Recovery",
+    params(("backup_id" = String, Path, description = "备份ID")),
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn get_backup(
     dr_manager: web::Data<DisasterRecoveryManager>,
     backup_id: web::Path<String>,
 ) -> HttpResponse {
@@ -114,7 +151,16 @@ async fn get_backup(
 }
 
 /// 检查一致性
-async fn check_consistency(dr_manager: web::Data<DisasterRecoveryManager>) -> HttpResponse {
+#[utoipa::path(
+    get,
+    path = "/api/v1/api/disaster-recovery/consistency",
+    tag = "Disaster Recovery",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn check_consistency(dr_manager: web::Data<DisasterRecoveryManager>) -> HttpResponse {
     match dr_manager.check_consistency().await {
         Ok(result) => HttpResponse::Ok().json(result),
         Err(e) => {
@@ -124,7 +170,16 @@ async fn check_consistency(dr_manager: web::Data<DisasterRecoveryManager>) -> Ht
 }
 
 /// 触发故障转移
-async fn trigger_failover(dr_manager: web::Data<DisasterRecoveryManager>) -> HttpResponse {
+#[utoipa::path(
+    post,
+    path = "/api/v1/api/disaster-recovery/failover",
+    tag = "Disaster Recovery",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn trigger_failover(dr_manager: web::Data<DisasterRecoveryManager>) -> HttpResponse {
     match dr_manager
         .trigger_failover("Manual failover".to_string())
         .await

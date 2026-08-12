@@ -68,6 +68,15 @@ pub fn extract_refresh_token(
 /// - 检查账户锁定状态（超过阈值返回 429）
 /// - IP 级别速率限制（防止分布式攻击）
 /// - 失败计数记录 + 成功后清除
+#[utoipa::path(
+    post,
+    path = "/api/auth/login",
+    tag = "Auth",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn login(
     req: HttpRequest,
     body: web::Json<LoginRequest>,
@@ -215,6 +224,15 @@ async fn do_login(
 // ==================== 刷新令牌 ====================
 
 /// POST /api/auth/refresh - 刷新访问令牌
+#[utoipa::path(
+    post,
+    path = "/api/auth/refresh",
+    tag = "Auth",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn refresh_token(
     http_req: HttpRequest,
     body: web::Json<serde_json::Value>,
@@ -269,6 +287,15 @@ pub async fn refresh_token(
 use crate::security::jwt_blacklist::{calculate_ttl_seconds, JwtBlacklist};
 
 /// POST /api/auth/logout - 用户登出
+#[utoipa::path(
+    post,
+    path = "/api/auth/logout",
+    tag = "Auth",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn logout(req: HttpRequest, _body: web::Json<serde_json::Value>) -> HttpResponse {
     use actix_web::cookie::CookieBuilder;
 
@@ -323,6 +350,16 @@ pub async fn logout(req: HttpRequest, _body: web::Json<serde_json::Value>) -> Ht
 // ==================== 用户信息 ====================
 
 /// GET /api/auth/user/{id} - 根据路径 ID 获取用户信息
+#[utoipa::path(
+    get,
+    path = "/api/auth/user/{id}",
+    tag = "Auth",
+    params(("id" = i32, Path, description = "ID")),
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_current_user(
     path: web::Path<i32>,
     auth_service: web::Data<Arc<AuthUseCases>>,
@@ -346,6 +383,15 @@ pub async fn get_current_user(
 }
 
 /// GET /api/auth/user - 从 Token 获取当前用户信息
+#[utoipa::path(
+    get,
+    path = "/api/auth/user",
+    tag = "Auth",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_current_user_by_token(
     http_req: HttpRequest,
     auth_service: web::Data<Arc<AuthUseCases>>,
@@ -384,6 +430,15 @@ pub async fn get_current_user_by_token(
 // ==================== 修改密码 ====================
 
 /// POST /api/auth/change-password - 修改密码
+#[utoipa::path(
+    post,
+    path = "/api/auth/change-password",
+    tag = "Auth",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn change_password(
     http_req: HttpRequest,
     req: web::Json<PasswordChangeRequest>,

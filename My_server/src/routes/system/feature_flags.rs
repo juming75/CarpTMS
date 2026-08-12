@@ -18,13 +18,32 @@ pub fn configure_routes(cfg: &mut actix_web::web::ServiceConfig) {
 }
 
 /// 获取所有特性标志
-async fn get_all_flags(feature_flag_manager: web::Data<FeatureFlagManager>) -> HttpResponse {
+#[utoipa::path(
+    get,
+    path = "/api/v1/feature-flags",
+    tag = "Feature Flags",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn get_all_flags(feature_flag_manager: web::Data<FeatureFlagManager>) -> HttpResponse {
     let flags = feature_flag_manager.get_all_flags().await;
     HttpResponse::Ok().json(flags)
 }
 
 /// 获取单个特性标志
-async fn get_flag(
+#[utoipa::path(
+    get,
+    path = "/api/v1/feature-flags/{name}",
+    tag = "Feature Flags",
+    params(("name" = String, Path, description = "名称")),
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn get_flag(
     feature_flag_manager: web::Data<FeatureFlagManager>,
     name: web::Path<String>,
 ) -> HttpResponse {
@@ -37,7 +56,16 @@ async fn get_flag(
 }
 
 /// 创建特性标志
-async fn create_flag(
+#[utoipa::path(
+    post,
+    path = "/api/v1/feature-flags",
+    tag = "Feature Flags",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn create_flag(
     feature_flag_manager: web::Data<FeatureFlagManager>,
     flag: web::Json<FeatureFlag>,
 ) -> HttpResponse {
@@ -48,7 +76,17 @@ async fn create_flag(
 }
 
 /// 更新特性标志
-async fn update_flag(
+#[utoipa::path(
+    put,
+    path = "/api/v1/feature-flags/{name}",
+    tag = "Feature Flags",
+    params(("name" = String, Path, description = "名称")),
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn update_flag(
     feature_flag_manager: web::Data<FeatureFlagManager>,
     name: web::Path<String>,
     flag: web::Json<FeatureFlag>,
@@ -66,7 +104,17 @@ async fn update_flag(
 }
 
 /// 删除特性标志
-async fn delete_flag(
+#[utoipa::path(
+    delete,
+    path = "/api/v1/feature-flags/{name}",
+    tag = "Feature Flags",
+    params(("name" = String, Path, description = "名称")),
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn delete_flag(
     _feature_flag_manager: web::Data<FeatureFlagManager>,
     name: web::Path<String>,
 ) -> HttpResponse {
@@ -75,7 +123,17 @@ async fn delete_flag(
 }
 
 /// 检查特性标志是否启用
-async fn check_flag(
+#[utoipa::path(
+    get,
+    path = "/api/v1/feature-flags/check/{name}",
+    tag = "Feature Flags",
+    params(("name" = String, Path, description = "名称")),
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn check_flag(
     feature_flag_manager: web::Data<FeatureFlagManager>,
     name: web::Path<String>,
     user_id: web::Query<Option<u64>>,

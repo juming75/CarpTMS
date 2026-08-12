@@ -73,6 +73,15 @@ pub struct SecurityStatsResponse {
     pub blocked_ips: i64,
 }
 
+#[utoipa::path(
+    post,
+    path = "/api/v1/security/elkeid-alert",
+    tag = "Security",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn receive_elkeid_alert(
     pool: web::Data<Arc<PgPool>>,
     web::Json(alert): web::Json<ElkeidAlert>,
@@ -113,6 +122,15 @@ pub async fn receive_elkeid_alert(
     }
 }
 
+#[utoipa::path(
+    get,
+    path = "/api/v1/security/stats",
+    tag = "Security",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_security_stats(
     query: web::Query<SecurityStatsQuery>,
     pool: web::Data<Arc<PgPool>>,

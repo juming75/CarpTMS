@@ -329,6 +329,15 @@ pub struct PortHealthResult {
 // ─── HTTP Handler ───
 
 /// GET /api/ports/stats — 获取所有端口统计数据（无需认证，调试用途）
+#[utoipa::path(
+    get,
+    path = "/api/ports/stats",
+    tag = "System",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_port_stats() -> AppResult<HttpResponse> {
     let stats = PORT_STATS
         .lock()
@@ -372,6 +381,15 @@ pub async fn get_port_stats() -> AppResult<HttpResponse> {
 }
 
 /// GET /api/ports/health — 执行所有端口 TCP 主动健康检测
+#[utoipa::path(
+    get,
+    path = "/api/ports/health",
+    tag = "System",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_port_health() -> AppResult<HttpResponse> {
     let results_raw = tcp_health_check_all(3).await;
 

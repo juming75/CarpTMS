@@ -102,7 +102,17 @@ pub fn configure_ai_routes(cfg: &mut actix_web::web::ServiceConfig) {
     cfg.service(api);
 }
 
-async fn model_info(m: web::Data<MachineLearningService>, p: web::Path<String>) -> HttpResponse {
+#[utoipa::path(
+    get,
+    path = "/api/ai/ml/models/{model_type}",
+    tag = "AI",
+    params(("model_type" = String, Path, description = "模型类型")),
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn model_info(m: web::Data<MachineLearningService>, p: web::Path<String>) -> HttpResponse {
     let t = match p.into_inner().as_str() {
         "VehicleTrajectory" => ModelType::VehicleTrajectory,
         "AlarmTrend" => ModelType::AlarmTrend,
@@ -116,19 +126,46 @@ async fn model_info(m: web::Data<MachineLearningService>, p: web::Path<String>) 
     }
 }
 
-async fn status() -> HttpResponse {
+#[utoipa::path(
+    get,
+    path = "/api/ai/adaptive/status",
+    tag = "AI",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn status() -> HttpResponse {
     match crate::di::container::get_adaptive_ai_manager().await {
         Ok(m) => HttpResponse::Ok().json(m.get_status().await),
         Err(e) => HttpResponse::ServiceUnavailable().json(json!({"e": e})),
     }
 }
 
-async fn resources() -> HttpResponse {
+#[utoipa::path(
+    get,
+    path = "/api/ai/adaptive/resources",
+    tag = "AI",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn resources() -> HttpResponse {
     let r = ResourceDetector::detect();
     HttpResponse::Ok().json(json!({"r": r}))
 }
 
-async fn capability() -> HttpResponse {
+#[utoipa::path(
+    get,
+    path = "/api/ai/adaptive/capability",
+    tag = "AI",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn capability() -> HttpResponse {
     let r = ResourceDetector::detect();
     let c = AiModuleConfig::from(r);
     HttpResponse::Ok().json(json!({
@@ -138,7 +175,16 @@ async fn capability() -> HttpResponse {
     }))
 }
 
-async fn inference(s: web::Data<AiServiceState>, r: web::Json<AdaptiveReq>) -> HttpResponse {
+#[utoipa::path(
+    post,
+    path = "/api/ai/adaptive/inference",
+    tag = "AI",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn inference(s: web::Data<AiServiceState>, r: web::Json<AdaptiveReq>) -> HttpResponse {
     let pipeline = s.pipeline.clone();
     let prompt = r.prompt.clone();
     let result = web::block(move || {
@@ -158,7 +204,16 @@ pub struct AdaptiveReq {
     pub prompt: String,
 }
 
-async fn qs(s: web::Data<AiServiceState>) -> HttpResponse {
+#[utoipa::path(
+    get,
+    path = "/api/ai/qwen/status",
+    tag = "AI",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn qs(s: web::Data<AiServiceState>) -> HttpResponse {
     let model_loaded = match s.pipeline.lock() {
         Ok(p) => p.model.as_ref().is_some(),
         Err(_) => false,
@@ -169,7 +224,16 @@ async fn qs(s: web::Data<AiServiceState>) -> HttpResponse {
     }))
 }
 
-async fn qi(s: web::Data<AiServiceState>, r: web::Json<serde_json::Value>) -> HttpResponse {
+#[utoipa::path(
+    post,
+    path = "/api/ai/qwen/inference",
+    tag = "AI",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn qi(s: web::Data<AiServiceState>, r: web::Json<serde_json::Value>) -> HttpResponse {
     let prompt = r
         .get("prompt")
         .and_then(|v| v.as_str())
@@ -188,7 +252,16 @@ async fn qi(s: web::Data<AiServiceState>, r: web::Json<serde_json::Value>) -> Ht
     }
 }
 
-async fn qr(s: web::Data<AiServiceState>, r: web::Json<ReportGenerationRequest>) -> HttpResponse {
+#[utoipa::path(
+    post,
+    path = "/api/ai/qwen/report/generate",
+    tag = "AI",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn qr(s: web::Data<AiServiceState>, r: web::Json<ReportGenerationRequest>) -> HttpResponse {
     let pipeline = s.pipeline.clone();
     let request = r.into_inner();
     let result = web::block(move || {
@@ -203,7 +276,16 @@ async fn qr(s: web::Data<AiServiceState>, r: web::Json<ReportGenerationRequest>)
     }
 }
 
-async fn qca(
+#[utoipa::path(
+    post,
+    path = "/api/ai/qwen/calibration/analyze",
+    tag = "AI",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn qca(
     s: web::Data<AiServiceState>,
     r: web::Json<CalibrationAnalysisRequest>,
 ) -> HttpResponse {
@@ -221,7 +303,16 @@ async fn qca(
     }
 }
 
-async fn qcc(
+#[utoipa::path(
+    post,
+    path = "/api/ai/qwen/calibration/calculate",
+    tag = "AI",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn qcc(
     s: web::Data<AiServiceState>,
     r: web::Json<CalibrationCalculationRequest>,
 ) -> HttpResponse {
@@ -239,7 +330,16 @@ async fn qcc(
     }
 }
 
-async fn qlm(
+#[utoipa::path(
+    post,
+    path = "/api/ai/qwen/location/monitor",
+    tag = "AI",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn qlm(
     s: web::Data<AiServiceState>,
     r: web::Json<LocationMonitoringRequest>,
 ) -> HttpResponse {
@@ -257,7 +357,16 @@ async fn qlm(
     }
 }
 
-async fn qva(s: web::Data<AiServiceState>, r: web::Json<VideoAnomalyRequest>) -> HttpResponse {
+#[utoipa::path(
+    post,
+    path = "/api/ai/qwen/video/anomaly",
+    tag = "AI",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn qva(s: web::Data<AiServiceState>, r: web::Json<VideoAnomalyRequest>) -> HttpResponse {
     let pipeline = s.pipeline.clone();
     let request = r.into_inner();
     let result = web::block(move || {
@@ -272,7 +381,16 @@ async fn qva(s: web::Data<AiServiceState>, r: web::Json<VideoAnomalyRequest>) ->
     }
 }
 
-async fn qfc(s: web::Data<AiServiceState>, r: web::Json<FieldConsistencyRequest>) -> HttpResponse {
+#[utoipa::path(
+    post,
+    path = "/api/ai/qwen/field-consistency/check",
+    tag = "AI",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn qfc(s: web::Data<AiServiceState>, r: web::Json<FieldConsistencyRequest>) -> HttpResponse {
     let pipeline = s.pipeline.clone();
     let request = r.into_inner();
     let result = web::block(move || {
@@ -287,7 +405,16 @@ async fn qfc(s: web::Data<AiServiceState>, r: web::Json<FieldConsistencyRequest>
     }
 }
 
-async fn qcq(s: web::Data<AiServiceState>, r: web::Json<CodeQualityRequest>) -> HttpResponse {
+#[utoipa::path(
+    post,
+    path = "/api/ai/qwen/code-quality/analyze",
+    tag = "AI",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn qcq(s: web::Data<AiServiceState>, r: web::Json<CodeQualityRequest>) -> HttpResponse {
     let pipeline = s.pipeline.clone();
     let request = r.into_inner();
     let result = web::block(move || {

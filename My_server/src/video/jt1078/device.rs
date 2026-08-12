@@ -507,6 +507,15 @@ pub type DeviceManagerState = Arc<DeviceManager>;
 
 /// 设备登录
 /// POST /api/v1/jt1078/login
+#[utoipa::path(
+    post,
+    path = "/api/v1/jt1078/login",
+    tag = "JT1078",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn device_login(
     device_manager: web::Data<DeviceManagerState>,
     form: web::Form<LoginRequest>,
@@ -543,6 +552,15 @@ pub struct LoginRequest {
 
 /// 注册设备
 /// POST /api/v1/jt1078/device/register
+#[utoipa::path(
+    post,
+    path = "/api/v1/jt1078/device/register",
+    tag = "JT1078",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn register_device(
     device_manager: web::Data<DeviceManagerState>,
     body: web::Json<DeviceRegisterRequest>,
@@ -565,6 +583,15 @@ pub async fn register_device(
 
 /// 查询设备列表
 /// GET /api/v1/jt1078/devices
+#[utoipa::path(
+    get,
+    path = "/api/v1/jt1078/devices",
+    tag = "JT1078",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn list_devices(
     device_manager: web::Data<DeviceManagerState>,
     query: web::Query<ListDevicesQuery>,
@@ -591,6 +618,16 @@ pub struct ListDevicesQuery {
 
 /// 获取设备详情
 /// GET /api/v1/jt1078/device/{sim_number}
+#[utoipa::path(
+    get,
+    path = "/api/v1/jt1078/device/{sim_number}",
+    tag = "JT1078",
+    params(("sim_number" = String, Path, description = "SIM卡号")),
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_device(
     device_manager: web::Data<DeviceManagerState>,
     path: web::Path<String>,
@@ -612,6 +649,15 @@ pub async fn get_device(
 /// 查询推流参数
 /// GET /api/v1/jt1078/stream/query?sim={sim}&channel={channel}
 /// 兼容旧接口：/jtt-cam-query-by-bg.do
+#[utoipa::path(
+    get,
+    path = "/api/v1/jt1078/stream/query",
+    tag = "JT1078",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn query_stream_params(
     device_manager: web::Data<DeviceManagerState>,
     query: web::Query<StreamQueryRequest>,
@@ -635,6 +681,15 @@ pub async fn query_stream_params(
 
 /// 兼容旧版接口
 /// GET /jtt-cam-query-by-bg.do
+#[utoipa::path(
+    get,
+    path = "/jtt-cam-query-by-bg.do",
+    tag = "JT1078",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn legacy_query_stream_params(
     device_manager: web::Data<DeviceManagerState>,
     query: web::Query<StreamQueryRequest>,
@@ -648,6 +703,16 @@ pub async fn legacy_query_stream_params(
 
 /// 更新设备状态（心跳）
 /// POST /api/v1/jt1078/device/{sim_number}/heartbeat
+#[utoipa::path(
+    post,
+    path = "/api/v1/jt1078/device/{sim_number}/heartbeat",
+    tag = "JT1078",
+    params(("sim_number" = String, Path, description = "SIM卡号")),
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn device_heartbeat(
     device_manager: web::Data<DeviceManagerState>,
     path: web::Path<String>,
@@ -668,6 +733,15 @@ pub async fn device_heartbeat(
 
 /// 获取设备统计
 /// GET /api/v1/jt1078/statistics
+#[utoipa::path(
+    get,
+    path = "/api/v1/jt1078/statistics",
+    tag = "JT1078",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_statistics(device_manager: web::Data<DeviceManagerState>) -> HttpResponse {
     let stats = device_manager.get_statistics().await;
     HttpResponse::Ok().json(serde_json::json!({

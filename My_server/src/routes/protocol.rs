@@ -130,6 +130,15 @@ pub static PROTOCOL_MANAGER: std::sync::LazyLock<ProtocolManager> =
     std::sync::LazyLock::new(ProtocolManager::default);
 
 // 获取支持的协议版本
+#[utoipa::path(
+    get,
+    path = "/api/protocol/versions",
+    tag = "Protocol",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_supported_versions() -> HttpResponse {
     let manager = &PROTOCOL_MANAGER;
     let versions = manager.supported_versions.read().await;
@@ -146,6 +155,15 @@ pub async fn get_supported_versions() -> HttpResponse {
 }
 
 // 协议自动协商
+#[utoipa::path(
+    post,
+    path = "/api/protocol/negotiate",
+    tag = "Protocol",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn negotiate_protocol(req: web::Json<ProtocolNegotiationRequest>) -> HttpResponse {
     let manager = &PROTOCOL_MANAGER;
     let versions = manager.supported_versions.read().await;
@@ -194,6 +212,15 @@ pub async fn negotiate_protocol(req: web::Json<ProtocolNegotiationRequest>) -> H
 }
 
 // 动态端口分配
+#[utoipa::path(
+    post,
+    path = "/api/protocol/allocate-port",
+    tag = "Protocol",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn allocate_port(req: web::Json<DynamicPortRequest>) -> HttpResponse {
     let manager = &PROTOCOL_MANAGER;
 
@@ -239,6 +266,15 @@ pub async fn allocate_port(req: web::Json<DynamicPortRequest>) -> HttpResponse {
 }
 
 // 获取协议扩展列表
+#[utoipa::path(
+    get,
+    path = "/api/protocol/extensions",
+    tag = "Protocol",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_extensions() -> HttpResponse {
     let manager = &PROTOCOL_MANAGER;
     let extensions = manager.extensions.read().await;
@@ -251,6 +287,15 @@ pub async fn get_extensions() -> HttpResponse {
 }
 
 // 协议版本检测中间件
+#[utoipa::path(
+    get,
+    path = "/api/protocol/detect",
+    tag = "Protocol",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn protocol_version_detect(req: HttpRequest) -> HttpResponse {
     // 从请求头中检测协议版本
     let version = req
@@ -342,6 +387,15 @@ pub struct ErrorStatistics {
 }
 
 /// 获取JT808协议处理诊断报告 — 全部从真实数据源查询
+#[utoipa::path(
+    get,
+    path = "/api/protocol/jt808-diagnostic",
+    tag = "Protocol",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_jt808_diagnostic_report() -> HttpResponse {
     use crate::database::read_write_pool::get_read_write_pool;
     use crate::device_connection::DeviceConnectionManager;

@@ -12,14 +12,14 @@ use sqlx::Row;
 // ============================================================
 
 #[derive(Deserialize)]
-struct DateVehicleQuery {
+pub struct DateVehicleQuery {
     date: Option<String>,
     #[serde(alias = "vehicleId", alias = "vehicle_id")]
     vehicle_id: Option<i32>,
 }
 
 #[derive(Deserialize)]
-struct DateRangeQuery {
+pub struct DateRangeQuery {
     #[serde(rename = "dateRange")]
     date_range: Option<String>,
     #[serde(alias = "vehicleId", alias = "vehicle_id")]
@@ -29,7 +29,7 @@ struct DateRangeQuery {
 }
 
 #[derive(Deserialize)]
-struct PlaybackQuery {
+pub struct PlaybackQuery {
     #[serde(alias = "vehicleId", alias = "vehicle_id")]
     vehicle_id: Option<i32>,
     #[serde(alias = "plateNumber", alias = "plate_number")]
@@ -53,7 +53,16 @@ struct LoadAnalysisPoint {
     status: String, // loading/unloading/transporting/idle
 }
 
-async fn get_load_analysis(
+#[utoipa::path(
+    get,
+    path = "/api/tracking/load-analysis",
+    tag = "Tracking",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn get_load_analysis(
     pool: web::Data<sqlx::PgPool>,
     query: web::Query<DateVehicleQuery>,
 ) -> HttpResponse {
@@ -146,7 +155,16 @@ struct LoadingPosition {
     operator: Option<String>,
 }
 
-async fn get_loading_positions(
+#[utoipa::path(
+    get,
+    path = "/api/tracking/loading-positions",
+    tag = "Tracking",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn get_loading_positions(
     pool: web::Data<sqlx::PgPool>,
     query: web::Query<DateRangeQuery>,
 ) -> HttpResponse {
@@ -263,7 +281,16 @@ struct LoadingTrip {
     status: String, // completed/in_progress/planned
 }
 
-async fn get_loading_trips(
+#[utoipa::path(
+    get,
+    path = "/api/tracking/loading-trips",
+    tag = "Tracking",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn get_loading_trips(
     pool: web::Data<sqlx::PgPool>,
     query: web::Query<DateRangeQuery>,
 ) -> HttpResponse {
@@ -374,7 +401,16 @@ struct TrackPoint {
     event: Option<String>, // stop/overspeed/alarm/etc.
 }
 
-async fn get_track_data(
+#[utoipa::path(
+    get,
+    path = "/api/tracking/track-data",
+    tag = "Tracking",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn get_track_data(
     pool: web::Data<sqlx::PgPool>,
     query: web::Query<DateRangeQuery>,
 ) -> HttpResponse {
@@ -529,7 +565,16 @@ struct TransportJob {
     progress_pct: i32,
 }
 
-async fn get_transport_jobs(
+#[utoipa::path(
+    get,
+    path = "/api/tracking/transport-jobs",
+    tag = "Tracking",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn get_transport_jobs(
     pool: web::Data<sqlx::PgPool>,
     query: web::Query<DateRangeQuery>,
 ) -> HttpResponse {
@@ -639,7 +684,16 @@ struct AlarmEvent {
     handler: Option<String>,
 }
 
-async fn get_alarm_events(
+#[utoipa::path(
+    get,
+    path = "/api/tracking/alarm-events",
+    tag = "Tracking",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn get_alarm_events(
     pool: web::Data<sqlx::PgPool>,
     query: web::Query<DateRangeQuery>,
 ) -> HttpResponse {
@@ -732,7 +786,16 @@ struct PlaybackPoint {
     event: Option<String>,
 }
 
-async fn get_playback(
+#[utoipa::path(
+    get,
+    path = "/api/tracking/playback",
+    tag = "Tracking",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn get_playback(
     pool: web::Data<sqlx::PgPool>,
     query: web::Query<PlaybackQuery>,
 ) -> HttpResponse {

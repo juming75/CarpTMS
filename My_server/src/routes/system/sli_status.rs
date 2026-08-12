@@ -17,7 +17,16 @@ use crate::monitoring::slo::{SloConfig, SloReport};
 /// GET /api/sli/status
 ///
 /// 返回所有 SLI 当前值 + SLO 达标状态
-async fn get_sli_status() -> HttpResponse {
+#[utoipa::path(
+    get,
+    path = "/api/sli/status",
+    tag = "SLI",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn get_sli_status() -> HttpResponse {
     // 优先使用后台追踪器的最新快照
     if let Some(snapshot) = get_tracker_snapshot() {
         return HttpResponse::Ok().json(json!({
@@ -42,7 +51,16 @@ async fn get_sli_status() -> HttpResponse {
 /// GET /api/sli/error-budget
 ///
 /// 返回错误预算消耗详情
-async fn get_error_budget() -> HttpResponse {
+#[utoipa::path(
+    get,
+    path = "/api/sli/error-budget",
+    tag = "SLI",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn get_error_budget() -> HttpResponse {
     if let Some(snapshot) = get_tracker_snapshot() {
         if let Some(ref report) = snapshot.latest_report {
             return HttpResponse::Ok().json(json!({

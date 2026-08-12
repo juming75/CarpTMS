@@ -94,7 +94,16 @@ impl StreamHandler<Result<ws::Message, ws::ProtocolError>> for WebrtcSignalingSe
 }
 
 /// WebSocket 升级入口（无需认证 — ICE 协商完成后 Pin 码在 Offer 中验证）
-async fn webrtc_signaling_ws(
+#[utoipa::path(
+    get,
+    path = "/ws/webrtc",
+    tag = "WebRTC",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn webrtc_signaling_ws(
     req: HttpRequest,
     stream: web::Payload,
 ) -> Result<HttpResponse, actix_web::Error> {

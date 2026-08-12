@@ -43,13 +43,31 @@ pub fn configure_blockchain_routes() -> Scope {
 }
 
 /// 获取所有交易
-async fn get_all_transactions(blockchain_service: web::Data<BlockchainService>) -> HttpResponse {
+#[utoipa::path(
+    get,
+    path = "/api/v1/api/blockchain/transactions",
+    tag = "Blockchain",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn get_all_transactions(blockchain_service: web::Data<BlockchainService>) -> HttpResponse {
     let transactions = blockchain_service.get_all_transactions().await;
     HttpResponse::Ok().json(transactions)
 }
 
 /// 提交交易
-async fn submit_transaction(
+#[utoipa::path(
+    post,
+    path = "/api/v1/api/blockchain/transactions",
+    tag = "Blockchain",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn submit_transaction(
     blockchain_service: web::Data<BlockchainService>,
     req: web::Json<SubmitTransactionRequest>,
 ) -> HttpResponse {
@@ -69,7 +87,17 @@ async fn submit_transaction(
 }
 
 /// 获取交易
-async fn get_transaction(
+#[utoipa::path(
+    get,
+    path = "/api/v1/api/blockchain/transactions/{transaction_id}",
+    tag = "Blockchain",
+    params(("transaction_id" = String, Path, description = "交易ID")),
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn get_transaction(
     blockchain_service: web::Data<BlockchainService>,
     transaction_id: web::Path<String>,
 ) -> HttpResponse {
@@ -80,7 +108,16 @@ async fn get_transaction(
 }
 
 /// 验证交易
-async fn verify_transaction(
+#[utoipa::path(
+    post,
+    path = "/api/v1/api/blockchain/verify/transaction",
+    tag = "Blockchain",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn verify_transaction(
     blockchain_service: web::Data<BlockchainService>,
     req: web::Json<VerifyTransactionRequest>,
 ) -> HttpResponse {
@@ -96,7 +133,16 @@ async fn verify_transaction(
 }
 
 /// 验证数据
-async fn verify_data(
+#[utoipa::path(
+    post,
+    path = "/api/v1/api/blockchain/verify/data",
+    tag = "Blockchain",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn verify_data(
     blockchain_service: web::Data<BlockchainService>,
     req: web::Json<VerifyDataRequest>,
 ) -> HttpResponse {
@@ -110,7 +156,16 @@ async fn verify_data(
 }
 
 /// 连接到区块链网络
-async fn connect(blockchain_service: web::Data<BlockchainService>) -> HttpResponse {
+#[utoipa::path(
+    post,
+    path = "/api/v1/api/blockchain/connect",
+    tag = "Blockchain",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn connect(blockchain_service: web::Data<BlockchainService>) -> HttpResponse {
     match blockchain_service.connect().await {
         Ok(_) => HttpResponse::Ok().json(json!({"message": "Connected to blockchain network"})),
         Err(error) => HttpResponse::InternalServerError().json(json!({"error": error.to_string()})),
@@ -118,7 +173,16 @@ async fn connect(blockchain_service: web::Data<BlockchainService>) -> HttpRespon
 }
 
 /// 断开与区块链网络的连接
-async fn disconnect(blockchain_service: web::Data<BlockchainService>) -> HttpResponse {
+#[utoipa::path(
+    post,
+    path = "/api/v1/api/blockchain/disconnect",
+    tag = "Blockchain",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn disconnect(blockchain_service: web::Data<BlockchainService>) -> HttpResponse {
     match blockchain_service.disconnect().await {
         Ok(_) => {
             HttpResponse::Ok().json(json!({"message": "Disconnected from blockchain network"}))

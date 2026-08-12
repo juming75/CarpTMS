@@ -173,6 +173,15 @@ fn gather_system_metrics() -> SystemMetrics {
 }
 
 /// P1: 数据库连接池监控端点（`GET /api/health/pool`）
+#[utoipa::path(
+    get,
+    path = "/api/health/pool",
+    tag = "Health",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn pool_stats(pool: web::Data<PgPool>) -> HttpResponse {
     let r = pool.get_ref();
     let size = r.size();

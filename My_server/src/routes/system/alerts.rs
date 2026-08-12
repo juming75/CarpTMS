@@ -32,6 +32,15 @@ pub struct QuickProcessByTypeRequest {
     pub processing_operator: Option<String>,
 }
 
+#[utoipa::path(
+    get,
+    path = "/api/v1/alerts/stats",
+    tag = "Alerts",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_alert_stats(
     service: web::Data<Arc<AlertApplicationService>>,
 ) -> AppResult<HttpResponse> {
@@ -44,6 +53,15 @@ pub async fn get_alert_stats(
     })))
 }
 
+#[utoipa::path(
+    get,
+    path = "/api/v1/alerts",
+    tag = "Alerts",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_alerts(
     service: web::Data<Arc<AlertApplicationService>>,
     query: web::Query<AlertQuery>,
@@ -52,6 +70,15 @@ pub async fn get_alerts(
     Ok(success_response(response))
 }
 
+#[utoipa::path(
+    get,
+    path = "/api/v1/alerts/quick-process",
+    tag = "Alerts",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_quick_process(
     service: web::Data<Arc<AlertApplicationService>>,
 ) -> AppResult<HttpResponse> {
@@ -59,6 +86,15 @@ pub async fn get_quick_process(
     Ok(success_response(items))
 }
 
+#[utoipa::path(
+    get,
+    path = "/api/v1/alerts/trend",
+    tag = "Alerts",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_alert_trend(
     service: web::Data<Arc<AlertApplicationService>>,
 ) -> AppResult<HttpResponse> {
@@ -66,6 +102,15 @@ pub async fn get_alert_trend(
     Ok(success_response(trend))
 }
 
+#[utoipa::path(
+    get,
+    path = "/api/v1/alerts/types",
+    tag = "Alerts",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_alert_types(
     service: web::Data<Arc<AlertApplicationService>>,
 ) -> AppResult<HttpResponse> {
@@ -73,6 +118,16 @@ pub async fn get_alert_types(
     Ok(success_response(types))
 }
 
+#[utoipa::path(
+    put,
+    path = "/api/v1/alerts/{id}/process",
+    tag = "Alerts",
+    params(("id" = i32, Path, description = "ID")),
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn process_alert(
     service: web::Data<Arc<AlertApplicationService>>,
     id: web::Path<i32>,
@@ -92,6 +147,15 @@ pub async fn process_alert(
     })))
 }
 
+#[utoipa::path(
+    put,
+    path = "/api/v1/alerts/batch-process",
+    tag = "Alerts",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn batch_process(
     service: web::Data<Arc<AlertApplicationService>>,
     data: web::Json<BatchProcessRequest>,
@@ -110,6 +174,16 @@ pub async fn batch_process(
     })))
 }
 
+#[utoipa::path(
+    put,
+    path = "/api/v1/alerts/quick-process/{alert_type}",
+    tag = "Alerts",
+    params(("alert_type" = String, Path, description = "报警类型")),
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn quick_process_by_type(
     service: web::Data<Arc<AlertApplicationService>>,
     alert_type: web::Path<String>,

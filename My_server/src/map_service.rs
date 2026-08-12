@@ -36,6 +36,15 @@ pub async fn list_map_files() -> HttpResponse {
         .json(serde_json::json!({ "code": 200, "data": { "count": files.len(), "files": files } }))
 }
 
+#[utoipa::path(
+    get,
+    path = "/api/map/metadata",
+    tag = "Map",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_map_metadata() -> HttpResponse {
     let gst_path = get_map_data_dir().join("2014.gst");
     if gst_path.exists() {
@@ -78,6 +87,16 @@ pub async fn get_map_metadata() -> HttpResponse {
     }))
 }
 
+#[utoipa::path(
+    get,
+    path = "/api/map/{filename}",
+    tag = "Map",
+    params(("filename" = String, Path, description = "文件名")),
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn download_map_file(path: web::Path<String>) -> actix_web::Result<NamedFile> {
     let filename = path.into_inner();
     let file_path = get_map_data_dir().join(&filename);

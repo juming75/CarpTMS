@@ -778,6 +778,15 @@ impl WebSocketSession {
 }
 
 // HTTP 路由处理器(增强版 - 详细日志和错误处理)
+#[utoipa::path(
+    get,
+    path = "/ws",
+    tag = "WebSocket",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn websocket_index_route(
     req: HttpRequest,
     stream: actix_web::web::Payload,

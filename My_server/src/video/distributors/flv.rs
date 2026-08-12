@@ -1,6 +1,6 @@
 //! HTTP-FLV 流式输出模块 (原 distributors.rs Section 1)
 
-use actix_web::{get, web, Error, HttpResponse};
+use actix_web::{web, Error, HttpResponse};
 use bytes::Bytes;
 use futures_util::Stream;
 use serde::{Deserialize, Serialize};
@@ -383,7 +383,16 @@ impl Stream for FlvStreamResponse {
 ///
 /// CORS 说明：全局 CORS 中间件已处理跨域，此处不再手动设置 Access-Control-Allow-Origin
 /// 之前手动设置 "*" 会与全局白名单模式冲突，导致浏览器在某些情况下拒绝请求
-#[get("/{stream_id}.flv")]
+#[utoipa::path(
+    get,
+    path = "/live/{stream_id}.flv",
+    tag = "Streaming",
+    params(("stream_id" = String, Path, description = "流ID")),
+    responses(
+        (status = 200, description = "FLV 视频流"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn play_flv(
     path: web::Path<String>,
     query: web::Query<FlvPlayQuery>,
@@ -428,6 +437,15 @@ pub struct FlvPlayQuery {
 
 /// 获取FLV统计信息
 /// GET /api/flv/stats
+#[utoipa::path(
+    get,
+    path = "/api/flv/stats",
+    tag = "Streaming",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_flv_stats(flv_manager: web::Data<Arc<FlvStreamManager>>) -> HttpResponse {
     let stats = flv_manager.get_stats().await;
     HttpResponse::Ok().json(serde_json::json!({
@@ -438,7 +456,7 @@ pub async fn get_flv_stats(flv_manager: web::Data<Arc<FlvStreamManager>>) -> Htt
 
 /// 配置FLV路由
 pub fn configure_flv_routes(cfg: &mut web::ServiceConfig) {
-    cfg.service(play_flv)
+    cfg.route("/{stream_id}.flv", web::get().to(play_flv))
         .route("/api/flv/stats", web::get().to(get_flv_stats));
 }
 

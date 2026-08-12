@@ -353,6 +353,15 @@ pub async fn start_rtmp_server(
 
 /// 获取 RTMP 统计信息
 /// GET /api/rtmp/stats
+#[utoipa::path(
+    get,
+    path = "/api/rtmp/stats",
+    tag = "Streaming",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_rtmp_stats(rtmp_manager: web::Data<Arc<RtmpStreamManager>>) -> HttpResponse {
     let stats = rtmp_manager.get_stats().await;
     HttpResponse::Ok().json(serde_json::json!({

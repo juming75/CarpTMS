@@ -76,7 +76,16 @@ async fn get_vehicles(
 }
 
 /// 创建车辆
-async fn create_vehicle(
+#[utoipa::path(
+    post,
+    path = "/api/bff/vehicles",
+    tag = "BFF",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn create_vehicle(
     data: web::Json<serde_json::Value>,
     pool: web::Data<sqlx::PgPool>,
 ) -> AppResult<HttpResponse> {
@@ -155,7 +164,17 @@ async fn get_vehicle(
 }
 
 /// 更新车辆
-async fn update_vehicle(
+#[utoipa::path(
+    put,
+    path = "/api/bff/vehicles/{id}",
+    tag = "BFF",
+    params(("id" = String, Path, description = "ID")),
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn update_vehicle(
     id: web::Path<String>,
     data: web::Json<serde_json::Value>,
     pool: web::Data<sqlx::PgPool>,
@@ -209,7 +228,17 @@ async fn update_vehicle(
 }
 
 /// 删除车辆
-async fn delete_vehicle(
+#[utoipa::path(
+    delete,
+    path = "/api/bff/vehicles/{id}",
+    tag = "BFF",
+    params(("id" = String, Path, description = "ID")),
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn delete_vehicle(
     id: web::Path<String>,
     pool: web::Data<sqlx::PgPool>,
 ) -> AppResult<HttpResponse> {
@@ -336,7 +365,16 @@ async fn get_devices(pool: web::Data<sqlx::PgPool>) -> AppResult<HttpResponse> {
 }
 
 /// 创建设备
-async fn create_device(
+#[utoipa::path(
+    post,
+    path = "/api/bff/devices",
+    tag = "BFF",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn create_device(
     data: web::Json<serde_json::Value>,
     pool: web::Data<sqlx::PgPool>,
 ) -> AppResult<HttpResponse> {
@@ -403,7 +441,17 @@ async fn get_device(
 }
 
 /// 更新设备
-async fn update_device(
+#[utoipa::path(
+    put,
+    path = "/api/bff/devices/{id}",
+    tag = "BFF",
+    params(("id" = String, Path, description = "ID")),
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn update_device(
     id: web::Path<String>,
     data: web::Json<serde_json::Value>,
     pool: web::Data<sqlx::PgPool>,
@@ -449,7 +497,17 @@ async fn update_device(
 }
 
 /// 删除设备
-async fn delete_device(
+#[utoipa::path(
+    delete,
+    path = "/api/bff/devices/{id}",
+    tag = "BFF",
+    params(("id" = String, Path, description = "ID")),
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn delete_device(
     id: web::Path<String>,
     pool: web::Data<sqlx::PgPool>,
 ) -> AppResult<HttpResponse> {

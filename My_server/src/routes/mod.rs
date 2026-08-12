@@ -241,6 +241,10 @@ pub fn configure_routes(cfg: &mut web::ServiceConfig) {
         .configure(crate::load_balancing::configure_service_discovery_routes)
         // 动态速率限制配置路由
         .configure(system::dynamic_rate_config::configure_dynamic_config_routes)
+        // 系统监控/切换路由（原仅存在于未编译的 bootstrap 引用，激活挂载）
+        .configure(system::monitoring::configure_routes)
+        // JT1078 设备管理路由（scope /api/v1/jt1078，原孤儿 configure 激活）
+        .configure(crate::video::jt1078::device::configure_device_routes)
         // 清理车辆路由
         .configure(clean_vehicles::configure_clean_vehicle_routes)
         // === /api scope（向后兼容，等同于 v1）===
@@ -272,6 +276,10 @@ pub fn configure_routes(cfg: &mut web::ServiceConfig) {
 
     // BFF 路由 — 前端专用数据聚合层（解决问题4: 前后端解耦）
     cfg.configure(crate::bff::routes::configure_bff_routes);
+
+    // AI 域路由（ML/自适应/Qwen，scope /api/ai，原孤儿 configure 激活；feature = "ai"）
+    #[cfg(feature = "ai")]
+    cfg.configure(crate::ai::routes::configure_ai_routes);
 }
 
 /// Phase4-A2: 提取认证业务路由为独立函数
@@ -358,7 +366,16 @@ fn configure_authenticated_business_routes(cfg: &mut web::ServiceConfig) {
 // ============================================================
 
 /// 服务总线健康状态（无需认证，运维诊断用）
-async fn service_bus_status() -> HttpResponse {
+#[utoipa::path(
+    get,
+    path = "/api/service-bus/status",
+    tag = "System",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn service_bus_status() -> HttpResponse {
     HttpResponse::Ok().json(serde_json::json!({
         "status": "ok",
         "mode": "monolith_ddd",
@@ -368,7 +385,16 @@ async fn service_bus_status() -> HttpResponse {
 }
 
 /// 服务总线中的服务列表
-async fn service_bus_services() -> HttpResponse {
+#[utoipa::path(
+    get,
+    path = "/api/service-bus/services",
+    tag = "System",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn service_bus_services() -> HttpResponse {
     HttpResponse::Ok().json(serde_json::json!({
         "services": [
             {"group": "core", "services": ["auth", "user", "role", "department", "organization", "settings", "openapi_platform"]},
@@ -386,7 +412,16 @@ async fn service_bus_services() -> HttpResponse {
 }
 
 /// 获取缓存统计信息（需认证，仅管理员可操作）
-async fn get_cache_stats(
+#[utoipa::path(
+    get,
+    path = "/api/v1/cache/stats",
+    tag = "Cache",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn get_cache_stats(
     enhanced_cache: web::Data<crate::cache::EnhancedCacheManager>,
 ) -> HttpResponse {
     let stats = enhanced_cache.get_stats().await;
@@ -395,7 +430,7 @@ async fn get_cache_stats(
 
 /// HTTP 基准测试请求参数
 #[derive(Debug, serde::Deserialize)]
-struct HttpBenchmarkRequest {
+pub struct HttpBenchmarkRequest {
     pub target_url: String,
     pub concurrency: Option<usize>,
     pub total_requests: Option<usize>,
@@ -403,7 +438,16 @@ struct HttpBenchmarkRequest {
 }
 
 /// 执行 HTTP 基准测试（需认证，仅管理员可操作）
-async fn run_http_benchmark(req: web::Json<HttpBenchmarkRequest>) -> HttpResponse {
+#[utoipa::path(
+    post,
+    path = "/api/v1/benchmark/http",
+    tag = "Benchmark",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn run_http_benchmark(req: web::Json<HttpBenchmarkRequest>) -> HttpResponse {
     let runner = crate::video::bench::BenchmarkRunner::new(
         req.concurrency.unwrap_or(50),
         req.total_requests.unwrap_or(500),
@@ -416,7 +460,7 @@ async fn run_http_benchmark(req: web::Json<HttpBenchmarkRequest>) -> HttpRespons
 
 /// JT1078 模拟请求参数
 #[derive(Debug, serde::Deserialize)]
-struct Jt1078SimRequest {
+pub struct Jt1078SimRequest {
     pub target_addr: String,
     pub terminal_no: Option<String>,
     pub duration_secs: Option<u64>,
@@ -425,7 +469,16 @@ struct Jt1078SimRequest {
 }
 
 /// 执行 JT1078 流量模拟（需认证，仅管理员可操作）
-async fn run_jt1078_simulation(req: web::Json<Jt1078SimRequest>) -> HttpResponse {
+#[utoipa::path(
+    post,
+    path = "/api/v1/benchmark/jt1078",
+    tag = "Benchmark",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn run_jt1078_simulation(req: web::Json<Jt1078SimRequest>) -> HttpResponse {
     let runner = crate::video::bench::BenchmarkRunner::new(req.concurrency.unwrap_or(1), 1);
 
     let terminal_no = req

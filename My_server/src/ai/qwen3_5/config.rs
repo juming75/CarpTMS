@@ -25,6 +25,7 @@ pub struct Qwen3_5Config {
     pub max_position_embeddings: usize,
     pub rope_theta: f64,
     pub rms_norm_eps: f64,
+    #[serde(default)]
     pub tie_word_embeddings: bool,
     #[serde(default = "default_hidden_act")]
     pub hidden_act: String,

@@ -24,6 +24,15 @@ pub struct SystemStatus {
 }
 
 /// GET /api/monitoring/status - 获取系统状态
+#[utoipa::path(
+    get,
+    path = "/monitoring/status",
+    tag = "Monitoring",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_system_status(
     monitor: web::Data<Arc<MonitoringManager>>,
 ) -> AppResult<HttpResponse> {
@@ -47,6 +56,15 @@ pub async fn get_system_status(
 }
 
 /// GET /api/monitoring/switching/history - 获取切换历史
+#[utoipa::path(
+    get,
+    path = "/monitoring/switching/history",
+    tag = "Monitoring",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_switching_history(
     monitor: web::Data<Arc<MonitoringManager>>,
 ) -> AppResult<HttpResponse> {
@@ -71,6 +89,15 @@ pub struct ManualSwitchRequest {
     pub reason: Option<String>,
 }
 
+#[utoipa::path(
+    post,
+    path = "/monitoring/switching/manual",
+    tag = "Monitoring",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn manual_switch(
     monitor: web::Data<Arc<MonitoringManager>>,
     body: web::Json<ManualSwitchRequest>,
@@ -99,6 +126,15 @@ pub async fn manual_switch(
 }
 
 /// GET /api/monitoring/switching/recommendation - 获取切换建议
+#[utoipa::path(
+    get,
+    path = "/monitoring/switching/recommendation",
+    tag = "Monitoring",
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
 pub async fn get_switching_recommendation(
     monitor: web::Data<Arc<MonitoringManager>>,
 ) -> AppResult<HttpResponse> {
