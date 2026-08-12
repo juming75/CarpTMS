@@ -319,10 +319,6 @@ Authorization: Bearer <your_jwt_token>
         crate::routes::admin::admin_protocol::save_snapshot_manual,
         crate::routes::admin::admin_protocol::load_snapshot_manual,
 
-        // === 清理车辆（clean_vehicles）===
-        crate::routes::clean_vehicles::create_clean_vehicle,
-        crate::routes::clean_vehicles::get_clean_vehicles,
-
         // === 设备事件与 JT808 指令（device）===
         crate::routes::device::events::get_events,
         crate::routes::device::jt808_command::send_command,

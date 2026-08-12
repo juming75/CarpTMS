@@ -72,6 +72,28 @@ pub fn extract_token_from_request(req: &actix_web::dev::ServiceRequest) -> Optio
     None
 }
 
+/// 检查路径是否在认证白名单中（精确匹配或前缀+分隔符匹配）
+/// 防止 /api/auth/login-evil 这类恶意路径绕过认证
+pub fn is_auth_whitelisted_path(path: &str) -> bool {
+    let auth_whitelist = [
+        "/api/auth/login",
+        "/api/auth/refresh",
+        "/api/auth/logout",
+        "/api/auth/change-password",
+    ];
+    for whitelisted in &auth_whitelist {
+        if path == *whitelisted
+            || path
+                .strip_prefix(whitelisted)
+                .map(|suffix| suffix.is_empty() || suffix.starts_with('/') || suffix.starts_with('?'))
+                .unwrap_or(false)
+        {
+            return true;
+        }
+    }
+    false
+}
+
 // JWT 验证器 - 使用 with_fn + Option<BearerAuth> 注册（不强制要求 Authorization Header）
 pub async fn jwt_validator(
     req: actix_web::dev::ServiceRequest,
@@ -80,37 +102,28 @@ pub async fn jwt_validator(
     // 关键修复: 跳过认证端点(登录/刷新/登出/修改密码)的JWT验证
     // 避免旧的过期Cookie导致登录请求返回401
     let path = req.path();
-    let auth_whitelist = [
-        "/api/auth/login",
-        "/api/auth/refresh",
-        "/api/auth/logout",
-        "/api/auth/change-password",
-    ];
-    for whitelisted in &auth_whitelist {
-        if path == *whitelisted || path.starts_with(whitelisted) {
-            tracing::info!("JWT验证 - 跳过认证端点: {}", path);
-            return Ok(req);
-        }
+    if is_auth_whitelisted_path(path) {
+        tracing::debug!("JWT验证 - 跳过认证端点: {}", path);
+        return Ok(req);
     }
 
-    // 打印所有 Cookie 信息用于调试
-    tracing::info!("JWT验证 - 请求路径: {}", req.path());
+    // 调试级日志，避免生产环境泄露敏感头信息
+    tracing::debug!("JWT验证 - 请求路径: {}", req.path());
     if let Some(cookies_header) = req.headers().get("Cookie") {
-        tracing::info!(
-            "JWT验证 - Cookie头: {}",
-            cookies_header.to_str().unwrap_or("无法解析")
-        );
+        let raw = cookies_header.to_str().unwrap_or("无法解析");
+        // 脱敏：只显示前16字符 + ...，避免完整token入日志
+        let masked: String = raw.chars().take(16).collect::<String>() + if raw.len() > 16 { "..." } else { "" };
+        tracing::debug!("JWT验证 - Cookie头(脱敏): {}", masked);
     } else {
-        tracing::info!("JWT验证 - Cookie头: 不存在");
+        tracing::debug!("JWT验证 - Cookie头: 不存在");
     }
 
     if let Some(auth_header) = req.headers().get("Authorization") {
-        tracing::info!(
-            "JWT验证 - Authorization头: {}",
-            auth_header.to_str().unwrap_or("无法解析")
-        );
+        let raw = auth_header.to_str().unwrap_or("无法解析");
+        let masked: String = raw.chars().take(20).collect::<String>() + if raw.len() > 20 { "..." } else { "" };
+        tracing::debug!("JWT验证 - Authorization头(脱敏): {}", masked);
     } else {
-        tracing::info!("JWT验证 - Authorization头: 不存在");
+        tracing::debug!("JWT验证 - Authorization头: 不存在");
     }
 
     // 支持从 Cookie 或 Authorization header 获取 token
@@ -127,7 +140,7 @@ pub async fn jwt_validator(
 
     match crate::utils::jwt::verify_token_async(&token).await {
         Ok(claims) => {
-            tracing::info!(
+            tracing::debug!(
                 "JWT验证成功 - 用户ID: {}, 角色: {}",
                 claims.sub,
                 claims.role
@@ -245,9 +258,8 @@ pub fn configure_routes(cfg: &mut web::ServiceConfig) {
         .configure(system::monitoring::configure_routes)
         // JT1078 设备管理路由（scope /api/v1/jt1078，原孤儿 configure 激活）
         .configure(crate::video::jt1078::device::configure_device_routes)
-        // 清理车辆路由
-        .configure(clean_vehicles::configure_clean_vehicle_routes)
-        // === /api scope（向后兼容，等同于 v1）===
+        // === /api scope（唯一认证业务挂载；/api/v1 别名 scope 已收敛移除，
+        //     前端零 /api/v1 直调，版本协商由 X-API-Version 中间件继续提供）===
         .service(
             web::scope("/api")
                 // 服务状态路由(允许 guest 访问)
@@ -269,11 +281,6 @@ pub fn configure_routes(cfg: &mut web::ServiceConfig) {
                 .configure(configure_authenticated_business_routes),
         );
 
-    // === Phase4-A2: /api/v1 scope（版本化路由）===
-    cfg.service(web::scope("/api/v1")
-            // 需要认证的业务路由（与 /api 相同的端点，版本化前缀）
-            .configure(configure_authenticated_business_routes));
-
     // BFF 路由 — 前端专用数据聚合层（解决问题4: 前后端解耦）
     cfg.configure(crate::bff::routes::configure_bff_routes);
 
@@ -282,10 +289,10 @@ pub fn configure_routes(cfg: &mut web::ServiceConfig) {
     cfg.configure(crate::ai::routes::configure_ai_routes);
 }
 
-/// Phase4-A2: 提取认证业务路由为独立函数
+/// 认证业务路由（唯一挂载于 `/api` scope）
 ///
-/// 该函数同时被 `/api` (向后兼容) 和 `/api/v1` (版本化) 两个 scope 复用，
-/// 确保两个前缀下提供完全相同的业务端点。
+/// 原 `/api/v1` 别名双挂已收敛移除（前端零 /api/v1 直调，
+/// 契约与前端统一以 /api 为唯一事实源）。
 fn configure_authenticated_business_routes(cfg: &mut web::ServiceConfig) {
     cfg.service(
         web::scope("")
@@ -348,9 +355,17 @@ fn configure_authenticated_business_routes(cfg: &mut web::ServiceConfig) {
             })
             // 缓存统计路由（需认证，仅管理员可操作）
             .route("/cache/stats", web::get().to(get_cache_stats))
-            // 基准测试路由（需认证，仅管理员可操作）
-            .route("/benchmark/http", web::post().to(run_http_benchmark))
-            .route("/benchmark/jt1078", web::post().to(run_jt1078_simulation))
+            // 基准测试路由 — 仅开发/调试构建挂载，生产构建自动排除
+            // （与 add_test_routes 同一 debug_assertions 门控模式）
+            .configure(|cfg: &mut web::ServiceConfig| {
+                #[cfg(debug_assertions)]
+                {
+                    cfg.route("/benchmark/http", web::post().to(run_http_benchmark));
+                    cfg.route("/benchmark/jt1078", web::post().to(run_jt1078_simulation));
+                }
+                #[cfg(not(debug_assertions))]
+                let _ = cfg;
+            })
             // 自愈引擎路由（需认证，仅管理员可操作）
             .route("/selfheal/status", web::get().to(crate::infrastructure::self_heal::get_self_heal_status))
             .route("/selfheal/config", web::put().to(crate::infrastructure::self_heal::update_self_heal_config))
@@ -414,7 +429,7 @@ pub async fn service_bus_services() -> HttpResponse {
 /// 获取缓存统计信息（需认证，仅管理员可操作）
 #[utoipa::path(
     get,
-    path = "/api/v1/cache/stats",
+    path = "/api/cache/stats",
     tag = "Cache",
     responses(
         (status = 200, description = "操作成功"),
@@ -440,7 +455,7 @@ pub struct HttpBenchmarkRequest {
 /// 执行 HTTP 基准测试（需认证，仅管理员可操作）
 #[utoipa::path(
     post,
-    path = "/api/v1/benchmark/http",
+    path = "/api/benchmark/http",
     tag = "Benchmark",
     responses(
         (status = 200, description = "操作成功"),
@@ -471,7 +486,7 @@ pub struct Jt1078SimRequest {
 /// 执行 JT1078 流量模拟（需认证，仅管理员可操作）
 #[utoipa::path(
     post,
-    path = "/api/v1/benchmark/jt1078",
+    path = "/api/benchmark/jt1078",
     tag = "Benchmark",
     responses(
         (status = 200, description = "操作成功"),
@@ -495,4 +510,65 @@ pub async fn run_jt1078_simulation(req: web::Json<Jt1078SimRequest>) -> HttpResp
         .await;
 
     HttpResponse::Ok().json(report)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // ========== P0 修复回归测试：JWT 白名单路径校验 ==========
+
+    #[test]
+    fn test_exact_whitelist_match() {
+        assert!(is_auth_whitelisted_path("/api/auth/login"));
+        assert!(is_auth_whitelisted_path("/api/auth/refresh"));
+        assert!(is_auth_whitelisted_path("/api/auth/logout"));
+        assert!(is_auth_whitelisted_path("/api/auth/change-password"));
+    }
+
+    #[test]
+    fn test_prefix_with_slash_separated() {
+        // 合法：前缀 + / 开头的子路径
+        assert!(is_auth_whitelisted_path("/api/auth/login/"));
+        assert!(is_auth_whitelisted_path("/api/auth/refresh/callback"));
+    }
+
+    #[test]
+    fn test_prefix_with_query_string() {
+        // 合法：前缀 + ? 查询参数
+        assert!(is_auth_whitelisted_path("/api/auth/login?redirect=/home"));
+        assert!(is_auth_whitelisted_path("/api/auth/logout?reason=expired"));
+    }
+
+    #[test]
+    fn test_evil_path_not_whitelisted() {
+        // 漏洞重现：/api/auth/login-evil 在修复前可通过 starts_with 绕过
+        assert!(!is_auth_whitelisted_path("/api/auth/login-evil"));
+        assert!(!is_auth_whitelisted_path("/api/auth/loginspoof"));
+        assert!(!is_auth_whitelisted_path("/api/auth/refreshhijack"));
+    }
+
+    #[test]
+    fn test_similar_but_different_paths() {
+        // 路径前缀相似但不匹配白名单
+        assert!(!is_auth_whitelisted_path("/api/auth/register"));
+        assert!(!is_auth_whitelisted_path("/api/auth/verify"));
+        assert!(!is_auth_whitelisted_path("/api/v2/auth/login"));
+        assert!(!is_auth_whitelisted_path("/api/authx/login"));
+    }
+
+    #[test]
+    fn test_completely_unrelated_paths() {
+        assert!(!is_auth_whitelisted_path("/api/vehicles"));
+        assert!(!is_auth_whitelisted_path("/api/v1/reports/speeding"));
+        assert!(!is_auth_whitelisted_path("/health"));
+        assert!(!is_auth_whitelisted_path("/"));
+        assert!(!is_auth_whitelisted_path(""));
+    }
+
+    #[test]
+    fn test_substring_not_whitelisted() {
+        // contains() 也不应误匹配
+        assert!(!is_auth_whitelisted_path("/api/v1/some/api/auth/login/embedded"));
+    }
 }

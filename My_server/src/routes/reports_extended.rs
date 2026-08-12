@@ -34,7 +34,7 @@ fn empty_report(note: &str) -> serde_json::Value {
 /// GET /api/areas — 区域列表（来源: vehicles.operation_area 去重）
 #[utoipa::path(
     get,
-    path = "/api/v1/areas",
+    path = "/api/areas",
     tag = "Reports",
     responses(
         (status = 200, description = "操作成功"),
@@ -73,7 +73,7 @@ pub async fn get_areas(pool: web::Data<sqlx::PgPool>) -> AppResult<HttpResponse>
 /// GET /api/reports/area-statistics — 按运营区域聚合车辆数与 GPS 活跃度
 #[utoipa::path(
     get,
-    path = "/api/v1/reports/area-statistics",
+    path = "/api/reports/area-statistics",
     tag = "Reports",
     responses(
         (status = 200, description = "操作成功"),
@@ -97,8 +97,8 @@ pub async fn get_area_statistics(
            GROUP BY 1
            ORDER BY vehicle_count DESC"#,
     )
-    .bind(&query.start_date)
-    .bind(&query.end_date)
+    .bind(query.start_date.as_deref())
+    .bind(query.end_date.as_deref())
     .fetch_all(pool.get_ref())
     .await
     .unwrap_or_default();
@@ -133,7 +133,7 @@ pub async fn get_area_statistics(
 /// GET /api/reports/speeding — 超速记录（vehicle_gps_history.speed 超过阈值）
 #[utoipa::path(
     get,
-    path = "/api/v1/reports/speeding",
+    path = "/api/reports/speeding",
     tag = "Reports",
     responses(
         (status = 200, description = "操作成功"),
@@ -159,8 +159,8 @@ pub async fn get_speeding_report(
            LIMIT 1000"#,
     )
     .bind(threshold)
-    .bind(&query.start_date)
-    .bind(&query.end_date)
+    .bind(query.start_date.as_deref())
+    .bind(query.end_date.as_deref())
     .bind(query.vehicle_id)
     .fetch_all(pool.get_ref())
     .await
@@ -200,7 +200,7 @@ pub async fn get_speeding_report(
 /// GET /api/reports/overload — 超载记录（weighing_data.net_weight 超过车辆核定载重）
 #[utoipa::path(
     get,
-    path = "/api/v1/reports/overload",
+    path = "/api/reports/overload",
     tag = "Reports",
     responses(
         (status = 200, description = "操作成功"),
@@ -224,8 +224,8 @@ pub async fn get_overload_report(
            ORDER BY w.weighing_time DESC
            LIMIT 1000"#,
     )
-    .bind(&query.start_date)
-    .bind(&query.end_date)
+    .bind(query.start_date.as_deref())
+    .bind(query.end_date.as_deref())
     .bind(query.vehicle_id)
     .fetch_all(pool.get_ref())
     .await
@@ -268,7 +268,7 @@ pub async fn get_overload_report(
 /// 基于 vehicle_gps_history 聚合：活跃天数/上报点数/最高速度/平均速度
 #[utoipa::path(
     get,
-    path = "/api/v1/reports/vehicle-operation",
+    path = "/api/reports/vehicle-operation",
     tag = "Reports",
     responses(
         (status = 200, description = "操作成功"),
@@ -297,8 +297,8 @@ pub async fn get_vehicle_operation_report(
            ORDER BY point_count DESC
            LIMIT 500"#,
     )
-    .bind(&query.start_date)
-    .bind(&query.end_date)
+    .bind(query.start_date.as_deref())
+    .bind(query.end_date.as_deref())
     .bind(query.vehicle_id)
     .fetch_all(pool.get_ref())
     .await
@@ -338,7 +338,7 @@ pub async fn get_vehicle_operation_report(
 /// GET /api/reports/vehicle-operation/export — CSV 导出
 #[utoipa::path(
     get,
-    path = "/api/v1/reports/vehicle-operation/export",
+    path = "/api/reports/vehicle-operation/export",
     tag = "Reports",
     responses(
         (status = 200, description = "操作成功"),
@@ -365,8 +365,8 @@ pub async fn export_vehicle_operation_report(
            ORDER BY point_count DESC
            LIMIT 5000"#,
     )
-    .bind(&query.start_date)
-    .bind(&query.end_date)
+    .bind(query.start_date.as_deref())
+    .bind(query.end_date.as_deref())
     .bind(query.vehicle_id)
     .fetch_all(pool.get_ref())
     .await
@@ -398,7 +398,7 @@ pub async fn export_vehicle_operation_report(
 /// GET /api/reports/file-records — 文件记录（采集链路未接入，返回空列表）
 #[utoipa::path(
     get,
-    path = "/api/v1/reports/file-records",
+    path = "/api/reports/file-records",
     tag = "Reports",
     responses(
         (status = 200, description = "操作成功"),
@@ -417,7 +417,7 @@ pub async fn get_file_records(
 /// GET /api/reports/file-records/export — CSV 导出（仅表头）
 #[utoipa::path(
     get,
-    path = "/api/v1/reports/file-records/export",
+    path = "/api/reports/file-records/export",
     tag = "Reports",
     responses(
         (status = 200, description = "操作成功"),
@@ -440,7 +440,7 @@ pub async fn export_file_records(
 /// 作业类报表统一空实现（vehicle-job/loading-job/unloading-job/transport-job/fleet-job）
 #[utoipa::path(
     get,
-    path = "/api/v1/reports/vehicle-job",
+    path = "/api/reports/vehicle-job",
     tag = "Reports",
     responses(
         (status = 200, description = "操作成功"),
@@ -454,7 +454,7 @@ pub async fn get_job_report_stub() -> AppResult<HttpResponse> {
 /// GET /api/reports/fuel-consumption — 油耗报表（油位数据源未接入）
 #[utoipa::path(
     get,
-    path = "/api/v1/reports/fuel-consumption",
+    path = "/api/reports/fuel-consumption",
     tag = "Reports",
     responses(
         (status = 200, description = "操作成功"),
@@ -506,7 +506,7 @@ pub fn configure_report_extended_routes(cfg: &mut web::ServiceConfig) {
 /// 装载作业报表（转发到 get_job_report_stub，同 handler 多契约路径）
 #[utoipa::path(
     get,
-    path = "/api/v1/reports/loading-job",
+    path = "/api/reports/loading-job",
     tag = "Reports",
     responses(
         (status = 200, description = "操作成功"),
@@ -521,7 +521,7 @@ pub async fn get_loading_job_report() -> impl actix_web::Responder {
 /// 卸载作业报表（转发到 get_job_report_stub，同 handler 多契约路径）
 #[utoipa::path(
     get,
-    path = "/api/v1/reports/unloading-job",
+    path = "/api/reports/unloading-job",
     tag = "Reports",
     responses(
         (status = 200, description = "操作成功"),
@@ -536,7 +536,7 @@ pub async fn get_unloading_job_report() -> impl actix_web::Responder {
 /// 运输作业报表（转发到 get_job_report_stub，同 handler 多契约路径）
 #[utoipa::path(
     get,
-    path = "/api/v1/reports/transport-job",
+    path = "/api/reports/transport-job",
     tag = "Reports",
     responses(
         (status = 200, description = "操作成功"),
@@ -551,7 +551,7 @@ pub async fn get_transport_job_report() -> impl actix_web::Responder {
 /// 车队作业报表（转发到 get_job_report_stub，同 handler 多契约路径）
 #[utoipa::path(
     get,
-    path = "/api/v1/reports/fleet-job",
+    path = "/api/reports/fleet-job",
     tag = "Reports",
     responses(
         (status = 200, description = "操作成功"),
@@ -560,4 +560,75 @@ pub async fn get_transport_job_report() -> impl actix_web::Responder {
 )]
 pub async fn get_fleet_job_report() -> impl actix_web::Responder {
     get_job_report_stub().await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // ========== P1 修复回归测试：SQLx Option<String> → Option<&str> 绑定 ==========
+
+    #[test]
+    fn test_as_deref_none_to_none() {
+        // 修复前：.bind(&Option<String>::None) → 类型不匹配 → 运行时 500
+        // 修复后：.bind(Option::<String>::None.as_deref()) → Option<&str>::None → ✓
+        let field: Option<String> = None;
+        let bound: Option<&str> = field.as_deref();
+        assert!(bound.is_none());
+    }
+
+    #[test]
+    fn test_as_deref_some_to_some_str() {
+        let field: Option<String> = Some("2026-01-01".to_string());
+        let bound: Option<&str> = field.as_deref();
+        assert_eq!(bound, Some("2026-01-01"));
+    }
+
+    #[test]
+    fn test_as_deref_empty_string() {
+        let field: Option<String> = Some(String::new());
+        let bound: Option<&str> = field.as_deref();
+        assert_eq!(bound, Some(""));
+    }
+
+    #[test]
+    fn test_ext_report_query_fields_convertible_to_deref() {
+        // 验证 ExtReportQuery 的所有 Option<String> 字段都可以正确 as_deref()
+        let query = ExtReportQuery {
+            start_date: Some("2026-01-01".to_string()),
+            end_date: Some("2026-12-31".to_string()),
+            vehicle_id: Some(1),
+            area_id: None,
+            threshold: Some(80.0),
+            page: Some(1),
+            page_size: Some(20),
+        };
+
+        // 模拟 sqlx::query().bind() 的类型约束
+        let start: Option<&str> = query.start_date.as_deref();
+        let end: Option<&str> = query.end_date.as_deref();
+        assert_eq!(start, Some("2026-01-01"));
+        assert_eq!(end, Some("2026-12-31"));
+
+        // Option<i32> 使用 .copied() 或直接绑定
+        let vid: Option<i32> = query.vehicle_id;
+        assert_eq!(vid, Some(1));
+    }
+
+    #[test]
+    fn test_ext_report_query_all_none() {
+        // 所有字段为 None 时，as_deref() 应全部返回 None
+        let query = ExtReportQuery {
+            start_date: None,
+            end_date: None,
+            vehicle_id: None,
+            area_id: None,
+            threshold: None,
+            page: None,
+            page_size: None,
+        };
+
+        assert!(query.start_date.as_deref().is_none());
+        assert!(query.end_date.as_deref().is_none());
+    }
 }

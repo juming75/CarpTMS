@@ -52,7 +52,7 @@ pub struct ApplyTemplateRequest {
 /// Get all group templates
 #[utoipa::path(
     get,
-    path = "/api/v1/group-templates",
+    path = "/api/group-templates",
     tag = "Organization",
     responses(
         (status = 200, description = "操作成功"),
@@ -102,7 +102,7 @@ pub async fn get_templates(pool: web::Data<PgPool>) -> AppResult<HttpResponse> {
 /// Get single group template
 #[utoipa::path(
     get,
-    path = "/api/v1/group-templates/{template_id}",
+    path = "/api/group-templates/{template_id}",
     tag = "Organization",
     params(("template_id" = i32, Path, description = "模板ID")),
     responses(
@@ -154,7 +154,7 @@ pub async fn get_template(
 /// Create new group template
 #[utoipa::path(
     post,
-    path = "/api/v1/group-templates",
+    path = "/api/group-templates",
     tag = "Organization",
     responses(
         (status = 200, description = "操作成功"),
@@ -198,7 +198,7 @@ pub async fn create_template(
 /// Update group template
 #[utoipa::path(
     put,
-    path = "/api/v1/group-templates/{template_id}",
+    path = "/api/group-templates/{template_id}",
     tag = "Organization",
     params(("template_id" = i32, Path, description = "模板ID")),
     responses(
@@ -256,7 +256,7 @@ pub async fn update_template(
 /// Delete group template
 #[utoipa::path(
     delete,
-    path = "/api/v1/group-templates/{template_id}",
+    path = "/api/group-templates/{template_id}",
     tag = "Organization",
     params(("template_id" = i32, Path, description = "模板ID")),
     responses(
@@ -292,7 +292,7 @@ pub async fn delete_template(
 /// Update template configuration
 #[utoipa::path(
     put,
-    path = "/api/v1/group-templates/{template_id}/config",
+    path = "/api/group-templates/{template_id}/config",
     tag = "Organization",
     params(("template_id" = i32, Path, description = "模板ID")),
     responses(
@@ -340,7 +340,7 @@ pub async fn update_template_config(
 /// Apply template to organizations
 #[utoipa::path(
     post,
-    path = "/api/v1/group-templates/{template_id}/apply",
+    path = "/api/group-templates/{template_id}/apply",
     tag = "Organization",
     params(("template_id" = i32, Path, description = "模板ID")),
     responses(

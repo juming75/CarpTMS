@@ -71,7 +71,7 @@ pub struct FenceQuery {
 
 #[utoipa::path(
     get,
-    path = "/api/v1/location/fences",
+    path = "/api/location/fences",
     tag = "Location",
     responses(
         (status = 200, description = "操作成功"),
@@ -112,9 +112,11 @@ pub async fn get_fences(
         })
         .collect();
 
-    let page = query.page.unwrap_or(1);
-    let page_size = query.page_size.unwrap_or(20);
-    let pages = if total % page_size as i64 == 0 {
+    let page = query.page.unwrap_or(1).max(1);
+    let page_size = query.page_size.unwrap_or(20).max(1);
+    let pages = if page_size as i64 == 0 {
+        1
+    } else if total % page_size as i64 == 0 {
         total / page_size as i64
     } else {
         total / page_size as i64 + 1
@@ -136,7 +138,7 @@ pub async fn get_fences(
 
 #[utoipa::path(
     post,
-    path = "/api/v1/location/fences",
+    path = "/api/location/fences",
     tag = "Location",
     responses(
         (status = 200, description = "操作成功"),
@@ -187,7 +189,7 @@ pub async fn create_fence(
 
 #[utoipa::path(
     put,
-    path = "/api/v1/location/fences/{id}",
+    path = "/api/location/fences/{id}",
     tag = "Location",
     params(("id" = i32, Path, description = "ID")),
     responses(
@@ -248,7 +250,7 @@ pub async fn update_fence(
 
 #[utoipa::path(
     delete,
-    path = "/api/v1/location/fences/{id}",
+    path = "/api/location/fences/{id}",
     tag = "Location",
     params(("id" = i32, Path, description = "ID")),
     responses(
@@ -321,7 +323,7 @@ pub struct LocationQuery {
 
 #[utoipa::path(
     get,
-    path = "/api/v1/location/positions",
+    path = "/api/location/positions",
     tag = "Location",
     responses(
         (status = 200, description = "操作成功"),
@@ -332,8 +334,8 @@ pub async fn get_positions(
     location_service: web::Data<Arc<LocationServiceImpl>>,
     query: web::Query<LocationQuery>,
 ) -> AppResult<HttpResponse> {
-    let page = query.page.unwrap_or(1);
-    let page_size = query.page_size.unwrap_or(20);
+    let page = query.page.unwrap_or(1).max(1);
+    let page_size = query.page_size.unwrap_or(20).max(1);
 
     // 调用服务获取位置列表
     let (locations, total) = location_service.get_locations(page, page_size).await?;
@@ -375,7 +377,7 @@ pub async fn get_positions(
 
 #[utoipa::path(
     post,
-    path = "/api/v1/location/positions",
+    path = "/api/location/positions",
     tag = "Location",
     responses(
         (status = 200, description = "操作成功"),
@@ -418,7 +420,7 @@ pub async fn create_position(
 
 #[utoipa::path(
     put,
-    path = "/api/v1/location/positions/{id}",
+    path = "/api/location/positions/{id}",
     tag = "Location",
     params(("id" = i32, Path, description = "ID")),
     responses(
@@ -471,7 +473,7 @@ pub async fn update_position(
 
 #[utoipa::path(
     delete,
-    path = "/api/v1/location/positions/{id}",
+    path = "/api/location/positions/{id}",
     tag = "Location",
     params(("id" = i32, Path, description = "ID")),
     responses(
@@ -544,7 +546,7 @@ pub struct PlaceQuery {
 
 #[utoipa::path(
     get,
-    path = "/api/v1/location/places",
+    path = "/api/location/places",
     tag = "Location",
     responses(
         (status = 200, description = "操作成功"),
@@ -555,8 +557,8 @@ pub async fn get_places(
     location_service: web::Data<Arc<LocationServiceImpl>>,
     query: web::Query<PlaceQuery>,
 ) -> AppResult<HttpResponse> {
-    let page = query.page.unwrap_or(1);
-    let page_size = query.page_size.unwrap_or(20);
+    let page = query.page.unwrap_or(1).max(1);
+    let page_size = query.page_size.unwrap_or(20).max(1);
 
     // 调用服务获取地点列表
     let (places, total) = location_service.get_places(page, page_size).await?;
@@ -601,7 +603,7 @@ pub async fn get_places(
 
 #[utoipa::path(
     post,
-    path = "/api/v1/location/places",
+    path = "/api/location/places",
     tag = "Location",
     responses(
         (status = 200, description = "操作成功"),
@@ -650,7 +652,7 @@ pub async fn create_place(
 
 #[utoipa::path(
     put,
-    path = "/api/v1/location/places/{id}",
+    path = "/api/location/places/{id}",
     tag = "Location",
     params(("id" = i32, Path, description = "ID")),
     responses(
@@ -709,7 +711,7 @@ pub async fn update_place(
 
 #[utoipa::path(
     delete,
-    path = "/api/v1/location/places/{id}",
+    path = "/api/location/places/{id}",
     tag = "Location",
     params(("id" = i32, Path, description = "ID")),
     responses(
@@ -794,7 +796,7 @@ pub struct RouteQuery {
 
 #[utoipa::path(
     get,
-    path = "/api/v1/location/routes",
+    path = "/api/location/routes",
     tag = "Location",
     responses(
         (status = 200, description = "操作成功"),
@@ -805,8 +807,8 @@ pub async fn get_routes(
     location_service: web::Data<Arc<LocationServiceImpl>>,
     query: web::Query<RouteQuery>,
 ) -> AppResult<HttpResponse> {
-    let page = query.page.unwrap_or(1);
-    let page_size = query.page_size.unwrap_or(20);
+    let page = query.page.unwrap_or(1).max(1);
+    let page_size = query.page_size.unwrap_or(20).max(1);
 
     // 调用服务获取路线列表
     let (routes, total) = location_service.get_routes(page, page_size).await?;
@@ -832,8 +834,6 @@ pub async fn get_routes(
         })
         .collect();
 
-    let page = query.page.unwrap_or(1);
-    let page_size = query.page_size.unwrap_or(20);
     let pages = if total % page_size as i64 == 0 {
         total / page_size as i64
     } else {
@@ -856,7 +856,7 @@ pub async fn get_routes(
 
 #[utoipa::path(
     post,
-    path = "/api/v1/location/routes",
+    path = "/api/location/routes",
     tag = "Location",
     responses(
         (status = 200, description = "操作成功"),
@@ -911,7 +911,7 @@ pub async fn create_route(
 
 #[utoipa::path(
     put,
-    path = "/api/v1/location/routes/{id}",
+    path = "/api/location/routes/{id}",
     tag = "Location",
     params(("id" = i32, Path, description = "ID")),
     responses(
@@ -976,7 +976,7 @@ pub async fn update_route(
 
 #[utoipa::path(
     delete,
-    path = "/api/v1/location/routes/{id}",
+    path = "/api/location/routes/{id}",
     tag = "Location",
     params(("id" = i32, Path, description = "ID")),
     responses(

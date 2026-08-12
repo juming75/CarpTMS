@@ -28,7 +28,7 @@ pub struct TransportQuery {
 
 // 获取车辆统计信息
 #[utoipa::path(
-    get, path = "/statistics/vehicles",
+    get, path = "/api/statistics/vehicles",
     responses(
         (status = 200, description = "Vehicle statistics fetched successfully", body = ApiResponse<VehicleStatistics>),
         (status = 500, description = "Internal server error", body = ApiResponse<()>)
@@ -161,7 +161,7 @@ pub async fn get_vehicle_statistics(
 
 // 获取设备统计信息
 #[utoipa::path(
-    get, path = "/statistics/devices",
+    get, path = "/api/statistics/devices",
     responses(
         (status = 200, description = "Device statistics fetched successfully", body = ApiResponse<DeviceStatistics>),
         (status = 500, description = "Internal server error", body = ApiResponse<()>)
@@ -199,7 +199,7 @@ pub async fn get_device_statistics(
 
 // 获取称重数据统计信息
 #[utoipa::path(
-    get, path = "/statistics/weighing",
+    get, path = "/api/statistics/weighing",
     responses(
         (status = 200, description = "Weighing statistics fetched successfully", body = ApiResponse<WeighingStatistics>),
         (status = 500, description = "Internal server error", body = ApiResponse<()>)
@@ -245,7 +245,7 @@ pub async fn get_weighing_statistics(
 
 // 获取安全指数排行
 #[utoipa::path(
-    get, path = "/statistics/safety-ranking",
+    get, path = "/api/statistics/safety-ranking",
     responses(
         (status = 200, description = "Safety ranking fetched successfully", body = ApiResponse<Vec<serde_json::Value>>),
         (status = 500, description = "Internal server error", body = ApiResponse<()>)
@@ -295,7 +295,7 @@ pub async fn get_safety_ranking(
 /// 获取运输统计数据（从 orders 表查询真实统计数据）
 #[utoipa::path(
     get,
-    path = "/api/v1/statistics/transport",
+    path = "/api/statistics/transport",
     tag = "Statistics",
     responses(
         (status = 200, description = "操作成功"),
@@ -409,7 +409,7 @@ pub async fn get_transport_statistics(
 
 // 获取自定义统计信息 - 简化版本,避免动态查询构建
 #[utoipa::path(
-    get, path = "/statistics/custom",
+    get, path = "/api/statistics/custom",
     responses(
         (status = 200, description = "Custom statistics fetched successfully", body = ApiResponse<StatisticsResponse>),
         (status = 500, description = "Internal server error", body = ApiResponse<()>)
@@ -488,7 +488,7 @@ pub async fn get_custom_statistics(
 /// [Phase3-A2] Redis 缓存 TTL=60s
 #[utoipa::path(
     get,
-    path = "/api/v1/statistics",
+    path = "/api/statistics",
     tag = "Statistics",
     responses(
         (status = 200, description = "操作成功"),
@@ -600,7 +600,7 @@ pub struct ExportRequest {
 /// 车辆状态分布（在线口径: GPS 心跳新鲜度 < 60s，与全局统一口径一致）
 #[utoipa::path(
     get,
-    path = "/api/v1/statistics/vehicle-status",
+    path = "/api/statistics/vehicle-status",
     tag = "Statistics",
     responses(
         (status = 200, description = "操作成功"),
@@ -641,7 +641,7 @@ pub async fn get_vehicle_status_statistics(
 /// 车辆类型分布
 #[utoipa::path(
     get,
-    path = "/api/v1/statistics/vehicle-types",
+    path = "/api/statistics/vehicle-types",
     tag = "Statistics",
     responses(
         (status = 200, description = "操作成功"),
@@ -678,7 +678,7 @@ pub async fn get_vehicle_type_statistics(pool: web::Data<sqlx::PgPool>) -> AppRe
 /// 待成员表落地后补充真实值
 #[utoipa::path(
     get,
-    path = "/api/v1/statistics/vehicle-groups",
+    path = "/api/statistics/vehicle-groups",
     tag = "Statistics",
     responses(
         (status = 200, description = "操作成功"),
@@ -713,7 +713,7 @@ pub async fn get_vehicle_group_statistics(
 /// 报警统计：按报警类型分组计数，支持时间区间与类型过滤
 #[utoipa::path(
     get,
-    path = "/api/v1/statistics/alarm-stats",
+    path = "/api/statistics/alarm-stats",
     tag = "Statistics",
     responses(
         (status = 200, description = "操作成功"),
@@ -767,7 +767,7 @@ pub async fn get_alarm_statistics(
 /// 24 小时报警趋势（按小时分桶；在线数无历史快照口径，恒为 0）
 #[utoipa::path(
     get,
-    path = "/api/v1/statistics/hourly-trend",
+    path = "/api/statistics/hourly-trend",
     tag = "Statistics",
     responses(
         (status = 200, description = "操作成功"),
@@ -820,7 +820,7 @@ pub async fn get_hourly_trend_statistics(
 /// 前端图表将渲染为空状态而非误导性的假数据
 #[utoipa::path(
     get,
-    path = "/api/v1/statistics/sensor-trend",
+    path = "/api/statistics/sensor-trend",
     tag = "Statistics",
     responses(
         (status = 200, description = "操作成功"),
@@ -842,7 +842,7 @@ pub async fn get_sensor_trend_statistics(
 /// 里程统计：基于 vehicle_gps_history 相邻点位球面距离（haversine）累加
 #[utoipa::path(
     get,
-    path = "/api/v1/statistics/mileage-stats",
+    path = "/api/statistics/mileage-stats",
     tag = "Statistics",
     responses(
         (status = 200, description = "操作成功"),
@@ -918,7 +918,7 @@ pub async fn get_mileage_statistics(
 /// 油耗统计：油位/加油数据源尚未接入，返回空序列并注明原因
 #[utoipa::path(
     get,
-    path = "/api/v1/statistics/fuel-stats",
+    path = "/api/statistics/fuel-stats",
     tag = "Statistics",
     responses(
         (status = 200, description = "操作成功"),
@@ -938,7 +938,7 @@ pub async fn get_fuel_statistics(
 /// 导出统计报表（CSV）
 #[utoipa::path(
     post,
-    path = "/api/v1/statistics/export",
+    path = "/api/statistics/export",
     tag = "Statistics",
     responses(
         (status = 200, description = "操作成功"),

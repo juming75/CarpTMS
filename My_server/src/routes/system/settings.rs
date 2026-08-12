@@ -253,7 +253,7 @@ pub async fn get_org_config(
 // 更新组织品牌配置
 #[utoipa::path(
     put,
-    path = "/api/v1/settings/org-config",
+    path = "/api/settings/org-config",
     tag = "System",
     request_body = serde_json::Value,
     responses(

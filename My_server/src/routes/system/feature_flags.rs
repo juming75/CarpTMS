@@ -20,7 +20,7 @@ pub fn configure_routes(cfg: &mut actix_web::web::ServiceConfig) {
 /// 获取所有特性标志
 #[utoipa::path(
     get,
-    path = "/api/v1/feature-flags",
+    path = "/api/feature-flags",
     tag = "Feature Flags",
     responses(
         (status = 200, description = "操作成功"),
@@ -35,7 +35,7 @@ pub async fn get_all_flags(feature_flag_manager: web::Data<FeatureFlagManager>) 
 /// 获取单个特性标志
 #[utoipa::path(
     get,
-    path = "/api/v1/feature-flags/{name}",
+    path = "/api/feature-flags/{name}",
     tag = "Feature Flags",
     params(("name" = String, Path, description = "名称")),
     responses(
@@ -58,7 +58,7 @@ pub async fn get_flag(
 /// 创建特性标志
 #[utoipa::path(
     post,
-    path = "/api/v1/feature-flags",
+    path = "/api/feature-flags",
     tag = "Feature Flags",
     responses(
         (status = 200, description = "操作成功"),
@@ -78,7 +78,7 @@ pub async fn create_flag(
 /// 更新特性标志
 #[utoipa::path(
     put,
-    path = "/api/v1/feature-flags/{name}",
+    path = "/api/feature-flags/{name}",
     tag = "Feature Flags",
     params(("name" = String, Path, description = "名称")),
     responses(
@@ -106,7 +106,7 @@ pub async fn update_flag(
 /// 删除特性标志
 #[utoipa::path(
     delete,
-    path = "/api/v1/feature-flags/{name}",
+    path = "/api/feature-flags/{name}",
     tag = "Feature Flags",
     params(("name" = String, Path, description = "名称")),
     responses(
@@ -125,7 +125,7 @@ pub async fn delete_flag(
 /// 检查特性标志是否启用
 #[utoipa::path(
     get,
-    path = "/api/v1/feature-flags/check/{name}",
+    path = "/api/feature-flags/check/{name}",
     tag = "Feature Flags",
     params(("name" = String, Path, description = "名称")),
     responses(

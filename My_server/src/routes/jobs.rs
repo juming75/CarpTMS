@@ -18,7 +18,7 @@ pub struct JobQuery {
 /// 获取车辆作业数据（从 orders / logistics_tracks 表查询）
 #[utoipa::path(
     get,
-    path = "/api/v1/jobs",
+    path = "/api/jobs",
     tag = "Jobs",
     responses(
         (status = 200, description = "操作成功"),

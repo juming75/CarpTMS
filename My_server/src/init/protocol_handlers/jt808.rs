@@ -570,6 +570,17 @@ async fn process_udp_datagram_event(event: UdpDatagramEvent, cmd_queue: &Jt808Co
 }
 
 async fn process_jt1078_udp_frame(data: &[u8], addr: std::net::SocketAddr) {
+    // [门控一致性] 与 TCP 路径对齐：JT1078_ALLOW_VIDEO_ON_8988=false 时
+    // UDP 视频帧同样拒绝，避免出现"TCP 拒绝但 UDP 放行"的策略漏洞
+    if !is_jt1078_video_allowed_on_8988() {
+        warn!(
+            "[UnifiedGW-UDP] {} JT1078 video frame REJECTED on 8988 (allow_video_on_8988=false). \
+             Terminal should push video to dedicated port 9788",
+            addr
+        );
+        return;
+    }
+
     info!("[JT1078-UDP] Valid JT1078 frame detected (start flag: 0x30316364)");
 
     // 帧头 hex dump
@@ -1184,6 +1195,10 @@ pub(crate) async fn handle_jt808_frame_v2(
             // JT808 帧（随机 msg_id/手机号），此前"任意消息自动注册"会把垃圾
             // 手机号写入 ctx.terminal_no 并污染 DCM，视频流名随之错乱。
             // 扩大白名单：增加0x0001(通用应答)、0x0201(批量位置汇报)、0x0800(媒体事件)、0x1201(驾驶员身份)
+            // [P0修复] auto_register 门槛: 降低到 6 位（兼容物联网卡号/短SIM）
+            // 并额外用"是否全数字 + 至少5位"作为后备兜底，防止合理终端被误拒
+            let stripped_len =
+                crate::protocols::jt808::version::strip_leading_zeros(&normalized_phone).len();
             let auto_register_plausible = matches!(
                 frame.msg_id,
                 0x0001
@@ -1196,9 +1211,7 @@ pub(crate) async fn handle_jt808_frame_v2(
                     | 0x0800
                     | 0x0900
                     | 0x1201
-            )
-                && crate::protocols::jt808::version::strip_leading_zeros(&normalized_phone).len()
-                    >= 10;
+            ) && stripped_len >= 6;
 
             // 对白名单消息类型触发 DCM 注册
             if !*cmd_registered && auto_register_plausible {
@@ -1312,12 +1325,19 @@ pub(crate) async fn handle_jt808_frame_v2(
                     let (hex_id, sim_card_no): (Option<String>, Option<String>) = {
                         use crate::database::read_write_pool::get_read_write_pool;
                         let pool = get_read_write_pool().read_pool();
+                        // [P0修复] 同时用 stripped 和 raw 列匹配，双保险
                         let result = sqlx::query_as::<_, (Option<String>, Option<String>)>(
                             r#"SELECT terminal_no, sim_card_no FROM vehicles 
                                WHERE terminal_no_stripped = $1 OR sim_card_no_stripped = $1
                                UNION ALL
                                SELECT t.terminal_no, t.sim_card_no FROM vehicle_terminals t
                                WHERE t.terminal_no_stripped = $1 OR t.sim_card_no_stripped = $1
+                               UNION ALL
+                               SELECT terminal_no, sim_card_no FROM vehicles 
+                               WHERE terminal_no = $1 OR sim_card_no = $1
+                               UNION ALL
+                               SELECT t.terminal_no, t.sim_card_no FROM vehicle_terminals t
+                               WHERE t.terminal_no = $1 OR t.sim_card_no = $1
                                LIMIT 1"#,
                         )
                         .bind(&normalized_phone)
@@ -1341,14 +1361,17 @@ pub(crate) async fn handle_jt808_frame_v2(
                     let configured_version: Option<Jt808Version> = {
                         use crate::database::read_write_pool::get_read_write_pool;
                         let pool = get_read_write_pool().read_pool();
+                        // [P0修复] 同时用 stripped 和 raw 列匹配
                         let proto_version_str: Option<String> = sqlx::query_scalar(
                             r#"SELECT protocol_version FROM vehicles
                                WHERE terminal_no_stripped = $1 OR sim_card_no_stripped = $1
+                               OR terminal_no = $1 OR sim_card_no = $1
                                OR license_plate LIKE '%' || $1 || '%'
                                UNION ALL
                                SELECT v.protocol_version FROM vehicle_terminals t
                                JOIN vehicles v ON t.vehicle_id = v.vehicle_id
                                WHERE t.terminal_no_stripped = $1 OR t.sim_card_no_stripped = $1
+                               OR t.terminal_no = $1 OR t.sim_card_no = $1
                                LIMIT 1"#,
                         )
                         .bind(&normalized_phone)

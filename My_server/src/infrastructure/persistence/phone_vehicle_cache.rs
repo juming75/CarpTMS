@@ -130,6 +130,8 @@ impl PhoneVehicleCache {
 
     /// 直接查 DB
     async fn query_vehicle_id(&self, phone: &str) -> Option<i32> {
+        // [P0修复] 同时用 stripped 和 raw phone 匹配，双保险
+        // 1. vehicles 表 stripped 列
         let result: Option<(Option<i32>,)> = sqlx::query_as(
             r#"SELECT vehicle_id FROM vehicles
                WHERE terminal_no_stripped = $1
@@ -145,10 +147,43 @@ impl PhoneVehicleCache {
             return Some(vid);
         }
 
+        // 2. 回退：vehicles 表原始列
+        let result: Option<(Option<i32>,)> = sqlx::query_as(
+            r#"SELECT vehicle_id FROM vehicles
+               WHERE terminal_no = $1
+                  OR sim_card_no = $1
+               LIMIT 1"#,
+        )
+        .bind(phone)
+        .fetch_optional(&self.pool)
+        .await
+        .ok()?;
+
+        if let Some((Some(vid),)) = result {
+            return Some(vid);
+        }
+
+        // 3. vehicle_terminals 表 stripped 列
         let result: Option<(Option<i32>,)> = sqlx::query_as(
             r#"SELECT vehicle_id FROM vehicle_terminals
                WHERE terminal_no_stripped = $1
                   OR sim_card_no_stripped = $1
+               LIMIT 1"#,
+        )
+        .bind(phone)
+        .fetch_optional(&self.pool)
+        .await
+        .ok()?;
+
+        if let Some((Some(vid),)) = result {
+            return Some(vid);
+        }
+
+        // 4. 最终回退：vehicle_terminals 原始列
+        let result: Option<(Option<i32>,)> = sqlx::query_as(
+            r#"SELECT vehicle_id FROM vehicle_terminals
+               WHERE terminal_no = $1
+                  OR sim_card_no = $1
                LIMIT 1"#,
         )
         .bind(phone)

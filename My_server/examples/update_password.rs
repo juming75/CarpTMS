@@ -6,7 +6,7 @@ async fn main() {
         .expect("DATABASE_URL must be set (e.g. export DATABASE_URL=postgres://user:pass@host:5432/carptms_db)");
     println!("Connecting to database...");
 
-    match PgPool::connect(db_url).await {
+    match PgPool::connect(&db_url).await {
         Ok(pool) => {
             // Show both password columns
             println!("=== Current state of admin user ===");

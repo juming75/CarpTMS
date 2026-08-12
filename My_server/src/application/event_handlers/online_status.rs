@@ -63,7 +63,24 @@ impl OnlineStatusHandler {
                     })
                     .await
             },
-            _ => return, // 忽略无关事件
+            // [P0修复] GPS 位置数据到达 → 标记车辆在线（双保险，防止 TerminalConnected 丢失导致离线）
+            IotDomainEvent::LocationReceived { phone, .. } => {
+                self.write_side
+                    .send(WriteCommand::UpdateOnlineStatus {
+                        phone: phone.clone(),
+                        status: OnlineStatus::Online,
+                    })
+                    .await
+            },
+            IotDomainEvent::BatchLocationReceived { phone, .. } => {
+                self.write_side
+                    .send(WriteCommand::UpdateOnlineStatus {
+                        phone: phone.clone(),
+                        status: OnlineStatus::Online,
+                    })
+                    .await
+            },
+            _ => return,
         };
 
         if let Err(e) = result {

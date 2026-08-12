@@ -11,7 +11,7 @@ use crate::services::sensor::{SensorQueryParams, SensorService};
 /// 查询传感器数据
 #[utoipa::path(
     get,
-    path = "/api/v1/sensors",
+    path = "/api/sensors",
     tag = "传感器",
     params(
         ("terminal_no" = Option<String>, Query, description = "设备ID"),
@@ -61,7 +61,7 @@ pub async fn get_sensor_data(
 /// 获取传感器统计
 #[utoipa::path(
     get,
-    path = "/api/v1/sensors/statistics",
+    path = "/api/sensors/statistics",
     tag = "传感器",
     params(
         ("terminal_no" = Option<String>, Query, description = "设备ID"),
@@ -104,7 +104,7 @@ pub async fn get_sensor_statistics(
 /// 获取传感器异常数据
 #[utoipa::path(
     get,
-    path = "/api/v1/sensors/anomalies",
+    path = "/api/sensors/anomalies",
     tag = "传感器",
     params(
         ("terminal_no" = Option<String>, Query, description = "设备ID"),

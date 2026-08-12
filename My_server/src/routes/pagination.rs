@@ -167,4 +167,69 @@ mod tests {
         assert!(params.has_next_page(30));
         assert!(!params.has_next_page(20));
     }
+
+    // ========== P1 修复回归测试：分页除零保护 ==========
+
+    #[test]
+    fn test_page_size_zero_clamped_to_one() {
+        // 修复前：page_size=0 → total % 0 → panic!
+        // 修复后：page_size=0 → clamp(1,100) → page_size=1
+        let params = PaginationParams::new(Some(1), Some(0));
+        assert_eq!(params.page_size, 1);
+        // 确保除法不会 panic
+        assert_eq!(params.total_pages(100), 100);
+    }
+
+    #[test]
+    fn test_page_size_negative_clamped_to_one() {
+        let params = PaginationParams::new(Some(1), Some(-5));
+        assert_eq!(params.page_size, 1);
+        assert_eq!(params.total_pages(50), 50);
+    }
+
+    #[test]
+    fn test_page_size_huge_clamped_to_hundred() {
+        let params = PaginationParams::new(Some(1), Some(99999));
+        assert_eq!(params.page_size, 100);
+        assert_eq!(params.total_pages(250), 3);
+    }
+
+    #[test]
+    fn test_total_pages_no_divide_by_zero() {
+        // 遍历所有可能的 page_size 值，确保 total_pages 不 panic
+        for ps in -10..=10 {
+            let params = PaginationParams::new(Some(1), Some(ps));
+            let _ = params.total_pages(100); // 不应 panic
+        }
+    }
+
+    #[test]
+    fn test_pagination_meta_from_params() {
+        let params = PaginationParams::new(Some(2), Some(10));
+        let meta = PaginationMeta::from_params(&params, 25);
+
+        assert_eq!(meta.page, 2);
+        assert_eq!(meta.page_size, 10);
+        assert_eq!(meta.total, 25);
+        assert_eq!(meta.total_pages, 3); // (25 + 10 - 1) / 10 = 3
+        assert!(meta.has_next);
+        assert!(meta.has_prev);
+    }
+
+    #[test]
+    fn test_pagination_meta_empty_result() {
+        let params = PaginationParams::new(Some(1), Some(20));
+        let meta = PaginationMeta::from_params(&params, 0);
+
+        assert_eq!(meta.total_pages, 0);
+        assert!(!meta.has_next);
+        assert!(!meta.has_prev);
+    }
+
+    #[test]
+    fn test_offset_calculation_no_overflow() {
+        // 大页码 + 大 page_size 不应溢出
+        let params = PaginationParams::new(Some(1000), Some(100));
+        assert_eq!(params.offset, 999 * 100);
+    }
 }

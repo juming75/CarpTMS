@@ -11,7 +11,7 @@ use crate::services::trajectory::{TrajectoryQueryParams, TrajectoryService, Traj
 /// 查询轨迹
 #[utoipa::path(
     get,
-    path = "/api/v1/trajectory/{terminal_no}",
+    path = "/api/trajectory/{terminal_no}",
     tag = "轨迹",
     params(
         ("terminal_no" = String, Path, description = "设备ID"),
@@ -95,7 +95,7 @@ pub async fn get_trajectory(
 /// 查询停车记录
 #[utoipa::path(
     get,
-    path = "/api/v1/trajectory/{terminal_no}/parking",
+    path = "/api/trajectory/{terminal_no}/parking",
     tag = "轨迹",
     params(
         ("terminal_no" = String, Path, description = "设备ID"),
@@ -151,7 +151,7 @@ pub async fn get_parking_records(
 /// 查询停车未熄火记录
 #[utoipa::path(
     get,
-    path = "/api/v1/trajectory/{terminal_no}/no_shutdown",
+    path = "/api/trajectory/{terminal_no}/no_shutdown",
     tag = "轨迹",
     params(
         ("terminal_no" = String, Path, description = "设备ID"),
@@ -207,7 +207,7 @@ pub async fn get_no_shutdown_records(
 /// 清除轨迹缓存
 #[utoipa::path(
     delete,
-    path = "/api/v1/trajectory/{terminal_no}/cache",
+    path = "/api/trajectory/{terminal_no}/cache",
     tag = "轨迹",
     params(
         ("terminal_no" = String, Path, description = "设备ID")
@@ -231,7 +231,7 @@ pub async fn clear_trajectory_cache(terminal_no: web::Path<String>) -> impl Resp
 /// 导出轨迹数据
 #[utoipa::path(
     get,
-    path = "/api/v1/trajectory/{terminal_no}/export",
+    path = "/api/trajectory/{terminal_no}/export",
     tag = "轨迹",
     params(
         ("terminal_no" = String, Path, description = "设备ID"),

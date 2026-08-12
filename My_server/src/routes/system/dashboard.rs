@@ -17,7 +17,7 @@ fn change_pct(current: f64, previous: f64) -> Option<f64> {
 /// [Phase3-A1] Redis 缓存 TTL=10s，写侧事务提交后主动失效
 #[utoipa::path(
     get,
-    path = "/api/v1/dashboard/stats",
+    path = "/api/dashboard/stats",
     tag = "Dashboard",
     responses(
         (status = 200, description = "操作成功"),
@@ -123,7 +123,7 @@ pub async fn get_dashboard_stats(pool: web::Data<sqlx::PgPool>) -> HttpResponse 
 /// 获取仪表盘最新动态
 #[utoipa::path(
     get,
-    path = "/api/v1/dashboard/dynamics",
+    path = "/api/dashboard/dynamics",
     tag = "Dashboard",
     responses(
         (status = 200, description = "操作成功"),
@@ -166,7 +166,7 @@ pub async fn get_dashboard_dynamics(pool: web::Data<sqlx::PgPool>) -> HttpRespon
 /// 获取仪表盘待处理事项
 #[utoipa::path(
     get,
-    path = "/api/v1/dashboard/tasks",
+    path = "/api/dashboard/tasks",
     tag = "Dashboard",
     responses(
         (status = 200, description = "操作成功"),

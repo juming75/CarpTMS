@@ -526,7 +526,9 @@ impl WriteSideWorker {
                             lng: location.longitude,
                         });
                     } else {
-                        debug!("[WriteSide] Unmatched phone: {}", phone);
+                        // [可观测性] 提升到 warn：生产 RUST_LOG 看不到 debug，
+                        // 导致"终端有数据但车辆离线且查不出原因"（phone 未匹配到车辆）
+                        warn!("[WriteSide] Unmatched phone: {} (无匹配车辆，位置已丢弃，请检查 vehicle_terminals/vehicles 映射)", phone);
                         unmatched_devices.push((
                             phone.clone(),
                             location.latitude,
@@ -561,7 +563,7 @@ impl WriteSideWorker {
                             });
                         }
                     } else {
-                        debug!("[WriteSide] Unmatched phone: {}", phone);
+                        warn!("[WriteSide] Unmatched phone: {} (无匹配车辆，批量位置已丢弃，请检查 vehicle_terminals/vehicles 映射)", phone);
                         if let Some(first) = batch_locs.first() {
                             unmatched_devices.push((
                                 phone.clone(),
@@ -699,6 +701,12 @@ impl WriteSideWorker {
         if !status_updates.is_empty() {
             let phones: Vec<String> = status_updates.keys().cloned().collect();
             let statuses: Vec<String> = status_updates.values().map(|s| s.to_string()).collect();
+            // [P0修复] 同时用 stripped(去前导零) 和 raw phone 匹配，兼容 V2011/2013(12位补零) 和 V2019(20位补零)
+            // 终端上报的 phone 经 normalize_terminal_no 可能带前导零，而 DB 的 terminal_no_stripped/sim_card_no_stripped 已去零
+            let stripped_phones: Vec<String> = phones
+                .iter()
+                .map(|p| p.trim_start_matches('0').to_string())
+                .collect();
 
             // Online 时同步更新 last_gps_time + update_time；Offline 时仅更新 update_time
             sqlx::query(
@@ -706,12 +714,17 @@ impl WriteSideWorker {
                     last_gps_time = CASE WHEN d.status = 'online' THEN CURRENT_TIMESTAMP ELSE vehicles.last_gps_time END,
                     update_time = CURRENT_TIMESTAMP
                 FROM (
-                    SELECT UNNEST($1::text[]) AS phone, UNNEST($2::text[]) AS status
+                    SELECT UNNEST($1::text[]) AS phone_raw,
+                           UNNEST($2::text[]) AS phone_stripped,
+                           UNNEST($3::text[]) AS status
                 ) AS d
-                WHERE vehicles.terminal_no_stripped = d.phone
-                   OR vehicles.sim_card_no_stripped = d.phone"#
+                WHERE vehicles.terminal_no_stripped = d.phone_stripped
+                   OR vehicles.sim_card_no_stripped = d.phone_stripped
+                   OR vehicles.terminal_no = d.phone_raw
+                   OR vehicles.sim_card_no = d.phone_raw"#
             )
             .bind(&phones)
+            .bind(&stripped_phones)
             .bind(&statuses)
             .execute(&mut *tx)
             .await
@@ -933,7 +946,8 @@ impl WriteSideWorker {
 
     /// 解析 phone → vehicle_id (缓存 miss 时的后备查询)
     async fn resolve_phone_to_vehicle_id(&self, phone: &str) -> Option<i32> {
-        // 精确匹配
+        // [P0修复] 同时用 stripped(去前导零) 和 raw phone 匹配，兼容 V2011/2013/2019
+        // 1. 精确匹配 stripped 列（主路径）
         let result: Option<(Option<i32>,)> = sqlx::query_as(
             r#"SELECT vehicle_id FROM vehicles
                WHERE terminal_no_stripped = $1
@@ -949,11 +963,43 @@ impl WriteSideWorker {
             return vid;
         }
 
-        // vehicle_terminals 表
+        // 2. 回退：匹配原始 terminal_no / sim_card_no（兼容未 strip 的旧数据）
+        let result: Option<(Option<i32>,)> = sqlx::query_as(
+            r#"SELECT vehicle_id FROM vehicles
+               WHERE terminal_no = $1
+                  OR sim_card_no = $1
+               LIMIT 1"#,
+        )
+        .bind(phone)
+        .fetch_optional(&self.pool)
+        .await
+        .ok()?;
+
+        if let Some((vid,)) = result {
+            return vid;
+        }
+
+        // 3. 回退：vehicle_terminals 表
         let result: Option<(Option<i32>,)> = sqlx::query_as(
             r#"SELECT vehicle_id FROM vehicle_terminals
                WHERE terminal_no_stripped = $1
                   OR sim_card_no_stripped = $1
+               LIMIT 1"#,
+        )
+        .bind(phone)
+        .fetch_optional(&self.pool)
+        .await
+        .ok()?;
+
+        if let Some((vid,)) = result {
+            return vid;
+        }
+
+        // 4. 最终回退：vehicle_terminals 原始列
+        let result: Option<(Option<i32>,)> = sqlx::query_as(
+            r#"SELECT vehicle_id FROM vehicle_terminals
+               WHERE terminal_no = $1
+                  OR sim_card_no = $1
                LIMIT 1"#,
         )
         .bind(phone)

@@ -289,7 +289,7 @@ fn domain_to_response(
 
 /// 获取所有车辆(支持分页和筛选)
 #[utoipa::path(
-    get, path = "/vehicles",
+    get, path = "/api/vehicles",
     responses(
         (status = 200, description = "Vehicles fetched successfully", body = ApiResponse<PagedResponse<VehicleResponse>>)
     )
@@ -355,7 +355,7 @@ pub async fn get_vehicles(
 
 /// 获取单个车辆
 #[utoipa::path(
-    get, path = "/vehicles/{id}",
+    get, path = "/api/vehicles/{id}",
     responses(
         (status = 200, description = "Vehicle fetched successfully", body = ApiResponse<VehicleResponse>),
         (status = 404, description = "Vehicle not found", body = ApiResponse<VehicleResponse>)
@@ -386,7 +386,7 @@ pub async fn get_vehicle(
 
 /// 创建车辆
 #[utoipa::path(
-    post, path = "/vehicles",
+    post, path = "/api/vehicles",
     request_body = VehicleCreate,
     responses(
         (status = 201, description = "Vehicle created successfully", body = ApiResponse<VehicleResponse>),
@@ -449,7 +449,7 @@ pub async fn create_vehicle(
 
 /// 更新车辆
 #[utoipa::path(
-    put, path = "/vehicles/{id}",
+    put, path = "/api/vehicles/{id}",
     request_body = VehicleUpdate,
     responses(
         (status = 200, description = "Vehicle updated successfully", body = ApiResponse<VehicleResponse>),
@@ -524,7 +524,7 @@ pub async fn update_vehicle(
 
 /// 删除车辆
 #[utoipa::path(
-    delete, path = "/vehicles/{id}",
+    delete, path = "/api/vehicles/{id}",
     responses(
         (status = 200, description = "Vehicle deleted successfully", body = ApiResponse<()>),
         (status = 404, description = "Vehicle not found", body = ApiResponse<VehicleResponse>),
@@ -554,7 +554,7 @@ pub async fn delete_vehicle(
 /// 获取某车辆的所有终端列表
 #[utoipa::path(
     get,
-    path = "/api/v1/vehicles/{vehicle_id}/terminals",
+    path = "/api/vehicles/{vehicle_id}/terminals",
     tag = "Vehicles",
     params(("vehicle_id" = i32, Path, description = "车辆ID")),
     responses(
@@ -606,7 +606,7 @@ pub async fn get_vehicle_terminals(
 /// 为车辆添加终端
 #[utoipa::path(
     post,
-    path = "/api/v1/vehicles/{vehicle_id}/terminals",
+    path = "/api/vehicles/{vehicle_id}/terminals",
     tag = "Vehicles",
     params(("vehicle_id" = i32, Path, description = "车辆ID")),
     responses(
@@ -718,7 +718,7 @@ pub async fn add_vehicle_terminal(
 /// 更新终端信息
 #[utoipa::path(
     put,
-    path = "/api/v1/vehicles/{vehicle_id}/terminals/{terminal_id}",
+    path = "/api/vehicles/{vehicle_id}/terminals/{terminal_id}",
     tag = "Vehicles",
     params(
         ("vehicle_id" = i32, Path, description = "车辆ID"),
@@ -882,7 +882,7 @@ pub async fn update_vehicle_terminal(
 /// 删除终端
 #[utoipa::path(
     delete,
-    path = "/api/v1/vehicles/{vehicle_id}/terminals/{terminal_id}",
+    path = "/api/vehicles/{vehicle_id}/terminals/{terminal_id}",
     tag = "Vehicles",
     params(
         ("vehicle_id" = i32, Path, description = "车辆ID"),

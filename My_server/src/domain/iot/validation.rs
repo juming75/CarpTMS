@@ -5,14 +5,18 @@
 
 use crate::domain::iot::traits::{DomainError, DomainResult};
 
-/// 手机号校验 (10-20 位纯数字)
+/// 终端编号/SIM 校验 (6-20 位纯数字)
+///
+/// 下限 6 位与 JT808 TCP 路径 auto_register 门槛对齐（兼容物联网卡号/短 SIM/测试终端）。
+/// 此前下限 10 位会把短终端编号的**所有帧**静默丢弃（含 0x0002 心跳与 0x0200 位置），
+/// 导致 DCM 永不注册、GPS 永不落库，车辆持续显示离线。
 pub fn validate_phone(phone: &str) -> DomainResult<&str> {
     if phone.is_empty() {
         return Err(DomainError::Validation("phone is empty".into()));
     }
-    if phone.len() < 10 || phone.len() > 20 {
+    if phone.len() < 6 || phone.len() > 20 {
         return Err(DomainError::Validation(format!(
-            "phone length {} out of range [10,20]",
+            "phone length {} out of range [6,20]",
             phone.len()
         )));
     }
@@ -110,9 +114,10 @@ mod tests {
 
     #[test]
     fn test_validate_phone_boundary() {
-        // 最小长度 10
-        assert!(validate_phone("1234567890").is_ok());
-        assert!(validate_phone("123456789").is_err()); // 9位
+        // 最小长度 6（与 auto_register 门槛对齐，兼容短 SIM/物联网卡）
+        assert!(validate_phone("123456").is_ok()); // 6位
+        assert!(validate_phone("12345").is_err()); // 5位
+        assert!(validate_phone("123456789").is_ok()); // 9位短终端编号合法
                                                        // 最大长度 20
         assert!(validate_phone("12345678901234567890").is_ok());
         assert!(validate_phone("123456789012345678901").is_err()); // 21位

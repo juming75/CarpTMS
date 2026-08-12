@@ -37,7 +37,7 @@ pub fn configure_ml_routes() -> Scope {
 /// 获取所有模型信息
 #[utoipa::path(
     get,
-    path = "/api/v1/api/ml/models",
+    path = "/api/api/ml/models",
     tag = "ML",
     responses(
         (status = 200, description = "操作成功"),
@@ -52,7 +52,7 @@ pub async fn get_all_models(ml_service: web::Data<MachineLearningService>) -> Ht
 /// 获取模型信息
 #[utoipa::path(
     get,
-    path = "/api/v1/api/ml/models/{model_type}",
+    path = "/api/api/ml/models/{model_type}",
     tag = "ML",
     params(("model_type" = String, Path, description = "模型类型")),
     responses(
@@ -85,7 +85,7 @@ pub async fn get_model_info(
 /// 进行预测
 #[utoipa::path(
     post,
-    path = "/api/v1/api/ml/predict",
+    path = "/api/api/ml/predict",
     tag = "ML",
     responses(
         (status = 200, description = "操作成功"),
@@ -117,7 +117,7 @@ pub async fn predict(
 /// 训练模型
 #[utoipa::path(
     post,
-    path = "/api/v1/api/ml/train",
+    path = "/api/api/ml/train",
     tag = "ML",
     responses(
         (status = 200, description = "操作成功"),

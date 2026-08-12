@@ -45,7 +45,7 @@ pub fn configure_blockchain_routes() -> Scope {
 /// 获取所有交易
 #[utoipa::path(
     get,
-    path = "/api/v1/api/blockchain/transactions",
+    path = "/api/api/blockchain/transactions",
     tag = "Blockchain",
     responses(
         (status = 200, description = "操作成功"),
@@ -60,7 +60,7 @@ pub async fn get_all_transactions(blockchain_service: web::Data<BlockchainServic
 /// 提交交易
 #[utoipa::path(
     post,
-    path = "/api/v1/api/blockchain/transactions",
+    path = "/api/api/blockchain/transactions",
     tag = "Blockchain",
     responses(
         (status = 200, description = "操作成功"),
@@ -89,7 +89,7 @@ pub async fn submit_transaction(
 /// 获取交易
 #[utoipa::path(
     get,
-    path = "/api/v1/api/blockchain/transactions/{transaction_id}",
+    path = "/api/api/blockchain/transactions/{transaction_id}",
     tag = "Blockchain",
     params(("transaction_id" = String, Path, description = "交易ID")),
     responses(
@@ -110,7 +110,7 @@ pub async fn get_transaction(
 /// 验证交易
 #[utoipa::path(
     post,
-    path = "/api/v1/api/blockchain/verify/transaction",
+    path = "/api/api/blockchain/verify/transaction",
     tag = "Blockchain",
     responses(
         (status = 200, description = "操作成功"),
@@ -135,7 +135,7 @@ pub async fn verify_transaction(
 /// 验证数据
 #[utoipa::path(
     post,
-    path = "/api/v1/api/blockchain/verify/data",
+    path = "/api/api/blockchain/verify/data",
     tag = "Blockchain",
     responses(
         (status = 200, description = "操作成功"),
@@ -158,7 +158,7 @@ pub async fn verify_data(
 /// 连接到区块链网络
 #[utoipa::path(
     post,
-    path = "/api/v1/api/blockchain/connect",
+    path = "/api/api/blockchain/connect",
     tag = "Blockchain",
     responses(
         (status = 200, description = "操作成功"),
@@ -175,7 +175,7 @@ pub async fn connect(blockchain_service: web::Data<BlockchainService>) -> HttpRe
 /// 断开与区块链网络的连接
 #[utoipa::path(
     post,
-    path = "/api/v1/api/blockchain/disconnect",
+    path = "/api/api/blockchain/disconnect",
     tag = "Blockchain",
     responses(
         (status = 200, description = "操作成功"),

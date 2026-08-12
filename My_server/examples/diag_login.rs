@@ -8,7 +8,7 @@ async fn main() {
         .expect("DATABASE_URL must be set (e.g. export DATABASE_URL=postgres://user:pass@host:5432/carptms_db)");
     println!("=== 诊断 admin/admin123 登录失败 ===\n");
 
-    match PgPool::connect(url).await {
+    match PgPool::connect(&url).await {
         Ok(pool) => {
             // Step 1: 读取数据库中的用户和密码
             println!("[Step 1] 读取 users 表...");

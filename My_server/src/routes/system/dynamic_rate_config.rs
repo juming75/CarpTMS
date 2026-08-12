@@ -75,7 +75,7 @@ impl From<crate::middleware::dynamic_config::ConfigSummary> for ConfigInfo {
 // 获取当前配置
 #[utoipa::path(
     get,
-    path = "/api/v1/admin/rate-limiter/config",
+    path = "/api/admin/rate-limiter/config",
     tag = "System",
     responses(
         (status = 200, description = "操作成功"),
@@ -93,7 +93,7 @@ pub async fn get_current_config() -> AppResult<HttpResponse> {
 // 更新配置
 #[utoipa::path(
     put,
-    path = "/api/v1/admin/rate-limiter/config",
+    path = "/api/admin/rate-limiter/config",
     tag = "System",
     responses(
         (status = 200, description = "操作成功"),
@@ -185,7 +185,7 @@ pub async fn update_config(req: web::Json<UpdateConfigRequest>) -> AppResult<Htt
 // 重置配置为默认值
 #[utoipa::path(
     post,
-    path = "/api/v1/admin/rate-limiter/config/reset",
+    path = "/api/admin/rate-limiter/config/reset",
     tag = "System",
     responses(
         (status = 200, description = "操作成功"),

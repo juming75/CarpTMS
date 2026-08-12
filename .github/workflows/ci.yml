@@ -166,6 +166,44 @@ jobs:
 
       - name: Run cargo clippy
         run: cargo clippy --all-targets --all-features -- -D warnings
+        env:
+          SQLX_OFFLINE: "true"
+
+  # ============================================================
+  # 后端 (My_server) - SQLx 编译期校验（CI 门禁）
+  # ============================================================
+  server-sqlx-check:
+    name: Server SQLx Offline Check
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: My_server
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            My_server/target
+          key: ${{ runner.os }}-cargo-sqlx-${{ hashFiles('My_server/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-sqlx-
+            ${{ runner.os }}-cargo-
+
+      - name: Install cargo-sqlx
+        run: cargo install cargo-sqlx --version 0.8.0
+
+      - name: Verify .sqlx cache is up to date
+        run: cargo sqlx prepare --check
+        env:
+          SQLX_OFFLINE: "true"
+          DATABASE_URL: "postgres://dummy:dummy@localhost:5432/dummy"
 
   # ============================================================
   # 后端 (My_server) - Test
@@ -212,6 +250,7 @@ jobs:
         env:
           DATABASE_URL: postgres://test:test@localhost:5432/carptms_test
           RUST_LOG: warn
+          SQLX_OFFLINE: "true"
         run: cargo test --all-features -- --nocapture
 
   # ============================================================
@@ -272,7 +311,7 @@ jobs:
   server-build:
     name: Server Build
     runs-on: ubuntu-latest
-    needs: [server-fmt, server-clippy, server-test]
+    needs: [server-fmt, server-clippy, server-sqlx-check, server-test]
     defaults:
       run:
         working-directory: My_server

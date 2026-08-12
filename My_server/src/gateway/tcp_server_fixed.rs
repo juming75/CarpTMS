@@ -632,7 +632,13 @@ async fn run_tcp_listener(
         match listener.accept().await {
             Ok((stream, addr)) => {
                 metrics.tcp_active_connections.inc();
-                info!("[UnifiedGW-TCP] New connection from {}", addr);
+                // [DIAG] 记录所有 TCP 连接尝试（含 SYN 后未完成数据的连接）
+                let peer_ip = addr.ip().to_string();
+                let peer_port = addr.port();
+                info!(
+                    "[UnifiedGW-TCP] NEW CONNECTION from {}:{} (listener=0.0.0.0:8988)",
+                    peer_ip, peer_port
+                );
 
                 let sender_clone = sender.clone();
                 let metrics_clone = metrics.clone();
@@ -640,6 +646,13 @@ async fn run_tcp_listener(
                 let client_timeout = config.client_timeout;
 
                 tokio::spawn(async move {
+                    let connect_time = std::time::Instant::now();
+                    debug!(
+                        "[UnifiedGW-TCP] {}:{} spawn handler, timeout={:.0}s, max_frame={}",
+                        peer_ip, peer_port,
+                        client_timeout.as_secs(),
+                        max_frame_length
+                    );
                     if let Err(e) = handle_tcp_connection(
                         stream,
                         addr,
@@ -650,7 +663,11 @@ async fn run_tcp_listener(
                     )
                     .await
                     {
-                        warn!("[UnifiedGW-TCP] {} connection error: {}", addr, e);
+                        warn!(
+                            "[UnifiedGW-TCP] {}:{} connection error: {} (after {:.1}s)",
+                            peer_ip, peer_port, e,
+                            connect_time.elapsed().as_secs_f64()
+                        );
                     }
                 });
             },
@@ -963,15 +980,20 @@ where
             },
             Ok(None) => {
                 // TCP 连接正常关闭
-                info!("[UnifiedGW-TCP] {} connection closed by peer", addr);
+                info!(
+                    "[UnifiedGW-TCP] {} connection closed by peer (received {} bytes, {} frames decoded)",
+                    addr, total_bytes, metrics.tcp_jt808_frames_decoded.get()
+                );
                 break;
             },
             Err(_timeout) => {
                 // 客户端超时
                 warn!(
-                    "[UnifiedGW-TCP] {} client timeout ({:.0}s), closing",
+                    "[UnifiedGW-TCP] {} client timeout after {:.0}s (received {} bytes, {} frames) — likely SYN-only or no-data connection",
                     addr,
-                    client_timeout.as_secs()
+                    client_timeout.as_secs(),
+                    total_bytes,
+                    metrics.tcp_jt808_frames_decoded.get()
                 );
                 break;
             },
@@ -1050,7 +1072,8 @@ async fn run_udp_listener(
                 metrics.udp_frames_total.inc();
                 let data = buf[..n].to_vec();
 
-                debug!(
+                // [DIAG] UDP 首包以 info 级别输出（确保 RUST_LOG=warn 时也能看到）
+                info!(
                     "[UnifiedGW-UDP] Received {} bytes from {} (first: 0x{:02X}{:02X}{:02X}{:02X})",
                     n,
                     src_addr,

@@ -6,7 +6,7 @@ async fn main() {
         .expect("DATABASE_URL must be set (e.g. export DATABASE_URL=postgres://user:pass@host:5432/carptms_db)");
     println!("=== 初始化 carptms_db + 设置默认密码 ===\n");
 
-    match PgPool::connect(url).await {
+    match PgPool::connect(&url).await {
         Ok(pool) => {
             // ========== 1. 创建所有表 ==========
             println!("[1/4] 创建表结构...");

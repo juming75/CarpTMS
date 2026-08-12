@@ -66,7 +66,7 @@ pub struct VideoStatus {
 /// 返回 JT808/JT1078 完整运行状态
 #[utoipa::path(
     get,
-    path = "/api/v1/admin/protocol/status",
+    path = "/api/admin/protocol/status",
     tag = "Admin Protocol",
     responses(
         (status = 200, description = "操作成功"),
@@ -115,7 +115,7 @@ pub async fn get_protocol_status() -> AppResult<HttpResponse> {
 /// 返回最新一轮视频健康检查报告
 #[utoipa::path(
     get,
-    path = "/api/v1/admin/protocol/video/health",
+    path = "/api/admin/protocol/video/health",
     tag = "Admin Protocol",
     responses(
         (status = 200, description = "操作成功"),
@@ -141,7 +141,7 @@ pub async fn get_video_health() -> AppResult<HttpResponse> {
 /// 用于判断高并发下缓存是否达到预期命中率（目标：连续流≥99%）。
 #[utoipa::path(
     get,
-    path = "/api/v1/admin/protocol/cache/header-stats",
+    path = "/api/admin/protocol/cache/header-stats",
     tag = "Admin Protocol",
     responses(
         (status = 200, description = "操作成功"),
@@ -176,7 +176,7 @@ pub async fn get_jt1078_header_cache_stats() -> AppResult<HttpResponse> {
 /// - 排查问题后恢复基准线
 #[utoipa::path(
     post,
-    path = "/api/v1/admin/protocol/cache/header-stats/reset",
+    path = "/api/admin/protocol/cache/header-stats/reset",
     tag = "Admin Protocol",
     responses(
         (status = 200, description = "操作成功"),
@@ -225,7 +225,7 @@ pub async fn reset_jt1078_header_cache_stats() -> AppResult<HttpResponse> {
 /// 优雅关闭通过终止进程来完成。此处主要保存快照状态。
 #[utoipa::path(
     post,
-    path = "/api/v1/admin/protocol/graceful-shutdown",
+    path = "/api/admin/protocol/graceful-shutdown",
     tag = "Admin Protocol",
     responses(
         (status = 200, description = "操作成功"),
@@ -272,7 +272,7 @@ pub async fn graceful_shutdown() -> AppResult<HttpResponse> {
 /// 计划在 v3.1 实现（当前使用 NSSM 进程重启作为兜底）。
 #[utoipa::path(
     post,
-    path = "/api/v1/admin/protocol/restart",
+    path = "/api/admin/protocol/restart",
     tag = "Admin Protocol",
     responses(
         (status = 200, description = "操作成功"),
@@ -310,7 +310,7 @@ pub async fn restart_gateway() -> AppResult<HttpResponse> {
 /// 手动触发连接快照保存
 #[utoipa::path(
     post,
-    path = "/api/v1/admin/protocol/snapshot/save",
+    path = "/api/admin/protocol/snapshot/save",
     tag = "Admin Protocol",
     responses(
         (status = 200, description = "操作成功"),
@@ -336,7 +336,7 @@ pub async fn save_snapshot_manual() -> AppResult<HttpResponse> {
 /// 手动从 Redis 加载连接快照到 DeviceConnectionManager
 #[utoipa::path(
     post,
-    path = "/api/v1/admin/protocol/snapshot/load",
+    path = "/api/admin/protocol/snapshot/load",
     tag = "Admin Protocol",
     responses(
         (status = 200, description = "操作成功"),

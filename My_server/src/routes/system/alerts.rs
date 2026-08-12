@@ -34,7 +34,7 @@ pub struct QuickProcessByTypeRequest {
 
 #[utoipa::path(
     get,
-    path = "/api/v1/alerts/stats",
+    path = "/api/alerts/stats",
     tag = "Alerts",
     responses(
         (status = 200, description = "操作成功"),
@@ -55,7 +55,7 @@ pub async fn get_alert_stats(
 
 #[utoipa::path(
     get,
-    path = "/api/v1/alerts",
+    path = "/api/alerts",
     tag = "Alerts",
     responses(
         (status = 200, description = "操作成功"),
@@ -72,7 +72,7 @@ pub async fn get_alerts(
 
 #[utoipa::path(
     get,
-    path = "/api/v1/alerts/quick-process",
+    path = "/api/alerts/quick-process",
     tag = "Alerts",
     responses(
         (status = 200, description = "操作成功"),
@@ -88,7 +88,7 @@ pub async fn get_quick_process(
 
 #[utoipa::path(
     get,
-    path = "/api/v1/alerts/trend",
+    path = "/api/alerts/trend",
     tag = "Alerts",
     responses(
         (status = 200, description = "操作成功"),
@@ -104,7 +104,7 @@ pub async fn get_alert_trend(
 
 #[utoipa::path(
     get,
-    path = "/api/v1/alerts/types",
+    path = "/api/alerts/types",
     tag = "Alerts",
     responses(
         (status = 200, description = "操作成功"),
@@ -120,7 +120,7 @@ pub async fn get_alert_types(
 
 #[utoipa::path(
     put,
-    path = "/api/v1/alerts/{id}/process",
+    path = "/api/alerts/{id}/process",
     tag = "Alerts",
     params(("id" = i32, Path, description = "ID")),
     responses(
@@ -149,7 +149,7 @@ pub async fn process_alert(
 
 #[utoipa::path(
     put,
-    path = "/api/v1/alerts/batch-process",
+    path = "/api/alerts/batch-process",
     tag = "Alerts",
     responses(
         (status = 200, description = "操作成功"),
@@ -176,7 +176,7 @@ pub async fn batch_process(
 
 #[utoipa::path(
     put,
-    path = "/api/v1/alerts/quick-process/{alert_type}",
+    path = "/api/alerts/quick-process/{alert_type}",
     tag = "Alerts",
     params(("alert_type" = String, Path, description = "报警类型")),
     responses(

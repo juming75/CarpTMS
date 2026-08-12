@@ -13,7 +13,7 @@ use crate::services::alarm::{
 /// 查询报警列表
 #[utoipa::path(
     get,
-    path = "/api/v1/alarms",
+    path = "/api/alarms",
     tag = "报警",
     params(
         ("terminal_no" = Option<String>, Query, description = "设备ID"),
@@ -68,7 +68,7 @@ pub async fn get_alarms(
 /// 获取报警详情
 #[utoipa::path(
     get,
-    path = "/api/v1/alarms/{alarm_id}",
+    path = "/api/alarms/{alarm_id}",
     tag = "报警",
     params(
         ("alarm_id" = i64, Path, description = "报警ID")
@@ -108,7 +108,7 @@ pub async fn get_alarm_detail(alarm_id: web::Path<i64>, pool: web::Data<PgPool>)
 /// 获取报警统计
 #[utoipa::path(
     get,
-    path = "/api/v1/alarms/statistics",
+    path = "/api/alarms/statistics",
     tag = "报警",
     responses(
         (status = 200, description = "获取成功", body = AlarmStatistics),
@@ -149,7 +149,7 @@ pub async fn get_alarm_statistics(
 /// 处理报警
 #[utoipa::path(
     post,
-    path = "/api/v1/alarms/{alarm_id}/handle",
+    path = "/api/alarms/{alarm_id}/handle",
     tag = "报警",
     params(
         ("alarm_id" = i64, Path, description = "报警ID")
@@ -191,7 +191,7 @@ pub async fn handle_alarm(
 /// 忽略报警
 #[utoipa::path(
     post,
-    path = "/api/v1/alarms/{alarm_id}/ignore",
+    path = "/api/alarms/{alarm_id}/ignore",
     tag = "报警",
     params(
         ("alarm_id" = i64, Path, description = "报警ID")

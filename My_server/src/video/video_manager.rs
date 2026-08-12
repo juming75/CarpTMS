@@ -492,26 +492,60 @@ impl VideoStreamManager {
             ));
         };
 
-        // [活跃流状态排查] 检查流注册与 online 状态
+        // [P0修复] 检查流注册与 online 状态 — 未注册时自动创建，确保前端列表可见
         {
-            let streams = self.streams.read().await;
-            match streams.get(&stream_id) {
+            // 从 JT1078 data_type 推断编码: 0x1x=H264, 0x2x=H265, 默认 H264
+            let codec = if is_jt1078 && data.len() >= 8 {
+                match data[7] & 0xF0 {
+                    0x20 => VideoCodec::H265,
+                    _ => VideoCodec::H264,
+                }
+            } else {
+                VideoCodec::H264
+            };
+            let video_codec = codec;
+
+            let mut streams = self.streams.write().await;
+            match streams.get_mut(&stream_id) {
                 None => {
-                    warn!(
-                        "[VSM-STREAM] frame received but stream NOT registered: stream_id={} terminal_no={} (will be auto-created on subscribe)",
-                        stream_id, terminal_no
+                    let stream_info = VideoStreamInfo {
+                        stream_id: stream_id.clone(),
+                        terminal_no: terminal_no.to_string(),
+                        channel_id: _channel_id,
+                        stream_type: StreamType::JT1078,
+                        video_codec,
+                        audio_codec: Some(AudioCodec::G711A),
+                        resolution: None,
+                        framerate: None,
+                        bitrate: None,
+                        online: true,
+                        client_count: 0,
+                        last_activity_at: Some(SystemTime::now()),
+                    };
+                    streams.insert(stream_id.clone(), stream_info);
+                    info!(
+                        "[VSM-STREAM] Auto-created stream on frame arrival: stream_id={} terminal_no={} channel={} codec={:?}",
+                        stream_id, terminal_no, _channel_id, video_codec
                     );
+                    if let Err(e) = self.media_hub.create_stream(stream_id.clone()).await {
+                        if !matches!(e, super::media_hub::StreamError::AlreadyExists(_)) {
+                            warn!("[VSM-STREAM] MediaHub create_stream failed: {}", e);
+                        }
+                    }
                 },
                 Some(s) if !s.online => {
                     warn!(
-                        "[VSM-STREAM] frame received but stream OFFLINE: stream_id={} terminal_no={} client_count={} codec={:?} (online flag stale?)",
-                        stream_id, terminal_no, s.client_count, s.video_codec
+                        "[VSM-STREAM] frame received but stream OFFLINE: stream_id={} terminal_no={} (reactivating)",
+                        stream_id, terminal_no
                     );
+                    s.online = true;
+                    s.last_activity_at = Some(SystemTime::now());
                 },
                 Some(s) => {
+                    s.last_activity_at = Some(SystemTime::now());
                     debug!(
-                        "[VSM-STREAM] frame for active stream: stream_id={} terminal_no={} client_count={} codec={:?}",
-                        stream_id, terminal_no, s.client_count, s.video_codec
+                        "[VSM-STREAM] frame for active stream: stream_id={} terminal_no={}",
+                        stream_id, terminal_no
                     );
                 },
             }
@@ -625,14 +659,17 @@ impl VideoStreamManager {
                 self.push_processed_frames(&stream_id, vec![frame], codec, frame_pts)
                     .await;
             } else {
-                crate::utils::log::debug_event(
-                    "D",
-                    "JT1078 frame produced no output",
-                    serde_json::json!({
-                        "terminal_no": terminal_no,
-                        "stream_id": stream_id,
-                        "frame_len": data.len(),
-                    }),
+                // [P0修复] 帧解析失败 — 升级为 warn 级别，便于排查黑屏/花屏
+                warn!(
+                    "[VSM-FRAME] process_frame returned None (frame dropped): stream_id={} terminal_no={} data_len={} data_type_hex={:02X} header_first4={:02X}{:02X}{:02X}{:02X}",
+                    stream_id,
+                    terminal_no,
+                    data.len(),
+                    if data.len() > 4 { data[4] } else { 0 },
+                    if data.len() > 0 { data[0] } else { 0 },
+                    if data.len() > 1 { data[1] } else { 0 },
+                    if data.len() > 2 { data[2] } else { 0 },
+                    if data.len() > 3 { data[3] } else { 0 },
                 );
             }
         } else if is_rtp {
@@ -814,13 +851,29 @@ impl VideoStreamManager {
                 (ft, "H264", pc)
             };
 
-            let frame_type = frame_type_opt.unwrap_or_else(|| {
-                if i == 0 {
-                    VideoFrameType::IFrame
-                } else {
-                    VideoFrameType::PFrame
+            let frame_type = match frame_type_opt {
+                Some(ft) => ft,
+                None => {
+                    // [P0修复] NALU 分类失败 — 仅在载荷中发现 SPS/IDR 起始码时才判定为 I 帧，
+                    // 否则一律按 P 帧处理（is_keyframe=false）。
+                    // 此前把每批首帧盲猜为 I 帧，GOP 中段接入时 P 帧被当作 GOP 起点，
+                    // 前端 WebCodecs 以 P 帧起解 → 花屏。
+                    let guessed = if contains_keyframe_evidence(frame_data) {
+                        VideoFrameType::IFrame
+                    } else {
+                        VideoFrameType::PFrame
+                    };
+                    warn!(
+                        "[VSM-FRAME] NALU classification FAILED, using evidence-based fallback ({:?}): stream_id={} frame_idx={} data_len={} first_bytes={:02X}{:02X}{:02X}{:02X}",
+                        guessed, stream_id, i, frame_data.len(),
+                        if !frame_data.is_empty() { frame_data[0] } else { 0 },
+                        if frame_data.len() > 1 { frame_data[1] } else { 0 },
+                        if frame_data.len() > 2 { frame_data[2] } else { 0 },
+                        if frame_data.len() > 3 { frame_data[3] } else { 0 },
+                    );
+                    guessed
                 }
-            });
+            };
 
             let frame = VideoFrame {
                 frame_type,
@@ -1329,9 +1382,45 @@ fn parse_stream_id(stream_id: &str) -> (String, u8) {
     (sid.terminal_no().to_string(), sid.channel_id())
 }
 
+/// NALU 分类失败时的关键帧证据检测：
+/// 扫描 H.264 起始码（00 00 01 / 00 00 00 01）后的 NALU 头，
+/// 发现 SPS(0x67)/PPS(0x68)/IDR(0x65) 才认为存在关键帧证据。
+/// 用于避免把损坏/非标帧盲猜为 I 帧导致 GOP 起点错误（花屏）。
+fn contains_keyframe_evidence(data: &[u8]) -> bool {
+    if data.len() < 4 {
+        return false;
+    }
+    for i in 0..data.len() - 3 {
+        let sc3 = data[i] == 0 && data[i + 1] == 0 && data[i + 2] == 1;
+        let sc4 = data[i] == 0 && data[i + 1] == 0 && data[i + 2] == 0 && i + 4 < data.len() && data[i + 3] == 1;
+        let nal_byte = if sc4 { Some(data[i + 4]) } else if sc3 { Some(data[i + 3]) } else { None };
+        if let Some(b) = nal_byte {
+            let nal_type = b & 0x1F;
+            // 5=IDR slice, 7=SPS, 8=PPS
+            if nal_type == 5 || nal_type == 7 || nal_type == 8 {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_contains_keyframe_evidence() {
+        // SPS 起始码 00 00 00 01 67 → 命中
+        assert!(contains_keyframe_evidence(&[0x00, 0x00, 0x00, 0x01, 0x67, 0x42, 0x00, 0x1e]));
+        // IDR 三字节起始码 00 00 01 65 → 命中
+        assert!(contains_keyframe_evidence(&[0x00, 0x00, 0x01, 0x65, 0x88, 0x84]));
+        // 纯 P 帧 (NALU type 1) → 不命中
+        assert!(!contains_keyframe_evidence(&[0x00, 0x00, 0x00, 0x01, 0x41, 0x9a, 0x2b]));
+        // 空/短数据 → 不命中
+        assert!(!contains_keyframe_evidence(&[]));
+        assert!(!contains_keyframe_evidence(&[0x00, 0x00, 0x01]));
+    }
 
     #[tokio::test]
     async fn test_create_and_get_stream() {

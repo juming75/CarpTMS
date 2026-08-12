@@ -55,7 +55,7 @@ pub fn configure_edge_routes() -> Scope {
 /// 获取所有设备
 #[utoipa::path(
     get,
-    path = "/api/v1/api/edge/devices",
+    path = "/api/api/edge/devices",
     tag = "Edge",
     responses(
         (status = 200, description = "操作成功"),
@@ -70,7 +70,7 @@ pub async fn get_all_devices(edge_service: web::Data<EdgeComputingService>) -> H
 /// 注册设备
 #[utoipa::path(
     post,
-    path = "/api/v1/api/edge/devices",
+    path = "/api/api/edge/devices",
     tag = "Edge",
     responses(
         (status = 200, description = "操作成功"),
@@ -117,7 +117,7 @@ pub async fn register_device(
 /// 更新设备状态
 #[utoipa::path(
     put,
-    path = "/api/v1/api/edge/devices/{terminal_no}/status",
+    path = "/api/api/edge/devices/{terminal_no}/status",
     tag = "Edge",
     params(("terminal_no" = String, Path, description = "终端编号")),
     responses(
@@ -154,7 +154,7 @@ pub async fn update_device_status(
 /// 获取所有任务
 #[utoipa::path(
     get,
-    path = "/api/v1/api/edge/tasks",
+    path = "/api/api/edge/tasks",
     tag = "Edge",
     responses(
         (status = 200, description = "操作成功"),
@@ -169,7 +169,7 @@ pub async fn get_all_tasks(edge_service: web::Data<EdgeComputingService>) -> Htt
 /// 提交任务
 #[utoipa::path(
     post,
-    path = "/api/v1/api/edge/tasks",
+    path = "/api/api/edge/tasks",
     tag = "Edge",
     responses(
         (status = 200, description = "操作成功"),
@@ -224,7 +224,7 @@ pub async fn submit_task(
 /// 获取任务状态
 #[utoipa::path(
     get,
-    path = "/api/v1/api/edge/tasks/{task_id}/status",
+    path = "/api/api/edge/tasks/{task_id}/status",
     tag = "Edge",
     params(("task_id" = String, Path, description = "任务ID")),
     responses(
@@ -246,7 +246,7 @@ pub async fn get_task_status(
 /// 获取任务结果
 #[utoipa::path(
     get,
-    path = "/api/v1/api/edge/tasks/{task_id}/result",
+    path = "/api/api/edge/tasks/{task_id}/result",
     tag = "Edge",
     params(("task_id" = String, Path, description = "任务ID")),
     responses(

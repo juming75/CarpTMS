@@ -11,7 +11,7 @@ use crate::schemas::SyncRequest;
 /// 执行数据同步
 #[utoipa::path(
     post,
-    path = "/api/v1/sync/execute",
+    path = "/api/sync/execute",
     tag = "Sync",
     request_body = SyncRequest,
     responses(
@@ -36,7 +36,7 @@ pub async fn execute_sync(
 /// 获取同步状态
 #[utoipa::path(
     get,
-    path = "/api/v1/sync/status/{sync_id}",
+    path = "/api/sync/status/{sync_id}",
     tag = "Sync",
     params(("sync_id" = String, Path, description = "同步任务ID")),
     responses(
@@ -58,7 +58,7 @@ pub async fn get_sync_status(
 /// 获取同步历史
 #[utoipa::path(
     get,
-    path = "/api/v1/sync/history",
+    path = "/api/sync/history",
     tag = "Sync",
     responses(
         (status = 200, description = "操作成功"),
@@ -78,7 +78,7 @@ pub async fn get_sync_history(
 /// 取消同步任务
 #[utoipa::path(
     post,
-    path = "/api/v1/sync/cancel/{sync_id}",
+    path = "/api/sync/cancel/{sync_id}",
     tag = "Sync",
     params(("sync_id" = String, Path, description = "同步任务ID")),
     responses(
@@ -100,7 +100,7 @@ pub async fn cancel_sync(
 /// 清理同步历史
 #[utoipa::path(
     delete,
-    path = "/api/v1/sync/history",
+    path = "/api/sync/history",
     tag = "Sync",
     responses(
         (status = 200, description = "操作成功"),

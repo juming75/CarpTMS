@@ -6,7 +6,7 @@ async fn main() {
         .expect("DATABASE_URL must be set (e.g. export DATABASE_URL=postgres://user:pass@host:5432/carptms_db)");
     println!("=== 修复 vehicle_groups 缺失列 ===\n");
 
-    match PgPool::connect(url).await {
+    match PgPool::connect(&url).await {
         Ok(pool) => {
             // 添加 parent_id 列
             println!("[1] 添加 parent_id 列...");

@@ -6,7 +6,7 @@ async fn main() {
         .expect("DATABASE_URL must be set (e.g. export DATABASE_URL=postgres://user:pass@host:5432/carptms_db)");
     println!("=== CarpTMS 数据库字段全面修复 ===\n");
 
-    match PgPool::connect(db_url).await {
+    match PgPool::connect(&db_url).await {
         Ok(pool) => {
             let mut total_fixed = 0u32;
             let mut total_errors = 0u32;

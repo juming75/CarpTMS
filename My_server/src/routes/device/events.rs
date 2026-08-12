@@ -20,7 +20,7 @@ pub struct EventQuery {
 /// 获取事件查询数据（从 alerts 表查询报警/事件记录）
 #[utoipa::path(
     get,
-    path = "/api/v1/events",
+    path = "/api/events",
     tag = "Device",
     responses(
         (status = 200, description = "操作成功"),

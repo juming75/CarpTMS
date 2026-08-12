@@ -193,7 +193,7 @@ pub struct OrderListQuery {
 
 /// 获取所有订单(支持分页和筛选)
 #[utoipa::path(
-    get, path = "/orders",
+    get, path = "/api/orders",
     responses(
         (status = 200, description = "Orders fetched successfully", body = ApiResponse<PagedResponse<OrderResponse>>)
     )
@@ -226,7 +226,7 @@ pub async fn get_orders(
 
 /// 获取单个订单
 #[utoipa::path(
-    get, path = "/orders/{id}",
+    get, path = "/api/orders/{id}",
     responses(
         (status = 200, description = "Order fetched successfully", body = ApiResponse<OrderResponse>),
         (status = 404, description = "Order not found", body = ApiResponse<OrderResponse>)
@@ -265,7 +265,7 @@ pub async fn get_order(
 
 /// 创建订单
 #[utoipa::path(
-    post, path = "/orders",
+    post, path = "/api/orders",
     request_body = OrderCreate,
     responses(
         (status = 201, description = "Order created successfully", body = ApiResponse<OrderResponse>),
@@ -321,7 +321,7 @@ pub async fn create_order(
 
 /// 更新订单
 #[utoipa::path(
-    put, path = "/orders/{id}",
+    put, path = "/api/orders/{id}",
     request_body = OrderUpdate,
     responses(
         (status = 200, description = "Order updated successfully", body = ApiResponse<OrderResponse>),
@@ -368,7 +368,7 @@ pub async fn update_order(
 
 /// 删除订单
 #[utoipa::path(
-    delete, path = "/orders/{id}",
+    delete, path = "/api/orders/{id}",
     responses(
         (status = 200, description = "Order deleted successfully", body = ApiResponse<()>),
         (status = 404, description = "Order not found", body = ApiResponse<OrderResponse>)
@@ -394,7 +394,7 @@ pub async fn delete_order(
 
 /// 创建订单项
 #[utoipa::path(
-    post, path = "/orders/{order_id}/items",
+    post, path = "/api/orders/{order_id}/items",
     request_body = OrderItemCreate,
     responses(
         (status = 201, description = "Order item created successfully", body = ApiResponse<OrderItemDto>),
@@ -426,7 +426,7 @@ pub async fn create_order_item(
 
 /// 更新订单项
 #[utoipa::path(
-    put, path = "/orders/items/{item_id}",
+    put, path = "/api/orders/items/{item_id}",
     request_body = OrderItemUpdate,
     responses(
         (status = 200, description = "Order item updated successfully", body = ApiResponse<OrderItemDto>),
@@ -462,7 +462,7 @@ pub async fn update_order_item(
 
 /// 删除订单项
 #[utoipa::path(
-    delete, path = "/orders/items/{item_id}",
+    delete, path = "/api/orders/items/{item_id}",
     responses(
         (status = 200, description = "Order item deleted successfully", body = ApiResponse<()>),
         (status = 404, description = "Order item not found", body = ApiResponse<OrderItemDto>)
@@ -490,7 +490,7 @@ pub async fn delete_order_item(
 
 /// 创建物流跟踪记录
 #[utoipa::path(
-    post, path = "/orders/{order_id}/tracks",
+    post, path = "/api/orders/{order_id}/tracks",
     request_body = LogisticsTrackCreate,
     responses(
         (status = 201, description = "Logistics track created successfully", body = ApiResponse<LogisticsTrackResponse>),
@@ -559,7 +559,7 @@ pub async fn create_logistics_track(
 
 /// 更新物流跟踪记录
 #[utoipa::path(
-    put, path = "/orders/tracks/{track_id}",
+    put, path = "/api/orders/tracks/{track_id}",
     request_body = LogisticsTrackCreate,
     responses(
         (status = 200, description = "Logistics track updated successfully", body = ApiResponse<LogisticsTrackResponse>),
@@ -636,7 +636,7 @@ pub async fn update_logistics_track(
 
 /// 删除物流跟踪记录
 #[utoipa::path(
-    delete, path = "/orders/tracks/{track_id}",
+    delete, path = "/api/orders/tracks/{track_id}",
     responses(
         (status = 200, description = "Logistics track deleted successfully", body = ApiResponse<()>),
         (status = 404, description = "Logistics track not found", body = ApiResponse<LogisticsTrackResponse>)
@@ -662,7 +662,7 @@ pub async fn delete_logistics_track(
 
 /// 批量创建物流轨迹
 #[utoipa::path(
-    post, path = "/orders/{order_id}/tracks/batch",
+    post, path = "/api/orders/{order_id}/tracks/batch",
     tag = "orders",
     request_body = LogisticsTrackCreateBatch,
     responses(

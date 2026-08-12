@@ -11,7 +11,7 @@ use crate::infrastructure::cache::{CacheKey, CacheValue, RealtimeCache};
 /// 获取设备实时位置
 #[utoipa::path(
     get,
-    path = "/api/v1/cache/devices/{terminal_no}/location",
+    path = "/api/cache/devices/{terminal_no}/location",
     tag = "缓存",
     responses(
         (status = 200, description = "获取成功", body = LocationResponse),
@@ -49,7 +49,7 @@ pub async fn get_device_location(
 /// 获取设备状态
 #[utoipa::path(
     get,
-    path = "/api/v1/cache/devices/{terminal_no}/status",
+    path = "/api/cache/devices/{terminal_no}/status",
     tag = "缓存",
     responses(
         (status = 200, description = "获取成功", body = DeviceStatusResponse),
@@ -87,7 +87,7 @@ pub async fn get_device_status(
 /// 获取传感器数据
 #[utoipa::path(
     get,
-    path = "/api/v1/cache/devices/{terminal_no}/sensors",
+    path = "/api/cache/devices/{terminal_no}/sensors",
     tag = "缓存",
     responses(
         (status = 200, description = "获取成功", body = SensorDataResponse),
@@ -122,7 +122,7 @@ pub async fn get_sensor_data(
 /// 清除设备缓存
 #[utoipa::path(
     post,
-    path = "/api/v1/cache/devices/{terminal_no}/clear",
+    path = "/api/cache/devices/{terminal_no}/clear",
     tag = "缓存",
     responses(
         (status = 200, description = "清除成功"),
@@ -158,7 +158,7 @@ pub async fn clear_device_cache(
 /// 获取缓存统计信息
 #[utoipa::path(
     get,
-    path = "/api/v1/cache/realtime/stats",
+    path = "/api/cache/realtime/stats",
     tag = "缓存",
     responses(
         (status = 200, description = "获取成功"),

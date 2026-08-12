@@ -6,7 +6,7 @@ async fn main() {
         .expect("DATABASE_URL must be set (e.g. export DATABASE_URL=postgres://user:pass@host:5432/carptms_db)");
     println!("=== 验证电信云数据库中的关键表 ===\n");
 
-    match PgPool::connect(url).await {
+    match PgPool::connect(&url).await {
         Ok(pool) => {
             let check_tables = vec![
                 "organizations",

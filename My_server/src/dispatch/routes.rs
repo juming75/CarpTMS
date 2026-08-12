@@ -19,7 +19,7 @@ pub struct SendCommandRequest {
 /// 获取所有在线设备
 #[utoipa::path(
     get,
-    path = "/api/v1/dispatch/devices",
+    path = "/api/dispatch/devices",
     tag = "Dispatch",
     responses(
         (status = 200, description = "操作成功"),
@@ -42,7 +42,7 @@ pub async fn get_devices(service: web::Data<Arc<UnifiedDispatchService>>) -> Res
 /// 获取调度组列表
 #[utoipa::path(
     get,
-    path = "/api/v1/dispatch/groups",
+    path = "/api/dispatch/groups",
     tag = "Dispatch",
     responses(
         (status = 200, description = "操作成功"),
@@ -65,7 +65,7 @@ pub async fn get_groups(service: web::Data<Arc<UnifiedDispatchService>>) -> Resu
 /// 发送调度指令
 #[utoipa::path(
     post,
-    path = "/api/v1/dispatch/commands",
+    path = "/api/dispatch/commands",
     tag = "Dispatch",
     responses(
         (status = 200, description = "操作成功"),
@@ -129,7 +129,7 @@ pub async fn send_command(
 /// 获取指令状态
 #[utoipa::path(
     get,
-    path = "/api/v1/dispatch/commands/{id}",
+    path = "/api/dispatch/commands/{id}",
     tag = "Dispatch",
     params(("id" = String, Path, description = "ID")),
     responses(

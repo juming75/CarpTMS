@@ -36,7 +36,7 @@ pub fn configure_disaster_recovery_routes() -> Scope {
 /// 获取灾备恢复状态
 #[utoipa::path(
     get,
-    path = "/api/v1/api/disaster-recovery/status",
+    path = "/api/api/disaster-recovery/status",
     tag = "Disaster Recovery",
     responses(
         (status = 200, description = "操作成功"),
@@ -56,7 +56,7 @@ pub async fn get_status(dr_manager: web::Data<DisasterRecoveryManager>) -> HttpR
 /// 获取备份列表
 #[utoipa::path(
     get,
-    path = "/api/v1/api/disaster-recovery/backups",
+    path = "/api/api/disaster-recovery/backups",
     tag = "Disaster Recovery",
     responses(
         (status = 200, description = "操作成功"),
@@ -75,7 +75,7 @@ pub async fn get_backups(dr_manager: web::Data<DisasterRecoveryManager>) -> Http
 /// 创建备份
 #[utoipa::path(
     post,
-    path = "/api/v1/api/disaster-recovery/backups",
+    path = "/api/api/disaster-recovery/backups",
     tag = "Disaster Recovery",
     responses(
         (status = 200, description = "操作成功"),
@@ -124,7 +124,7 @@ pub async fn create_backup(
 /// 获取单个备份
 #[utoipa::path(
     get,
-    path = "/api/v1/api/disaster-recovery/backups/{backup_id}",
+    path = "/api/api/disaster-recovery/backups/{backup_id}",
     tag = "Disaster Recovery",
     params(("backup_id" = String, Path, description = "备份ID")),
     responses(
@@ -153,7 +153,7 @@ pub async fn get_backup(
 /// 检查一致性
 #[utoipa::path(
     get,
-    path = "/api/v1/api/disaster-recovery/consistency",
+    path = "/api/api/disaster-recovery/consistency",
     tag = "Disaster Recovery",
     responses(
         (status = 200, description = "操作成功"),
@@ -172,7 +172,7 @@ pub async fn check_consistency(dr_manager: web::Data<DisasterRecoveryManager>) -
 /// 触发故障转移
 #[utoipa::path(
     post,
-    path = "/api/v1/api/disaster-recovery/failover",
+    path = "/api/api/disaster-recovery/failover",
     tag = "Disaster Recovery",
     responses(
         (status = 200, description = "操作成功"),

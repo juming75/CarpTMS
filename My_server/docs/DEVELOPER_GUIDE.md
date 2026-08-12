@@ -743,6 +743,22 @@ pub fn init_tracer() -> Result<impl trace::Tracer, TraceError> {
 - Verify test coverage
 - Ensure documentation is updated
 
+#### 🚨 强制检查清单（MANDATORY）
+
+所有 PR / MR 必须逐项通过 [**CODE_REVIEW_MANDATORY_CHECKLIST.md**](file:///D:/studying/Codecargo/carptms/My_server/docs/CODE_REVIEW_MANDATORY_CHECKLIST.md)。
+
+覆盖以下 5 类已知高频缺陷模式（2026-08-12 从真实代码审计提炼）：
+
+| # | 模式 | 级别 | 典型后果 |
+|---|------|------|---------|
+| 1 | JWT 白名单 `starts_with` 前缀绕过 | 🔴 P0 | 认证被绕过，攻击者访问 `/api/auth/login-evil` 跳过 JWT |
+| 2 | 分页 `page_size=0` 除零 panic | 🟠 P1 | actix 工作线程崩溃，可能触发级联雪崩 |
+| 3 | SQLx `.bind(Option<String>)` 类型不匹配 | 🟠 P1 | 运行时 500，数据库层 Encode error |
+| 4 | `start()` vs `start_graceful()` 服务注入不对称 | 🟡 P2 | 优雅停机模式部分接口报 `AppError::Internal` |
+| 5 | 日志 `info!` 级别打印完整 Cookie / Authorization 头 | 🟡 P2 | 生产日志可直接窃取 Bearer Token 重放 |
+
+**Reviewer 操作**：以上清单 P0/P1 任一项未通过，必须用 `P0-blocking` / `P1-needs-fix` 标签打回，不得合入。
+
 ## Resources
 
 ### Documentation
