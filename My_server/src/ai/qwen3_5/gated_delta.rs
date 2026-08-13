@@ -23,7 +23,7 @@ struct CausalConv1d {
 }
 
 impl CausalConv1d {
-    fn new(conv_dim: usize, kernel_size: usize, vb: VarBuilder) -> Result<Self> {
+    fn new(conv_dim: usize, kernel_size: usize, vb: VarBuilder<'_>) -> Result<Self> {
         let config = candle_nn::Conv1dConfig {
             padding: 0,
             stride: 1,
@@ -72,7 +72,7 @@ struct RMSNormGated {
 }
 
 impl RMSNormGated {
-    fn new(size: usize, eps: f64, vb: VarBuilder) -> Result<Self> {
+    fn new(size: usize, eps: f64, vb: VarBuilder<'_>) -> Result<Self> {
         let weight = vb.get(size, "weight")?;
         Ok(Self { weight, eps })
     }
@@ -113,7 +113,7 @@ pub struct GatedDeltaNet {
 }
 
 impl GatedDeltaNet {
-    pub fn new(cfg: &Qwen3_5Config, vb: VarBuilder) -> Result<Self> {
+    pub fn new(cfg: &Qwen3_5Config, vb: VarBuilder<'_>) -> Result<Self> {
         let nv = cfg.num_v_heads();
         let hd = cfg.head_v_dim();
         let kd = cfg.key_dim();

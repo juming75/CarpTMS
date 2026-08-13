@@ -11,6 +11,7 @@
 //! 3. 运行时监控资源，自动降级/恢复
 //! 4. 对外提供统一的 AI 接口
 
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
@@ -434,6 +435,19 @@ impl Default for AdaptiveAiManager {
     fn default() -> Self {
         Self::new()
     }
+}
+
+// ==================== 全局单例访问器 ====================
+// Phase4-B4: 使用本地 OnceLock，不依赖已废弃的类型擦除 DI 容器（di::container）
+
+static ADAPTIVE_AI_MANAGER: std::sync::OnceLock<Arc<AdaptiveAiManager>> =
+    std::sync::OnceLock::new();
+
+/// 获取全局自适应 AI 管理器（OnceLock 单例，懒初始化）
+pub async fn get_adaptive_ai_manager() -> Arc<AdaptiveAiManager> {
+    ADAPTIVE_AI_MANAGER
+        .get_or_init(|| Arc::new(AdaptiveAiManager::new()))
+        .clone()
 }
 
 #[cfg(test)]

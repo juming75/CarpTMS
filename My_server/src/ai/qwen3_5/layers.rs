@@ -22,7 +22,7 @@ pub struct Qwen3_5Attention {
 }
 
 impl Qwen3_5Attention {
-    pub fn new(cfg: &Qwen3_5Config, vb: VarBuilder) -> Result<Self> {
+    pub fn new(cfg: &Qwen3_5Config, vb: VarBuilder<'_>) -> Result<Self> {
         let num_heads = cfg.num_attention_heads;
         let num_kv_heads = cfg.num_key_value_heads;
         let head_dim = cfg.hidden_size / num_heads;
@@ -140,7 +140,7 @@ pub struct Qwen3_5DecoderLayer {
 }
 
 impl Qwen3_5DecoderLayer {
-    pub fn new(cfg: &Qwen3_5Config, layer_idx: usize, vb: VarBuilder) -> Result<Self> {
+    pub fn new(cfg: &Qwen3_5Config, layer_idx: usize, vb: VarBuilder<'_>) -> Result<Self> {
         let is_linear = cfg.is_linear_layer(layer_idx);
 
         let (linear_attn, self_attn) = if is_linear {
@@ -204,7 +204,7 @@ pub struct Qwen3_5MLP {
 }
 
 impl Qwen3_5MLP {
-    pub fn new(cfg: &Qwen3_5Config, vb: VarBuilder) -> Result<Self> {
+    pub fn new(cfg: &Qwen3_5Config, vb: VarBuilder<'_>) -> Result<Self> {
         Ok(Self {
             gate_proj: linear_no_bias(cfg.hidden_size, cfg.intermediate_size, vb.pp("gate_proj"))?,
             up_proj: linear_no_bias(cfg.hidden_size, cfg.intermediate_size, vb.pp("up_proj"))?,

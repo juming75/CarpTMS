@@ -89,6 +89,8 @@ impl Qwen3_5Pipeline {
 
     /// 从 HuggingFace Hub 下载并加载
     #[cfg(feature = "ai")]
+    // unsafe 仅限 from_mmaped_safetensors（mmap 安全不变量见下方 SAFETY 注释）
+    #[allow(unsafe_code)]
     pub fn load_from_hub(&mut self, model_id: &str) -> Result<(), PipelineError> {
         use hf_hub::api::sync::Api;
         let api = Api::new().map_err(|e| PipelineError::LoadError(e.to_string()))?;
@@ -137,6 +139,8 @@ impl Qwen3_5Pipeline {
     }
 
     /// 从本地目录加载
+    // unsafe 仅限 from_mmaped_safetensors（mmap 安全不变量见下方 SAFETY 注释）
+    #[allow(unsafe_code)]
     pub fn load_from_dir<P: AsRef<Path>>(&mut self, dir: P) -> Result<(), PipelineError> {
         let d = dir.as_ref();
         let cfg_p = d.join("config.json");

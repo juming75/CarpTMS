@@ -136,10 +136,9 @@ pub async fn model_info(m: web::Data<MachineLearningService>, p: web::Path<Strin
     )
 )]
 pub async fn status() -> HttpResponse {
-    match crate::di::container::get_adaptive_ai_manager().await {
-        Ok(m) => HttpResponse::Ok().json(m.get_status().await),
-        Err(e) => HttpResponse::ServiceUnavailable().json(json!({"e": e})),
-    }
+    // Phase4-B4: 改用 ai::adaptive 的 OnceLock 单例访问器（旧 di::container 已废弃）
+    let m = crate::ai::adaptive::get_adaptive_ai_manager().await;
+    HttpResponse::Ok().json(m.get_status().await)
 }
 
 #[utoipa::path(

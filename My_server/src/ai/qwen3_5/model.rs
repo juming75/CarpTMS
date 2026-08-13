@@ -15,7 +15,7 @@ pub struct Qwen3_5Model {
 }
 
 impl Qwen3_5Model {
-    pub fn new(cfg: &Qwen3_5Config, vb: VarBuilder) -> Result<Self> {
+    pub fn new(cfg: &Qwen3_5Config, vb: VarBuilder<'_>) -> Result<Self> {
         let vb_m = vb.pp("model");
         let embed = candle_nn::embedding(cfg.vocab_size, cfg.hidden_size, vb_m.pp("embed_tokens"))?;
         let mut layers = Vec::with_capacity(cfg.num_hidden_layers);
@@ -55,7 +55,7 @@ pub struct Qwen3_5ForCausalLM {
 }
 
 impl Qwen3_5ForCausalLM {
-    pub fn new(cfg: &Qwen3_5Config, vb: VarBuilder) -> Result<Self> {
+    pub fn new(cfg: &Qwen3_5Config, vb: VarBuilder<'_>) -> Result<Self> {
         let model = Qwen3_5Model::new(cfg, vb.pp("model"))?;
         let lm_head = linear_no_bias(cfg.hidden_size, cfg.vocab_size, vb.pp("lm_head"))?;
         Ok(Self { model, lm_head })

@@ -330,29 +330,4 @@ pub fn is_registered<T: Send + Sync + 'static>() -> bool {
     }
 }
 
-// ==================== 自适应 AI 管理器支持 ====================
-// Phase4-B4: 不再依赖旧版 DI 容器，改用本地 OnceLock
-
-#[cfg(feature = "ai")]
-use crate::ai::adaptive::AdaptiveAiManager;
-
-/// Phase4-B4: 使用本地 OnceLock 替代旧版 DI 容器
-#[cfg(feature = "ai")]
-static ADAPTIVE_AI_MANAGER: std::sync::OnceLock<Arc<AdaptiveAiManager>> =
-    std::sync::OnceLock::new();
-
-/// 获取全局自适应 AI 管理器
-///
-/// Phase4-B4: 不再依赖旧版 Container，改用本地 OnceLock 单例。
-#[cfg(feature = "ai")]
-pub async fn get_adaptive_ai_manager() -> Result<Arc<AdaptiveAiManager>, String> {
-    Ok(ADAPTIVE_AI_MANAGER
-        .get_or_init(|| Arc::new(AdaptiveAiManager::new()))
-        .clone())
-}
-
-/// AI 功能不可用时的占位函数
-#[cfg(not(feature = "ai"))]
-pub async fn get_adaptive_ai_manager() -> Result<Arc<()>, String> {
-    Err("AI功能未启用，请启用 ai feature".to_string())
-}
+// 自适应 AI 管理器已迁至 crate::ai::adaptive::get_adaptive_ai_manager（Phase4-B4 本地 OnceLock 单例）

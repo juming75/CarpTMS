@@ -236,6 +236,8 @@ impl CandleBackend {
 
     /// 从 HuggingFace Hub 自动下载并加载 safetensors 模型
     #[cfg(feature = "ai")]
+    // unsafe 仅限 from_mmaped_safetensors（mmap 安全不变量见下方 SAFETY 注释）
+    #[allow(unsafe_code)]
     pub fn load_from_hub(&mut self, model_id: &str) -> Result<(), CandleError> {
         tracing::info!("正在加载模型 (hf): {} ...", model_id);
         let load_start = Instant::now();
@@ -298,6 +300,8 @@ impl CandleBackend {
 
     /// 从本地目录加载模型（safetensors）
     #[cfg(feature = "ai")]
+    // unsafe 仅限 from_mmaped_safetensors（mmap 安全不变量见下方 SAFETY 注释）
+    #[allow(unsafe_code)]
     pub fn load_from_dir<P: AsRef<Path>>(&mut self, dir: P) -> Result<(), CandleError> {
         let dir = dir.as_ref();
         let _load_start = Instant::now();
