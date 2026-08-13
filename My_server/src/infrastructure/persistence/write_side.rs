@@ -609,14 +609,16 @@ impl WriteSideWorker {
             }
         }
 
-        // ── Phase 2: 批量 vehicle_locations UPSERT (单条多值 INSERT) ──
+        // ── Phase 2: 批量 vehicle_locations 历史写入（纯 INSERT，按时间追加一车多条） ──
+        // 注意：vehicle_locations 是历史表，不应有 UNIQUE(vehicle_id)，主键为 bigint id。
+        // 2026-08-13: 移除原 UPSERT 覆写逻辑，否则一辆车只剩一条 GPS。
         let valid_locs: Vec<&ResolvedLoc> = resolved_locs
             .iter()
             .filter(|r| r.location.is_valid())
             .collect();
 
         if !valid_locs.is_empty() {
-            let cols = "(vehicle_id, latitude, longitude, speed, direction, altitude, alarm_flag, status, timestamp, update_time)";
+            let cols = "(vehicle_id, latitude, longitude, speed, direction, altitude, alarm_flag, status, \"timestamp\", update_time)";
             let row_template = "($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW())";
             let mut sql = format!(
                 "INSERT INTO vehicle_locations {} VALUES {}",
@@ -636,12 +638,6 @@ impl WriteSideWorker {
                     base + 8
                 ));
             }
-            sql.push_str(" ON CONFLICT (vehicle_id) DO UPDATE SET");
-            sql.push_str(" latitude = EXCLUDED.latitude, longitude = EXCLUDED.longitude,");
-            sql.push_str(" speed = EXCLUDED.speed, direction = EXCLUDED.direction,");
-            sql.push_str(" altitude = EXCLUDED.altitude, alarm_flag = EXCLUDED.alarm_flag,");
-            sql.push_str(" status = EXCLUDED.status, timestamp = EXCLUDED.timestamp,");
-            sql.push_str(" update_time = NOW()");
 
             let mut q = sqlx::query(&sql);
             for loc in &valid_locs {
