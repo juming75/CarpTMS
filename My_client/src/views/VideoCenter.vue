@@ -932,11 +932,12 @@ async function playToDevice(device: VideoDeviceInfo, cellIndex: number) {
     const streamId = String(streamInfo.stream_id || `${device.deviceNo}_ch${detectedChannel}`)
     // [黑屏诊断] 记录流标识到槽位，供诊断轮询使用
     slot.streamId = streamId
-    // 视频编码类型检测：后端 play API 返回 video_codec（H264/H265），
-    // 传递给播放器决定 NALU 解析与解码器配置路径（avcC/hvcC）
-    const detectedCodec =
-      String(streamInfo.video_codec || '').toUpperCase() === 'H265' ? 'H265' : 'H264'
-    slot.videoCodec = detectedCodec as VideoCodec
+    // 视频编码类型检测：后端 play API 返回 video_codec（H264/H265/AV1），
+    // 传递给播放器决定 NALU/OBU 解析与解码器配置路径（avcC/hvcC/av1C）
+    const rawCodec = String(streamInfo.video_codec || '').toUpperCase()
+    const detectedCodec: VideoCodec =
+      rawCodec === 'H265' ? 'H265' : rawCodec === 'AV1' ? 'AV1' : 'H264'
+    slot.videoCodec = detectedCodec
     const token =
       localStorage.getItem('access_token') || sessionStorage.getItem('access_token') || ''
 

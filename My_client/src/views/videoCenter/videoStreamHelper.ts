@@ -40,7 +40,7 @@ export interface VideoSlot {
   flvOffset: number | null
   flvPlayerRef: InstanceType<typeof FlvPlayer> | null
   player?: VideoPlayerHandle | null
-  /** 视频编码类型：H264（默认）或 H265，由后端 play API 返回的 video_codec 决定 */
+  /** 视频编码类型：H264（默认）/ H265 / AV1，由后端 play API 返回的 video_codec 决定 */
   videoCodec?: VideoCodec
   /** [黑屏诊断] 后端 stats 端点返回：ok|no_frames|waiting_keyframe|stream_stalled */
   diagnosis?: string

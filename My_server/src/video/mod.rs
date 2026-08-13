@@ -45,6 +45,9 @@ pub mod h264_nalu;
 /// 🔑 P1: H.265/HEVC NALU 工具模块 — 全链路 H.265 码流感知
 /// (终端 H.265 NALU → JT1078 帧 → VideoStreamManager → GOP 缓存 → WebSocket 透传 → 前端播放器)
 pub mod h265_nalu;
+/// 🔑 P1: AV1 OBU 工具模块 — 全链路 AV1 码流感知
+/// (终端 AV1 OBU → JT1078 帧 → VideoStreamManager → GOP 缓存 → WebSocket 透传 → 前端播放器)
+pub mod av1_obu;
 /// JT1078 视频协议完整实现（流处理/命令API/设备管理/服务器）
 pub mod jt1078;
 /// 🔥 NEW: 媒体核心路由层（基于架构指南第3章）

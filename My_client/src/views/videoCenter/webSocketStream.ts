@@ -27,7 +27,7 @@ export interface ConnectWebSocketOptions {
   canvasRefs: Ref<Map<number, HTMLCanvasElement>>
   /** 解码器池：按 stream_id 隔离，同一 stream 复用同一播放器实例 */
   decoderPool: H264DecoderPool
-  /** 视频编码类型：H264 或 H265，需在 start() 前传递给播放器 */
+  /** 视频编码类型：H264 / H265 / AV1，需在 start() 前传递给播放器 */
   videoCodec?: VideoCodec
 }
 

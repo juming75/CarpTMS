@@ -247,9 +247,10 @@ impl TsAdapter {
 
     /// 创建 PMT 表（根据视频/音频 codec 选择 stream_type）
     fn create_pmt(video_codec: VideoCodec, audio_codec: Option<AudioCodec>) -> Vec<u8> {
-        // 视频 stream_type: H.264=0x1B, H.265=0x24
+        // 视频 stream_type: H.264=0x1B, H.265=0x24, AV1=0x06
         let video_stream_type: u8 = match video_codec {
             VideoCodec::H265 => 0x24, // HEVC
+            VideoCodec::Av1 => 0x06,  // AV1 (PES private data, 实践中最常见)
             _ => 0x1B,                // H.264 (AVC)
         };
         // 音频 stream_type: AAC=0x0F, G.711=0x03
@@ -566,6 +567,24 @@ impl HlsTranscoder {
             return; // H.265 流不缓存 H.264 SPS/PPS
         }
 
+        // [AV1 检测] AV1 使用 OBU 格式（无起始码），不会触发 H.265 检测器
+        // AV1 OBU_SEQUENCE_HEADER 类似 H.264 SPS，缓存后用于关键帧前置注入
+        if crate::video::av1_obu::is_av1_bitstream(data) {
+            *self.video_codec.lock().await = VideoCodec::Av1;
+            // 缓存 OBU_SEQUENCE_HEADER（完整 OBU，含 header + size + payload）
+            if let Some(seq_header) = crate::video::av1_obu::extract_sequence_header(data) {
+                let mut cached = self.cached_sps.lock().await;
+                if cached.is_none() {
+                    info!(
+                        "[HLS] Cached AV1 OBU_SEQUENCE_HEADER ({} bytes)",
+                        seq_header.len()
+                    );
+                }
+                *cached = Some(Bytes::from(seq_header));
+            }
+            return; // AV1 流不缓存 H.264 SPS/PPS
+        }
+
         // 使用已有的 H.264 NALU 解析器按起始码正确切分
         let nalus = crate::video::h264_nalu::parse_h264_nalu_units(data);
 
@@ -677,6 +696,20 @@ impl HlsTranscoder {
                                 enriched.extend_from_slice(&[0x00, 0x00, 0x00, 0x01, 0x44, 0x01]);
                                 enriched.extend_from_slice(pps_rbsp);
                             }
+                            enriched.extend_from_slice(&video_data);
+                            enriched.freeze()
+                        } else {
+                            video_data
+                        }
+                    },
+                    VideoCodec::Av1 => {
+                        // AV1: 插入 OBU_SEQUENCE_HEADER（直接使用 OBU 格式，无需起始码/NAL头）
+                        // 缓存的 cached_sps 包含完整 OBU（header + LEB128 size + payload）
+                        let sps = self.get_cached_sps().await;
+                        if let Some(seq_header) = &sps {
+                            let mut enriched =
+                                BytesMut::with_capacity(seq_header.len() + video_data.len());
+                            enriched.extend_from_slice(seq_header);
                             enriched.extend_from_slice(&video_data);
                             enriched.freeze()
                         } else {

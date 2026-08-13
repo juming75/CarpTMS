@@ -369,10 +369,12 @@ impl FlvTranscoder {
         let script_tag = self.create_script_tag();
         init.extend_from_slice(&script_tag);
 
-        // 4. Sequence Header (根据 codec 选择 AVC 或 HEVC)
+        // 4. Sequence Header (根据 codec 选择 AVC / HEVC / AV1)
         let detected_codec = *self.video_codec.lock().await;
         let seq_tag = if detected_codec == VideoCodec::H265 {
             self.build_hevc_sequence_header_tag().await
+        } else if detected_codec == VideoCodec::Av1 {
+            self.build_av1_sequence_header_tag().await
         } else {
             self.build_avc_sequence_header_tag().await
         };
@@ -416,11 +418,13 @@ impl FlvTranscoder {
 
     /// 构建仅 SequenceHeader（如果 SPS/PPS 已缓存）
     /// 用于 subscribe() 时在基础初始化后立即发送给新订阅者
-    /// [H.265] 根据检测到的 codec 返回 AVC 或 HEVC SequenceHeader
+    /// [H.265/AV1] 根据检测到的 codec 返回 AVC / HEVC / AV1 SequenceHeader
     pub async fn build_avc_sequence_header_only(&self) -> Option<Vec<u8>> {
         let detected_codec = *self.video_codec.lock().await;
         if detected_codec == VideoCodec::H265 {
             self.build_hevc_sequence_header_tag().await
+        } else if detected_codec == VideoCodec::Av1 {
+            self.build_av1_sequence_header_tag().await
         } else {
             self.build_avc_sequence_header_tag().await
         }
@@ -623,6 +627,50 @@ impl FlvTranscoder {
         }
     }
 
+    /// [AV1] 创建 AV1 序列头 (AV1CodecConfigurationRecord / av1C) — ISO/IEC 14496-15 规范
+    ///
+    /// 输入的 sequence_header 为完整 OBU 数据（含 OBU header + LEB128 size + payload），
+    /// 作为 configOBUs 直接附加到 av1C 4 字节固定头之后。
+    fn create_av1_sequence_header(&self, sequence_header: &[u8]) -> Vec<u8> {
+        crate::video::av1_obu::build_av1c(sequence_header)
+    }
+
+    /// [AV1] 构建 AV1 序列头标签（Enhanced RTMP VideoTag with PacketType=SequenceStart）
+    ///
+    /// VideoTag 结构:
+    ///   TagHeader(11B)
+    ///   video_info(1B): FrameType(Key=1, 4bit) + PacketType(SequenceStart=0, 4bit) = 0x10
+    ///   FourCC(4B): 'av01'
+    ///   AV1CodecConfigurationRecord (av1C)
+    ///   PreviousTagSize(4B)
+    async fn build_av1_sequence_header_tag(&self) -> Option<Vec<u8>> {
+        let sps = self.sps_cache.lock().await;
+
+        match &*sps {
+            Some(seq_data) => {
+                let av1c = self.create_av1_sequence_header(seq_data);
+                // data_size = 1(video_info) + 4(FourCC) + av1c.len()
+                let data_size: u32 = 1 + 4 + av1c.len() as u32;
+
+                let tag_header =
+                    build_video_tag(data_size, 0, FlvVideoFrameType::Key, FlvVideoCodec::H265);
+
+                let mut full_tag = tag_header;
+                // video_info: FrameType=Key(1) + PacketType=SequenceStart(0) = 0x10
+                full_tag.push(0x10);
+                // FourCC: 'av01'
+                full_tag.extend_from_slice(b"av01");
+                // AV1CodecConfigurationRecord (av1C)
+                full_tag.extend_from_slice(&av1c);
+                // PreviousTagSize
+                full_tag.extend_from_slice(&(full_tag.len() as u32).to_be_bytes());
+
+                Some(full_tag)
+            },
+            _ => None,
+        }
+    }
+
     /// 创建 ScriptData 标签(元数据)
     fn create_script_tag(&self) -> Vec<u8> {
         // 简化版元数据
@@ -720,6 +768,23 @@ impl FlvTranscoder {
                 }
             }
             return; // H.265 流不缓存 H.264 SPS/PPS
+        }
+
+        // [AV1 检测] AV1 使用 OBU 格式（无起始码），不会触发 H.265 检测器
+        // AV1 OBU_SEQUENCE_HEADER 类似 H.264 SPS，缓存后用于构建 av1C 序列头
+        if crate::video::av1_obu::is_av1_bitstream(frame_data) {
+            // 更新当前 codec 为 AV1
+            *self.video_codec.lock().await = VideoCodec::Av1;
+
+            // 缓存 OBU_SEQUENCE_HEADER（完整 OBU，含 header + size + payload）
+            if let Some(seq_header) = crate::video::av1_obu::extract_sequence_header(frame_data) {
+                let mut sps = self.sps_cache.lock().await;
+                if sps.is_none() {
+                    *sps = Some(seq_header);
+                    debug!("[FLV] Cached AV1 OBU_SEQUENCE_HEADER");
+                }
+            }
+            return; // AV1 流不缓存 H.264 SPS/PPS
         }
 
         let nalus = parse_h264_nalu_units(frame_data);
@@ -921,7 +986,35 @@ impl FlvTranscoder {
         // ===== 关键修复: Annex-B → length-prefixed =====
         // 输入 frame.data 通常是 Annex-B 格式 (带 00 00 00 01 起始码)，
         // FLV 规范要求 length-prefixed 格式 (4B 大端长度 + NALU 数据)。
-        if detected_codec == VideoCodec::H265 {
+        // [AV1] AV1 使用 OBU 格式（内置 LEB128 size），无需 Annex-B 转换
+        if detected_codec == VideoCodec::Av1 {
+            // AV1 Enhanced RTMP: VideoTag body 使用 FourCC 'av01' 格式
+            //   video_info(1B): FrameType(4bit) + PacketType(4bit, CodedFrames=1)
+            //   FourCC(4B): 'av01'
+            //   CompositionTime(3B) + OBU data（直接使用，无需转换）
+            let av1_obu_payload = frame.data.as_ref();
+
+            let mut codec_data = Vec::with_capacity(4 + 3 + av1_obu_payload.len());
+            codec_data.extend_from_slice(b"av01"); // 4B: FourCC
+            codec_data.extend_from_slice(&[0u8, 0u8, 0u8]); // 3B: CompositionTime = 0
+            codec_data.extend_from_slice(av1_obu_payload);
+
+            // Tag DataSize = 1B(video info) + codec_data(FourCC + CompositionTime + OBU payload)
+            let tag_data_size: u32 = 1 + codec_data.len() as u32;
+
+            let tag_header = build_video_tag_header(tag_data_size, timestamp, frame_type, codec);
+
+            let mut flv_tag = tag_header;
+            // video_info: FrameType + PacketType=1(CodedFrames)
+            let video_info_byte: u8 = ((frame_type as u8) << 4) | 1;
+            flv_tag.push(video_info_byte);
+            flv_tag.extend_from_slice(&codec_data);
+
+            // Previous tag size
+            flv_tag.extend_from_slice(&(flv_tag.len() as u32).to_be_bytes());
+
+            Ok(flv_tag)
+        } else if detected_codec == VideoCodec::H265 {
             // H.265 Enhanced RTMP: VideoTag body 使用 FourCC 'hvc1' 格式
             //   video_info(1B): FrameType(4bit) + PacketType(4bit, CodedFrames=1)
             //   FourCC(4B): 'hvc1'
@@ -1022,7 +1115,7 @@ impl FlvTranscoder {
 
             // v3.5 fix: 确保 SequenceHeader 在任何 VideoTag 之前发送
             // subscribe() 已发送 FLV Header + ScriptTag，这里只负责 SequenceHeader + VideoTag
-            // [H.265] 根据检测到的 codec 选择 AVC 或 HEVC SequenceHeader
+            // [H.265/AV1] 根据检测到的 codec 选择 AVC / HEVC / AV1 SequenceHeader
             let need_seq = {
                 let sent = self.avc_seq_sent.lock().await;
                 !*sent
@@ -1032,6 +1125,8 @@ impl FlvTranscoder {
                 let detected_codec = *self.video_codec.lock().await;
                 let seq_tag = if detected_codec == VideoCodec::H265 {
                     self.build_hevc_sequence_header_tag().await
+                } else if detected_codec == VideoCodec::Av1 {
+                    self.build_av1_sequence_header_tag().await
                 } else {
                     self.build_avc_sequence_header_tag().await
                 };

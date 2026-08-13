@@ -17,8 +17,8 @@ export interface AudioMeta {
   sampleRate: number
 }
 
-/** 视频编码类型（决定 NALU 解析与解码器配置路径） */
-export type VideoCodec = 'H264' | 'H265'
+/** 视频编码类型（决定 NALU/OBU 解析与解码器配置路径） */
+export type VideoCodec = 'H264' | 'H265' | 'AV1'
 
 /**
  * 对外暴露的播放器句柄（结构化类型）。
@@ -112,8 +112,8 @@ export class H264CanvasPlayer {
   private aacGainNode: GainNode | null = null
   private audioEnabled = false
   private audioVolume = 1.0
-  /** 视频编码类型：H.264（默认）或 H.265；start() 前由上层设置 */
-  private videoCodec: 'H264' | 'H265' = 'H264'
+  /** 视频编码类型：H.264（默认）/ H.265 / AV1；start() 前由上层设置 */
+  private videoCodec: VideoCodec = 'H264'
   // 缓存canvas尺寸，避免每帧设置width/height导致清空画布（花屏原因）
   private cachedWidth = 0
   private cachedHeight = 0
@@ -146,8 +146,8 @@ export class H264CanvasPlayer {
     }
   }
 
-  /** 设置视频编码类型（需在 start() 之前调用，决定 NALU 解析与解码器配置） */
-  setVideoCodec(codec: 'H264' | 'H265') {
+  /** 设置视频编码类型（需在 start() 之前调用，决定 NALU/OBU 解析与解码器配置） */
+  setVideoCodec(codec: VideoCodec) {
     this.videoCodec = codec
   }
 
@@ -485,7 +485,7 @@ export class H264CanvasPlayer {
     this.ctx.textAlign = 'left'
 
     let detail: string
-    const codecTag = this.videoCodec === 'H265' ? ' H265' : ''
+    const codecTag = this.videoCodec === 'H265' ? ' H265' : this.videoCodec === 'AV1' ? ' AV1' : ''
     if (this.engine === 'webcodecs') {
       const s = this.wcPlayer?.stats
       detail = `WC${codecTag} q:${s?.decodeQueue ?? 0} ${s?.codec || '-'}`

@@ -105,8 +105,8 @@ interface Props {
   autoplay?: boolean
   controls?: boolean
   poster?: string
-  /** 视频编码类型：H264 或 H265，用于 HEVC 能力检测与日志 */
-  videoCodec?: 'H264' | 'H265'
+  /** 视频编码类型：H264 / H265 / AV1，用于编解码能力检测与日志 */
+  videoCodec?: 'H264' | 'H265' | 'AV1'
 }
 
 const props = withDefaults(defineProps<Props>(), {

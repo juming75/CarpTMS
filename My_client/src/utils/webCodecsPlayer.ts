@@ -10,8 +10,9 @@
  * 兼容性策略：WebCodecsPlayer.isSupported() 为 false（Safari <16.4 等）时，
  * 调用方回退 H264MsePlayer。
  *
- * 支持 H.264（JT1078 车载终端主流编码）与 H.265/HEVC（部分终端支持）。
- * H.265 走 hvcC description + 'hvc1.*' codec string；H.264 保持原 avcC + 'avc1.*'。
+ * 支持 H.264（JT1078 车载终端主流编码）、H.265/HEVC（部分终端支持）与 AV1。
+ * H.265 走 hvcC description + 'hvc1.*' codec string；H.264 保持原 avcC + 'avc1.*'；
+ * AV1 走 av1C description + 'av01.*' codec string（OBU 码流，非 NALU）。
  */
 
 import {
@@ -33,6 +34,13 @@ import {
   parseH265NaluUnits,
   stripStartCode as stripH265StartCode,
 } from './h265Parse'
+import {
+  Av1ObuType,
+  buildAv1C,
+  buildAv1CodecString,
+  getAv1FrameType,
+  parseAv1ObuUnits,
+} from './av1Parse'
 
 /** 解码队列超过该阈值触发丢帧追帧（防止延迟累积） */
 const MAX_DECODE_QUEUE = 8
@@ -56,9 +64,11 @@ export class WebCodecsPlayer {
   private pps: Uint8Array | null = null
   /** H.265 专用：VPS（H.264 无此参数集） */
   private vps: Uint8Array | null = null
+  /** AV1 专用：OBU_SEQUENCE_HEADER（含 OBU header，用于构建 av1C description） */
+  private av1SeqHeader: Uint8Array | null = null
 
-  /** 当前视频编码：H.264（默认）或 H.265；决定 NALU 解析与 description 构建方式 */
-  private videoCodec: 'H264' | 'H265' = 'H264'
+  /** 当前视频编码：H.264（默认）/ H.265 / AV1；决定 NALU/OBU 解析与 description 构建方式 */
+  private videoCodec: 'H264' | 'H265' | 'AV1' = 'H264'
 
   private fuA = new FuAReassembler()
   private stapA = new StapAParser()
@@ -105,7 +115,7 @@ export class WebCodecsPlayer {
   }
 
   /** 设置视频编码类型（需在 feed() 之前调用） */
-  setVideoCodec(codec: 'H264' | 'H265') {
+  setVideoCodec(codec: 'H264' | 'H265' | 'AV1') {
     if (this.videoCodec === codec) return
     this.videoCodec = codec
     // 切换编码时重置解码器状态，避免旧参数集污染新流
@@ -113,6 +123,7 @@ export class WebCodecsPlayer {
     this.sps = null
     this.pps = null
     this.vps = null
+    this.av1SeqHeader = null
     this.pendingKey = null
     this.fuA.reset()
   }
@@ -138,15 +149,21 @@ export class WebCodecsPlayer {
     this.sps = null
     this.pps = null
     this.vps = null
+    this.av1SeqHeader = null
     this.pendingKey = null
     this.fuA.reset()
     this.nextTsUs = 0
     this.errorCount = 0
   }
 
-  /** 喂入 WebSocket 原始数据（AnnexB 或裸 NALU），按 videoCodec 分发解析 */
+  /** 喂入 WebSocket 原始数据（AnnexB / 裸 NALU / AV1 OBU），按 videoCodec 分发解析 */
   feed(rawData: ArrayBuffer) {
     const data = new Uint8Array(rawData)
+    if (this.videoCodec === 'AV1') {
+      // AV1：按 OBU 解析，无需起始码切分
+      this.processAv1Data(data)
+      return
+    }
     if (this.videoCodec === 'H265') {
       // H.265：直接按 AnnexB 起始码切分，NAL 头为 2 字节
       const nalus = parseH265NaluUnits(data)
@@ -238,6 +255,48 @@ export class WebCodecsPlayer {
     }
   }
 
+  /**
+   * AV1 OBU 处理（与 H.264 processNal / H.265 processH265Nal 对应）。
+   *
+   * AV1 使用 OBU 而非 NALU，参数集为 OBU_SEQUENCE_HEADER(1)。
+   * 一次 feed() 通常是一个 access unit（TD + 可选 SEQ_HEADER + FRAME），
+   * 故将整段 OBU 数据作为一个 EncodedVideoChunk 喂入解码器（与 H.264/H.265 逐 NALU 解码不同）。
+   *
+   * 关键帧判定：从 OBU_FRAME/OBU_FRAME_HEADER payload 解析 frame_type，
+   * KEY_FRAME(0)/INTRA_ONLY_FRAME(2) 视为关键帧。
+   */
+  private processAv1Data(data: Uint8Array) {
+    const units = parseAv1ObuUnits(data)
+    let hasFrame = false
+    let isKey = false
+    for (const unit of units) {
+      if (unit.type === Av1ObuType.SequenceHeader) {
+        // 序列头变化 → 重配置解码器
+        if (this.paramsChanged(this.av1SeqHeader, unit.data)) {
+          this.av1SeqHeader = new Uint8Array(unit.data)
+          this.reconfigure()
+        }
+      } else if (unit.type === Av1ObuType.Frame || unit.type === Av1ObuType.FrameHeader) {
+        hasFrame = true
+        const ft = getAv1FrameType(unit.data)
+        if (ft === 0 || ft === 2) isKey = true
+      }
+    }
+
+    if (!hasFrame) return // 仅含序列头/分隔符，无需解码
+
+    if (isKey) this.fuA.reset()
+
+    if (!this.configured) {
+      if (!this.tryConfigure()) {
+        // 参数集未就绪：缓存关键帧，待配置成功后重放
+        if (isKey) this.pendingKey = new Uint8Array(data)
+        return
+      }
+    }
+    this.decodeAv1(data, isKey)
+  }
+
   /** 比较新参数集与已缓存值是否不同（用于判断是否需要重配置解码器） */
   private paramsChanged(cached: Uint8Array | null, incoming: Uint8Array): boolean {
     if (!cached) return true
@@ -312,10 +371,13 @@ export class WebCodecsPlayer {
     return false
   }
 
-  /** 配置/重配置 VideoDecoder（H.264 用 avcC，H.265 用 hvcC 作为 description） */
+  /** 配置/重配置 VideoDecoder（H.264 用 avcC，H.265 用 hvcC，AV1 用 av1C 作为 description） */
   private tryConfigure(): boolean {
     if (this.videoCodec === 'H265') {
       return this.tryConfigureH265()
+    }
+    if (this.videoCodec === 'AV1') {
+      return this.tryConfigureAv1()
     }
     return this.tryConfigureH264()
   }
@@ -409,6 +471,52 @@ export class WebCodecsPlayer {
     }
   }
 
+  /**
+   * AV1 配置：需要 OBU_SEQUENCE_HEADER 构建 av1C description。
+   *
+   * codec string 使用 'av01.P.LLT.DD' 格式（默认 Main Profile, Level 2.1, 8-bit）。
+   * AV1 硬件解码支持依赖平台（Chrome 113+ 且有 AV1 解码器），configure 失败时
+   * 通过 onFatal 通知上层回退 MSE 路径。
+   */
+  private tryConfigureAv1(): boolean {
+    if (!this.av1SeqHeader) return false
+    if (this.configured && this.decoder) return true
+
+    const codec = buildAv1CodecString()
+    const description = buildAv1C(this.av1SeqHeader)
+
+    this.closeDecoder()
+    const VideoDecoderCtor = window.VideoDecoder
+    this.decoder = new VideoDecoderCtor({
+      output: (frame: VideoFrame) => this.onDecodedFrame(frame),
+      error: (e: Error) => this.onDecoderError(e),
+    })
+
+    try {
+      this.decoder.configure({
+        codec,
+        description,
+        optimizeForLatency: true,
+        hardwareAcceleration: 'prefer-hardware',
+      })
+      this.configured = true
+      this.codecString = codec
+      this.errorCount = 0
+      // 重配置成功 → 重放缓存的关键帧
+      if (this.pendingKey) {
+        const key = this.pendingKey
+        this.pendingKey = null
+        this.decodeAv1(key, true)
+      }
+      return true
+    } catch (e) {
+      console.warn('[WebCodecs] AV1 configure failed:', codec, e)
+      this.configured = false
+      this.onFatal?.(`AV1 configure failed: ${e instanceof Error ? e.message : String(e)}`)
+      return false
+    }
+  }
+
   private reconfigure() {
     this.configured = false
     this.tryConfigure()
@@ -468,6 +576,30 @@ export class WebCodecsPlayer {
       )
       this.nextTsUs += this.frameDurationUs
       this.onFrame?.(isKey ? 'I' : 'P', nal.length)
+    } catch (e) {
+      this.onDecoderError(e instanceof Error ? e : new Error(String(e)))
+    }
+  }
+
+  /** AV1 OBU → EncodedVideoChunk 解码（OBU 数据直接喂入，无需长度前缀） */
+  private decodeAv1(data: Uint8Array, isKey: boolean) {
+    if (!this.decoder || !this.configured) return
+
+    // 追帧：解码积压过深时丢弃非关键帧
+    if (this.decoder.decodeQueueSize > MAX_DECODE_QUEUE && !isKey) {
+      return
+    }
+
+    try {
+      this.decoder.decode(
+        new EncodedVideoChunk({
+          type: isKey ? 'key' : 'delta',
+          timestamp: this.nextTsUs,
+          data,
+        }),
+      )
+      this.nextTsUs += this.frameDurationUs
+      this.onFrame?.(isKey ? 'I' : 'P', data.length)
     } catch (e) {
       this.onDecoderError(e instanceof Error ? e : new Error(String(e)))
     }
