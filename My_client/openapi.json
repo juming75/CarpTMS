@@ -14672,6 +14672,12 @@
             "type": "string",
             "nullable": true
           },
+          "direction": {
+            "type": "integer",
+            "format": "int32",
+            "description": "方向（度）",
+            "nullable": true
+          },
           "driver_license_no": {
             "type": "string",
             "nullable": true
