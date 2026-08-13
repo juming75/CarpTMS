@@ -5414,6 +5414,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/video/streams/{stream_id}/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 单流实时诊断统计（前端黑屏排查：帧到达/关键帧/fps/订阅者） */
+        get: operations["get_stream_diagnostics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/weighing": {
         parameters: {
             query?: never;
@@ -18644,6 +18661,34 @@ export interface operations {
             };
             /** @description 服务器内部错误 */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_stream_diagnostics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 流ID，格式 {terminal_no}_ch{channel} */
+                stream_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 操作成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 流不存在 */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

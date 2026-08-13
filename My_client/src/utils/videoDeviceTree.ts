@@ -103,13 +103,25 @@ export function mapDeviceToTreeNode(
     status,
   }
 
-  // [三一结构] 每辆车固定8个通道子节点
-  const channelNodes: TreeNode[] = Array.from({ length: 8 }, (_, i) => {
-    const ch = i + 1
+  // 动态计算该车辆实际存在/活跃的通道编号（不再写死8个，根据后端 channels 下发 + allChannels 活跃流合并）。
+  // - 优先：后端显式 dev.channels（数组，可能是数字或对象）
+  // - 其次：allChannels（来自 quality-stats 的实时活跃通道）
+  // - 再次：如果两个都没有 → 默认 fallback = [1]（一个通道都不存在时 UI 也不应该有 8 个绿灯）
+  const explicitChannelSet = new Set<number>(channelNumbers.filter((n) => n > 0 && n <= 128))
+  if (Array.isArray(allChannels) && allChannels.length > 0) {
+    for (const c of allChannels) {
+      const ch = Number(c.channel ?? c.ch ?? NaN)
+      if (!isNaN(ch) && ch > 0 && ch <= 128) explicitChannelSet.add(ch)
+    }
+  }
+  const finalChannelNumbers: number[] = Array.from(explicitChannelSet).sort((a, b) => a - b)
+  const useChannels = finalChannelNumbers.length > 0 ? finalChannelNumbers : [1]
+
+  const channelNodes: TreeNode[] = useChannels.map((ch) => {
     // 检查该通道是否有活跃流（兼容对象数组和数字数组）
     const hasActiveStream = allChannels
-      ? allChannels.some((c) => Number(c.channel ?? c.ch) === ch && c.status === 'online')
-      : channelNumbers.includes(ch) && status === 'online'
+      ? allChannels.some((c) => Number(c.channel ?? c.ch) === ch && (c.status === 'online' || c.status === 'active' || c.active === true))
+      : explicitChannelSet.has(ch) && status === 'online'
     return {
       id: `dev-${dev.id}-ch${ch}`,
       label: `通道${ch}`,
@@ -123,7 +135,7 @@ export function mapDeviceToTreeNode(
     id: `grp-dev-${dev.id}`,
     label: String(dev.name || dev.plate_number || dev.plateNumber || ''),
     type: 'group',
-    count: 8,
+    count: channelNodes.length,
     status,
     children: channelNodes,
   }

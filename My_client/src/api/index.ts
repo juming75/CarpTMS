@@ -1184,6 +1184,11 @@ export const videoApi = {
     }
   },
 
+  /** 单流实时诊断（黑屏排查：帧到达/关键帧/fps，diagnosis: ok|no_frames|waiting_keyframe|stream_stalled） */
+  getStreamStats: async (streamId: string): Promise<Record<string, unknown>> => {
+    return await api.get<Record<string, unknown>>(`/api/video/streams/${encodeURIComponent(streamId)}/stats`)
+  },
+
   playStream: async (streamId: string | number, channel?: number): Promise<unknown> => {
     try {
       const params = channel ? { channel: String(channel) } : undefined

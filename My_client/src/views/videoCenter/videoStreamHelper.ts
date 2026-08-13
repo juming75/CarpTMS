@@ -40,6 +40,11 @@ export interface VideoSlot {
   flvOffset: number | null
   flvPlayerRef: InstanceType<typeof FlvPlayer> | null
   player?: VideoPlayerHandle | null
+  /** [黑屏诊断] 后端 stats 端点返回：ok|no_frames|waiting_keyframe|stream_stalled */
+  diagnosis?: string
+  diagnosisFps?: number
+  diagnosisFrames?: number
+  diagnosisKeyframes?: number
 }
 
 /** 创建一个空视频槽位 */
@@ -64,6 +69,10 @@ export function createEmptySlot(): VideoSlot {
     videoEl: null,
     flvOffset: null,
     flvPlayerRef: null,
+    diagnosis: undefined,
+    diagnosisFps: undefined,
+    diagnosisFrames: undefined,
+    diagnosisKeyframes: undefined,
   }
 }
 

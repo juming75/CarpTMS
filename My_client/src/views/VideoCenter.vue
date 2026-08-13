@@ -315,11 +315,27 @@
                   <el-icon><Warning /></el-icon>
                   {{ videoSlots[i - 1].alarmCount }}
                 </div>
+                <!-- [黑屏诊断] 后端流状态徽标：黑屏时直接告知卡在哪一环 -->
+                <div
+                  v-if="
+                    videoSlots[i - 1].device &&
+                    videoSlots[i - 1].streamActive &&
+                    videoSlots[i - 1].diagnosis &&
+                    videoSlots[i - 1].diagnosis !== 'ok'
+                  "
+                  class="diagnosis-badge"
+                >
+                  {{ diagnosisText(videoSlots[i - 1]) }}
+                </div>
               </div>
               <div class="cell-footer">
                 <span class="cell-time">{{ currentTime }}</span>
-                <span v-if="videoSlots[i - 1].fps" class="cell-stats">
-                  {{ videoSlots[i - 1].fps }}FPS
+                <span
+                  v-if="videoSlots[i - 1].fps || videoSlots[i - 1].diagnosisFps"
+                  class="cell-stats"
+                >
+                  {{ (videoSlots[i - 1].fps || videoSlots[i - 1].diagnosisFps || 0).toFixed(0)
+                  }}FPS
                 </span>
               </div>
             </div>
@@ -912,6 +928,8 @@ async function playToDevice(device: VideoDeviceInfo, cellIndex: number) {
     vlog('[VIDEO DEBUG] videoApi.playStream response:', streamInfo)
 
     const streamId = String(streamInfo.stream_id || `${device.deviceNo}_ch${detectedChannel}`)
+    // [黑屏诊断] 记录流标识到槽位，供诊断轮询使用
+    slot.streamId = streamId
     const token =
       localStorage.getItem('access_token') || sessionStorage.getItem('access_token') || ''
 
@@ -1417,6 +1435,49 @@ async function viewHistory(info: SelectedVehicleInfo) {
 // ====== 定时刷新时间 ======
 let timeInterval: number | null = null
 
+// ====== [黑屏诊断] 定时轮询后端流统计，把"黑屏卡在哪一环"直接显示在画面上 ======
+let diagInterval: number | null = null
+
+async function pollSlotDiagnostics() {
+  for (const slot of videoSlots.value) {
+    if (!slot.streamActive || !slot.streamId || slot.signalLost) continue
+    try {
+      const res = (await videoApi.getStreamStats(slot.streamId)) as Record<string, unknown>
+      const data = (res?.data || res) as Record<string, unknown>
+      slot.diagnosis = String(data.diagnosis || 'ok')
+      slot.diagnosisFps = Number(data.fps || 0)
+      const hub = (data.hub || {}) as Record<string, unknown>
+      slot.diagnosisFrames = Number(hub.total_frames || 0)
+      slot.diagnosisKeyframes = Number(hub.keyframe_count || 0)
+    } catch {
+      // 404（流未注册）也视为无帧到达，保留诊断信息供用户排查
+      slot.diagnosis = 'no_frames'
+      slot.diagnosisFrames = 0
+      slot.diagnosisKeyframes = 0
+    }
+  }
+}
+
+function diagnosisText(slot: VideoSlot): string {
+  switch (slot.diagnosis) {
+    case 'no_frames':
+      return '未收到帧：终端未推流或指令未送达'
+    case 'waiting_keyframe':
+      return `等待关键帧（已收 ${slot.diagnosisFrames ?? 0} 帧 / 0 关键帧）`
+    case 'stream_stalled':
+      return '流已中断：终端停止推流'
+    default:
+      return ''
+  }
+}
+
+// ====== [解码能力检测] WebCodecs 不可用时提示用户将走兼容路径 ======
+function checkDecodeCapability() {
+  if (typeof window.VideoDecoder === 'undefined') {
+    ElMessage.warning('当前浏览器不支持 WebCodecs 硬解，视频将使用兼容模式（延迟可能增大）')
+  }
+}
+
 onMounted(() => {
   timeInterval = window.setInterval(() => {
     currentTime.value = new Date().toLocaleTimeString()
@@ -1424,12 +1485,16 @@ onMounted(() => {
   loadDeviceTree()
   loadMonitoredVehicles()
   loadAlarmList()
+  // [黑屏诊断] 每 3s 轮询播放中槽位的后端流状态
+  diagInterval = window.setInterval(() => pollSlotDiagnostics(), 3000)
+  checkDecodeCapability()
   // 初始化天地图（等 DOM 渲染后）
   setTimeout(() => initVideoMap(), 100)
 })
 
 onUnmounted(() => {
   if (timeInterval) clearInterval(timeInterval)
+  if (diagInterval) clearInterval(diagInterval)
   // 清理地图实例
   disposeMap()
   videoSlots.value.forEach((slot) => {

@@ -10342,6 +10342,34 @@
         }
       }
     },
+    "/api/video/streams/{stream_id}/stats": {
+      "get": {
+        "tags": [
+          "Video"
+        ],
+        "summary": "单流实时诊断统计（前端黑屏排查：帧到达/关键帧/fps/订阅者）",
+        "operationId": "get_stream_diagnostics",
+        "parameters": [
+          {
+            "name": "stream_id",
+            "in": "path",
+            "description": "流ID，格式 {terminal_no}_ch{channel}",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功"
+          },
+          "404": {
+            "description": "流不存在"
+          }
+        }
+      }
+    },
     "/api/weighing": {
       "get": {
         "tags": [

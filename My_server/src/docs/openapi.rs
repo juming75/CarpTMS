@@ -341,6 +341,7 @@ Authorization: Bearer <your_jwt_token>
         // === 视频流管理（media/video）===
         crate::routes::media::video::list_streams,
         crate::routes::media::video::get_stream_info,
+        crate::routes::media::video::get_stream_diagnostics,
         crate::routes::media::video::play_stream,
         crate::routes::media::video::get_quality_stats,
         crate::routes::media::video::get_stream_metrics,

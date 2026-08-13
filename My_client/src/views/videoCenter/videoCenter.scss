@@ -443,6 +443,24 @@
   color: #fff;
 }
 
+// [黑屏诊断] 流状态徽标：黑屏时告知用户卡在哪一环
+.diagnosis-badge {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 90%;
+  background: rgba(230, 162, 60, 0.85);
+  padding: 3px 10px;
+  border-radius: 3px;
+  font-size: 11px;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  z-index: 5;
+}
+
 .cell-footer {
   display: flex;
   justify-content: space-between;

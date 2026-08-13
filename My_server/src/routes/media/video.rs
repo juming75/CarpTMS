@@ -134,6 +134,7 @@ pub fn configure_video_routes(cfg: &mut ServiceConfig) {
         web::scope("/api/video")
             .route("/streams", web::get().to(list_streams))
             .route("/streams/{stream_id}", web::get().to(get_stream_info))
+            .route("/streams/{stream_id}/stats", web::get().to(get_stream_diagnostics))
             .route("/streams/{stream_id}/play", web::get().to(play_stream))
             .route("/quality-stats", web::get().to(get_quality_stats))
             .route("/metrics", web::get().to(get_stream_metrics))
@@ -504,6 +505,80 @@ pub async fn list_streams(req: actix_web::HttpRequest, pool: web::Data<sqlx::PgP
 )]
 pub async fn get_stream_info(path: web::Path<String>, pool: web::Data<sqlx::PgPool>) -> HttpResponse {
     get_video_stream_info(pool.get_ref(), path.into_inner()).await
+}
+
+/// 单流实时诊断统计（前端黑屏排查：帧到达/关键帧/fps/订阅者）
+#[utoipa::path(
+    get,
+    path = "/api/video/streams/{stream_id}/stats",
+    tag = "Video",
+    params(("stream_id" = String, Path, description = "流ID，格式 {terminal_no}_ch{channel}")),
+    responses(
+        (status = 200, description = "操作成功"),
+        (status = 404, description = "流不存在")
+    )
+)]
+pub async fn get_stream_diagnostics(path: web::Path<String>) -> HttpResponse {
+    let stream_id = path.into_inner();
+    let vsm = crate::video::VideoStreamManager::global();
+    let hub = crate::video::media_hub::MediaHub::global();
+
+    let fps = vsm.get_stream_framerate(&stream_id).await;
+    let stream_meta = vsm
+        .get_all_streams()
+        .await
+        .into_iter()
+        .find(|s| s.stream_id == stream_id);
+    let hub_stats = hub.get_stream_stats(&stream_id).await;
+
+    if stream_meta.is_none() && hub_stats.is_none() {
+        return HttpResponse::NotFound().json(serde_json::json!({
+            "code": 404,
+            "message": "流不存在（终端未推流或流已被清理）",
+            "data": { "stream_id": stream_id },
+        }));
+    }
+
+    let total_frames = hub_stats.as_ref().map(|s| s.total_frames).unwrap_or(0);
+    let keyframe_count = hub_stats.as_ref().map(|s| s.keyframe_count).unwrap_or(0);
+    let subscriber_count = hub_stats.as_ref().map(|s| s.subscriber_count).unwrap_or(0);
+    let total_bytes = hub_stats.as_ref().map(|s| s.total_bytes).unwrap_or(0);
+    let last_activity_secs_ago = stream_meta
+        .as_ref()
+        .and_then(|m| m.last_activity_at)
+        .and_then(|t| t.elapsed().ok())
+        .map(|d| d.as_secs());
+
+    // 诊断结论：直接回答前端"黑屏到底卡在哪一环"
+    let diagnosis = if total_frames == 0 {
+        "no_frames" // 后端未收到任何帧：终端未推流/0x9101 未送达/端口未监听
+    } else if keyframe_count == 0 {
+        "waiting_keyframe" // 有帧但无关键帧：前端无法起解（GOP 门控）
+    } else if last_activity_secs_ago.map(|s| s >= 10).unwrap_or(false) {
+        "stream_stalled" // 曾正常但已停帧 ≥10s
+    } else {
+        "ok"
+    };
+
+    HttpResponse::Ok().json(serde_json::json!({
+        "code": 200,
+        "data": {
+            "stream_id": stream_id,
+            "diagnosis": diagnosis,
+            "fps": fps,
+            "online": stream_meta.as_ref().map(|m| m.online).unwrap_or(false),
+            "client_count": stream_meta.as_ref().map(|m| m.client_count).unwrap_or(0),
+            "video_codec": stream_meta.as_ref().map(|m| format!("{:?}", m.video_codec)),
+            "last_activity_secs_ago": last_activity_secs_ago,
+            "hub": {
+                "total_frames": total_frames,
+                "keyframe_count": keyframe_count,
+                "subscriber_count": subscriber_count,
+                "total_bytes": total_bytes,
+            },
+        },
+        "timestamp": chrono::Utc::now().to_rfc3339(),
+    }))
 }
 
 /// 播放视频流 — 注册流并下发 JT808 0x9101 指令请求终端推流，返回播放 URL
