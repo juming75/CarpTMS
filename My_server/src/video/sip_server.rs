@@ -134,7 +134,7 @@ pub async fn record_unregistered_device(device_id: &str, ip_addr: SocketAddr) {
             device_type,
         });
 
-    info!(
+    debug!(
         "[SIP-UNREGISTERED] Recorded attempt #{} for device {} (type={}, ip={})",
         map[device_id].attempt_count, device_id, device_type_clone, ip_addr
     );
@@ -840,7 +840,7 @@ impl Gb28181SipServer {
         message: GB28181SipMessage,
         remote_addr: SocketAddr,
     ) -> Result<Option<Vec<u8>>, SipServerError> {
-        info!(
+        debug!(
             "[SIP-INVITE] Processing INVITE for call_id={}, From={}",
             message.call_id, message.from
         );
@@ -848,7 +848,7 @@ impl Gb28181SipServer {
         // 提取设备 ID
         let device_id = match extract_device_id(&message.from) {
             Some(id) => {
-                info!("[SIP-INVITE] Extracted device_id={}", id);
+                debug!("[SIP-INVITE] Extracted device_id={}", id);
                 id
             },
             None => {
@@ -932,7 +932,7 @@ impl Gb28181SipServer {
             } else {
                 // 记录未注册设备的连接尝试，便于管理员发现新设备
                 record_unregistered_device(&device_id, remote_addr).await;
-                warn!(
+                debug!(
                     "INVITE from unregistered device (not in SIP or DB): {} (type={}, ip={})",
                     device_id,
                     if device_id.len() == 20 && device_id.chars().all(|c| c.is_ascii_digit()) {

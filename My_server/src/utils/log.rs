@@ -26,6 +26,12 @@ pub struct LogConfig {
     pub enable_structured_logging: bool,
     pub enable_performance_logging: bool,
     pub max_file_size_mb: u64,
+    /// ⚠️ 日志总容量上限（字节），超过则从最旧日志文件开始删除，直到低于上限。
+    /// 默认 5_000_000_000 (5 GB)
+    pub max_total_log_bytes: u64,
+    /// ⚠️ 容量清理时保留的最少天数（即使超过 max_total_log_bytes 也不删除这几天的日志）
+    /// 默认 2 天
+    pub min_keep_days: u32,
 }
 
 /// 日志上下文管理器
@@ -145,6 +151,10 @@ impl Default for LogConfig {
             enable_performance_logging: false,
             // ⚠️ 降低单文件上限防止单个日志过大
             max_file_size_mb: 200,
+            // ⚠️ 日志总容量上限 5GB，超过则从最旧文件开始删除（循环覆盖）
+            max_total_log_bytes: 5_000_000_000,
+            // ⚠️ 最少保留最近 2 天日志（极端情况下不能全删光）
+            min_keep_days: 2,
         }
     }
 }
@@ -275,32 +285,61 @@ pub async fn init_logging(config: LogConfig) -> io::Result<()> {
     };
 
     // 创建订阅者（Phase 4.3: 添加 TraceContextLayer 实现全链路 trace_id）
+    // 注意：performance_layer 和 console_layer 为 None 时不应 fallback 到默认 fmt layer，
+    // 否则会创建无 writer 的 layer（默认写 stdout），导致每条日志在 stdout 上重复输出2次。
+    // tracing_subscriber 对 Option<L> 实现了 Layer<S>，None 时自动跳过。
     let subscriber = tracing_subscriber::registry()
         .with(env_filter)
         .with(crate::monitoring::tracing::TraceContextLayer)
         .with(file_layer)
         .with(error_layer)
-        .with(performance_layer.unwrap_or_else(|| tracing_subscriber::fmt::layer().boxed()))
-        .with(if config.enable_console {
-            console_layer
-        } else {
-            tracing_subscriber::fmt::layer().boxed()
-        });
+        .with(performance_layer)
+        .with(if config.enable_console { Some(console_layer) } else { None });
 
     // 初始化订阅者
     subscriber.try_init().map_err(io::Error::other)?;
 
-    // 启动日志清理后台任务（每小时检查一次）
+    // 启动日志清理后台任务（每小时检查一次）—— 用新的"总容量 5GB 上限 + keep days 兜底"替代原来的 cleanup_old_logs
     let log_dir = log_directory.clone();
-    let max_files = config.max_log_files;
-    let max_size_mb = config.max_file_size_mb;
+    let max_total_bytes = config.max_total_log_bytes;
+    let min_keep_days = config.min_keep_days;
+    // 原 3 天 / 单文件 200MB 策略仍然在 enforce_log_retention 内部通过"日期判断 + max_size_mb 截断"组合生效
+    let max_files_compat = config.max_log_files;
+    let max_size_mb_compat = config.max_file_size_mb;
     tokio::spawn(async move {
+        // 启动时先立刻执行一次，避免启动瞬间磁盘已爆满
+        match enforce_log_retention(
+            log_dir.to_string_lossy().as_ref(),
+            max_total_bytes,
+            min_keep_days,
+        )
+        .await
+        {
+            Ok(()) => {}
+            Err(e) => tracing::warn!(
+                "[LogRetention] Initial enforce (startup) failed, will retry in worker: {}",
+                e
+            ),
+        }
+        // 原逻辑：兼容 300s 后开始周期性执行
         tokio::time::sleep(Duration::from_secs(300)).await;
         let mut interval = tokio::time::interval(Duration::from_secs(3600));
         loop {
             interval.tick().await;
-            if let Err(e) = cleanup_old_logs(&log_dir, max_files, max_size_mb).await {
-                tracing::warn!("[LogCleanup] Failed to clean logs: {}", e);
+            // 1) 新的容量治理（5GB）
+            if let Err(e) = enforce_log_retention(
+                log_dir.to_string_lossy().as_ref(),
+                max_total_bytes,
+                min_keep_days,
+            )
+            .await
+            {
+                tracing::warn!("[LogRetention] Worker tick failed: {}", e);
+            }
+            // 2) 兼容原 3 天 + 单文件 200MB 截断逻辑（不冲突，做双保险兜底）
+            if let Err(e) = cleanup_old_logs(&log_dir, max_files_compat, max_size_mb_compat).await
+            {
+                tracing::warn!("[LogCleanup] Legacy cleanup failed: {}", e);
             }
         }
     });
@@ -399,6 +438,25 @@ pub fn load_log_config_from_env() -> LogConfig {
     if let Ok(max_size) = std::env::var("LOG_MAX_FILE_SIZE_MB") {
         if let Ok(max_size) = max_size.parse::<u64>() {
             config.max_file_size_mb = max_size;
+        }
+    }
+
+    // 从环境变量加载日志总容量上限(GB) — 可选，默认 5GB（5_000_000_000 bytes）
+    if let Ok(max_gb) = std::env::var("LOG_MAX_TOTAL_GB") {
+        if let Ok(gb) = max_gb.parse::<f64>() {
+            config.max_total_log_bytes = ((gb.max(0.1)) * 1_000_000_000.0) as u64;
+        }
+    }
+    // 从环境变量加载日志总容量上限(字节) — 比 GB 优先级更高
+    if let Ok(max_bytes) = std::env::var("LOG_MAX_TOTAL_BYTES") {
+        if let Ok(b) = max_bytes.parse::<u64>() {
+            config.max_total_log_bytes = b;
+        }
+    }
+    // 从环境变量加载最小保留天数(容量清理时也不删除最近几天)
+    if let Ok(days) = std::env::var("LOG_MIN_KEEP_DAYS") {
+        if let Ok(d) = days.parse::<u32>() {
+            config.min_keep_days = d.max(1);
         }
     }
 
@@ -737,6 +795,211 @@ async fn cleanup_old_logs(log_dir: &PathBuf, keep_days: usize, max_size_mb: u64)
     Ok(())
 }
 
+// ============================================================
+// [LogRetention] 日志总容量治理（5GB 上限 + 最旧优先清理）
+// ============================================================
+
+/// 从文件名提取日期（支持 tms-server.2026-08-05 或 YYYYMMDD 等）
+/// 解析失败返回 None，调用方用 mtime 兜底。
+pub(crate) fn parse_date_from_log_name(name: &str) -> Option<chrono::NaiveDate> {
+    use chrono::NaiveDate;
+    // pattern 1: YYYY-MM-DD
+    if let Some(caps) = regex_captures_internal(name, r"(\d{4})-(\d{2})-(\d{2})") {
+        let y: i32 = caps[1].parse().ok()?;
+        let m: u32 = caps[2].parse().ok()?;
+        let d: u32 = caps[3].parse().ok()?;
+        if let Some(dt) = NaiveDate::from_ymd_opt(y, m, d) {
+            return Some(dt);
+        }
+    }
+    // pattern 2: YYYYMMDD (possibly followed by T)
+    if let Some(caps) = regex_captures_internal(name, r"(\d{4})(\d{2})(\d{2})") {
+        let y: i32 = caps[1].parse().ok()?;
+        let m: u32 = caps[2].parse().ok()?;
+        let d: u32 = caps[3].parse().ok()?;
+        if let Some(dt) = NaiveDate::from_ymd_opt(y, m, d) {
+            return Some(dt);
+        }
+    }
+    None
+}
+
+fn regex_captures_internal<'a>(s: &'a str, re: &str) -> Option<regex::Captures<'a>> {
+    regex::Regex::new(re).ok().and_then(|r| r.captures(s))
+}
+
+struct LogFileEntry {
+    path: PathBuf,
+    size: u64,
+    /// date 优先用文件名提取，失败则用 mtime 转成的日期
+    date: chrono::NaiveDate,
+    mtime: std::time::SystemTime,
+}
+
+/// 日志容量治理 — 扫描目录下所有日志文件，
+/// 总容量超过 max_bytes 时从**最旧**日志开始删除，直到低于上限；
+/// 最近 keep_days 天的日志永远不删除（极端磁盘不足时的兜底保留）。
+///
+/// # 匹配的文件
+/// - 文件名以 `tms-server` 开头（含 tms-server.2026-08-13、tms-server-error.2026-08-13、tms-server-performance.* 等）
+/// - 文件名以 `.log` 结尾（兼容历史遗留文件）
+///
+/// # 不删除的保留保护
+/// 1. 日期 >= today - keep_days + 1 的文件永远跳过；
+/// 2. 如果所有候选（非保护）文件都删完后仍超上限，会 warn 并停止，不再进一步删最近几天的。
+pub async fn enforce_log_retention(
+    log_dir: &str,
+    max_bytes: u64,
+    keep_days: u32,
+) -> io::Result<()> {
+    use chrono::{Local, NaiveDate};
+
+    let dir = PathBuf::from(log_dir);
+    if !dir.exists() {
+        // 目录不存在视为 OK — 启动早期目录还没建
+        tracing::info!(
+            "[LogRetention] Directory {:?} does not exist, skip retention (max={} bytes, keep_days={})",
+            dir, max_bytes, keep_days
+        );
+        return Ok(());
+    }
+
+    let today = Local::now().date_naive();
+    let keep_cutoff = today - chrono::Duration::days(std::cmp::max(keep_days, 1) as i64 - 1);
+
+    // 1) 扫描 + 分类
+    let mut entries: Vec<LogFileEntry> = Vec::new();
+    let mut rd = fs::read_dir(&dir).await?;
+    while let Some(entry) = rd.next_entry().await? {
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        let is_our_log = file_name.starts_with("tms-server") || file_name.ends_with(".log");
+        if !is_our_log {
+            continue;
+        }
+
+        let md = match entry.metadata().await {
+            Ok(m) => m,
+            Err(_) => continue,
+        };
+        let size = md.len();
+        let mtime = md.modified().unwrap_or(std::time::SystemTime::UNIX_EPOCH);
+        let date: NaiveDate = parse_date_from_log_name(file_name).unwrap_or_else(|| {
+            // mtime → 本地日期兜底（SystemTime -> chrono::DateTime<Local>）
+            use std::time::{SystemTime, UNIX_EPOCH};
+            let dur = mtime.duration_since(UNIX_EPOCH).unwrap_or_default();
+            let secs = dur.as_secs() as i64;
+            chrono::DateTime::<Local>::from(SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(secs as u64))
+                .date_naive()
+        });
+
+        entries.push(LogFileEntry { path, size, date, mtime });
+    }
+
+    let total_files = entries.len();
+    let total_size_before: u64 = entries.iter().map(|e| e.size).sum();
+    tracing::info!(
+        "[LogRetention] Scanned dir={:?} total_files={} total_before={} bytes max={} bytes keep_days={} keep_cutoff={}",
+        dir, total_files, total_size_before, max_bytes, keep_days, keep_cutoff
+    );
+
+    if total_size_before <= max_bytes {
+        tracing::info!(
+            "[LogRetention] Done. no deletion needed ({} <= {})",
+            total_size_before, max_bytes
+        );
+        return Ok(());
+    }
+
+    // 2) 排序：按 date 升序（最旧先删），同日期内按 mtime 升序
+    entries.sort_by(|a, b| {
+        a.date
+            .cmp(&b.date)
+            .then_with(|| a.mtime.cmp(&b.mtime))
+            .then_with(|| a.path.cmp(&b.path))
+    });
+
+    // 3) 逐个删最旧文件，直到 <= max_bytes；但 keep_cutoff 之前（date < keep_cutoff）的文件才允许被删
+    let mut deleted_count = 0usize;
+    let mut freed_bytes = 0u64;
+    let mut remaining_total = total_size_before;
+    let mut kept_recent_files = 0usize;
+
+    for entry in entries.iter() {
+        if remaining_total <= max_bytes {
+            kept_recent_files += 1;
+            continue;
+        }
+        // 保留保护：date >= keep_cutoff 不删除（即便超限）
+        if entry.date >= keep_cutoff {
+            kept_recent_files += 1;
+            continue;
+        }
+        // 执行删除
+        match fs::remove_file(&entry.path).await {
+            Ok(()) => {
+                deleted_count += 1;
+                freed_bytes = freed_bytes.saturating_add(entry.size);
+                remaining_total = remaining_total.saturating_sub(entry.size);
+                tracing::info!(
+                    "[LogRetention] Deleted file={:?} size={} bytes date={} (remaining_total={} / max={})",
+                    entry.path.file_name().unwrap_or_default(),
+                    entry.size,
+                    entry.date,
+                    remaining_total,
+                    max_bytes
+                );
+            },
+            Err(e) => {
+                tracing::warn!(
+                    "[LogRetention] Skip delete {:?}: {}",
+                    entry.path.file_name().unwrap_or_default(),
+                    e
+                );
+            },
+        }
+    }
+
+    if remaining_total > max_bytes {
+        tracing::warn!(
+            "[LogRetention] Capacity still exceeded after deleting all eligible older files: {} > {} bytes. kept_recent_files={} (last {} days protected). Consider raising LOG_MAX_TOTAL_BYTES or reducing LOG_MIN_KEEP_DAYS.",
+            remaining_total, max_bytes, kept_recent_files, keep_days
+        );
+    }
+
+    tracing::info!(
+        "[LogRetention] Done. deleted_files={} freed_bytes={} remaining_total={} kept_recent_files={} (last {} days protected)",
+        deleted_count, freed_bytes, remaining_total, kept_recent_files, keep_days
+    );
+    Ok(())
+}
+
+/// 后台定时日志容量治理 worker。启动后先 sleep 5s 错开高峰期，然后每小时执行一次。
+/// 返回 JoinHandle，持有它不影响 runtime 行为，仅方便外部 abort。
+pub fn spawn_log_retention_worker(
+    log_dir: String,
+    max_bytes: u64,
+    keep_days: u32,
+    interval_secs: Option<u64>,
+) -> tokio::task::JoinHandle<()> {
+    let interval = Duration::from_secs(interval_secs.unwrap_or(3600).max(60));
+    tokio::spawn(async move {
+        // 错开启动高峰期，前 5 秒日志系统还在写初始化信息
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        let mut ticker = tokio::time::interval(interval);
+        loop {
+            ticker.tick().await;
+            match enforce_log_retention(&log_dir, max_bytes, keep_days).await {
+                Ok(()) => {}
+                Err(e) => tracing::warn!("[LogRetention] Worker tick failed: {}", e),
+            }
+        }
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -805,6 +1068,8 @@ mod tests {
             enable_performance_logging: false,
             enable_request_tracing: false,
             enable_structured_logging: false,
+            max_total_log_bytes: 5_000_000_000,
+            min_keep_days: 2,
         };
 
         // 执行测试:初始化日志系统
@@ -815,5 +1080,103 @@ mod tests {
 
         // 清理测试日志目录
         std::fs::remove_dir_all("./test_logs").unwrap_or(());
+    }
+
+    // 测试 enforce_log_retention: 超过 5GB 上限从最旧文件开始删除，
+    // 最近 keep_days 天的文件保留不删。
+    //
+    // 用稀疏大文件（File::set_len）构造，秒造"6GB+"大文件不走真写磁盘。
+    #[tokio::test]
+    async fn test_enforce_log_retention_capacity_limit() {
+        use chrono::{Duration, Local, NaiveDate};
+        use std::fs::File;
+
+        let tmp = tempfile::tempdir().expect("tempdir create failed");
+        let dir_path = tmp.path().to_path_buf();
+
+        // 构造最近 6 天的"日志文件"，每天 1 个 tms-server + 1 个 tms-server-error
+        // 每个 1.1 GB → 6 * 2 * 1.1 GB = 13.2 GB 远超 5GB
+        let today = Local::now().date_naive();
+        const FILE_SIZE: u64 = 1_100_000_000; // 1.1 GB (sparse)
+        for days_ago in 0i64..6 {
+            let d: NaiveDate = today - Duration::days(days_ago);
+            for prefix in ["tms-server", "tms-server-error"] {
+                let fname = format!("{}.{}", prefix, d.format("%Y-%m-%d"));
+                let fpath = dir_path.join(&fname);
+                let f = File::create(&fpath).expect("create log file");
+                f.set_len(FILE_SIZE).expect("sparse set_len failed");
+                // 调整 mtime 让 mtime 兜底也能对应日期（保险）
+                // 这里不强制设 mtime，Windows/Linux sparse 文件 mtime 用当前时间也可以，
+                // 主逻辑是"parse date from name"。
+            }
+        }
+
+        // 非 tms-server 文件：不应被删
+        let untouched = dir_path.join("readme.txt");
+        File::create(&untouched).expect("create readme");
+
+        // 执行：max=5GB, keep_days=2
+        enforce_log_retention(dir_path.to_str().unwrap(), 5_000_000_000, 2)
+            .await
+            .expect("enforce_log_retention failed");
+
+        // 断言 1) readme 未被删
+        assert!(untouched.exists(), "non-log file should not be touched");
+
+        // 断言 2) 最近 2 天对应的 4 个文件（today 和 yesterday 的 tms-server + error）全部存在
+        for days_ago in 0i64..2 {
+            let d = today - Duration::days(days_ago);
+            for prefix in ["tms-server", "tms-server-error"] {
+                let fname = format!("{}.{}", prefix, d.format("%Y-%m-%d"));
+                let fpath = dir_path.join(&fname);
+                assert!(
+                    fpath.exists(),
+                    "最近 {} 天的日志应该被保留: {}",
+                    days_ago, fname
+                );
+            }
+        }
+
+        // 断言 3) 剩余总大小 < 5GB（严格 <= 加上 keep_days 保护可能刚好比上限高一点，取 5.2GB 以内宽松 assert）
+        let mut remaining: u64 = 0;
+        let mut remaining_count = 0usize;
+        for e in std::fs::read_dir(&dir_path).unwrap() {
+            let e = e.unwrap();
+            let ft = e.file_type().unwrap();
+            if ft.is_file() {
+                let name = e.file_name().into_string().unwrap();
+                if name.starts_with("tms-server") || name.ends_with(".log") {
+                    remaining = remaining.saturating_add(e.metadata().unwrap().len());
+                    remaining_count += 1;
+                }
+            }
+        }
+        // keep_days=2: 最近 2 天共 4 * 1.1GB = 4.4GB → 严格 < 5GB
+        assert!(
+            remaining <= 5_000_000_000,
+            "删除后剩余容量应 <= 5GB，实际 = {} bytes, 剩余文件数 = {}",
+            remaining,
+            remaining_count
+        );
+    }
+
+    // 测试 parse_date_from_log_name 支持两种日期格式
+    #[test]
+    fn test_parse_date_from_log_name() {
+        use chrono::NaiveDate;
+
+        assert_eq!(
+            parse_date_from_log_name("tms-server.2026-08-13"),
+            Some(NaiveDate::from_ymd_opt(2026, 8, 13).unwrap())
+        );
+        assert_eq!(
+            parse_date_from_log_name("tms-server-error.2026-08-12"),
+            Some(NaiveDate::from_ymd_opt(2026, 8, 12).unwrap())
+        );
+        assert_eq!(
+            parse_date_from_log_name("some-file-20260811T000000-extra.log"),
+            Some(NaiveDate::from_ymd_opt(2026, 8, 11).unwrap())
+        );
+        assert_eq!(parse_date_from_log_name("no-date-here"), None);
     }
 }
