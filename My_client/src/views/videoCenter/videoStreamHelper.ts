@@ -10,7 +10,7 @@
 import { videoApi } from '@/api'
 import type FlvPlayer from '@/components/FlvPlayer.vue'
 import type { VideoDeviceInfo } from '@/utils/videoDeviceTree'
-import type { VideoPlayerHandle } from '@/utils/h264Player'
+import { type VideoPlayerHandle, type VideoCodec } from '@/utils/h264Player'
 import { vlog, vwarn } from '@/utils/videoDebug'
 
 /** 播放协议类型 */
@@ -40,6 +40,8 @@ export interface VideoSlot {
   flvOffset: number | null
   flvPlayerRef: InstanceType<typeof FlvPlayer> | null
   player?: VideoPlayerHandle | null
+  /** 视频编码类型：H264（默认）或 H265，由后端 play API 返回的 video_codec 决定 */
+  videoCodec?: VideoCodec
   /** [黑屏诊断] 后端 stats 端点返回：ok|no_frames|waiting_keyframe|stream_stalled */
   diagnosis?: string
   diagnosisFps?: number
@@ -69,6 +71,7 @@ export function createEmptySlot(): VideoSlot {
     videoEl: null,
     flvOffset: null,
     flvPlayerRef: null,
+    videoCodec: 'H264',
     diagnosis: undefined,
     diagnosisFps: undefined,
     diagnosisFrames: undefined,

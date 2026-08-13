@@ -98,18 +98,22 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, watch, computed, nextTick } from 'vue'
 import Hls from 'hls.js'
+import logger from '@/utils/logger'
 
 interface Props {
   src: string
   autoplay?: boolean
   controls?: boolean
   poster?: string
+  /** 视频编码类型：H264 或 H265，用于 HEVC 能力检测与日志 */
+  videoCodec?: 'H264' | 'H265'
 }
 
 const props = withDefaults(defineProps<Props>(), {
   autoplay: false,
   controls: true,
   poster: '',
+  videoCodec: 'H264',
 })
 
 const emit = defineEmits<{
@@ -149,6 +153,19 @@ function formatTime(seconds: number): string {
 
 function initHls() {
   if (!videoElement.value) return
+
+  // H.265/HEVC 能力检测：hls.js 支持 HEVC，但需要浏览器 MSE 支持 hvc1 codec
+  if (props.videoCodec === 'H265') {
+    const hevcSupported =
+      videoElement.value.canPlayType('video/mp4; codecs="hvc1.1.6.L93.B0"') !== ''
+    if (!hevcSupported) {
+      logger.warn(
+        '[HLS] H.265/HEVC 检测到，但当前浏览器 MSE 可能不支持 HEVC 硬解，播放可能失败',
+      )
+    } else {
+      logger.info('[HLS] H.265/HEVC 播放，浏览器支持 HEVC 解码')
+    }
+  }
 
   if (Hls.isSupported()) {
     hls.value = new Hls({

@@ -39,11 +39,14 @@ interface Props {
   src: string
   autoplay?: boolean
   muted?: boolean
+  /** 视频编码类型：H264 或 H265，用于 HEVC 能力检测与日志 */
+  videoCodec?: 'H264' | 'H265'
 }
 
 const props = withDefaults(defineProps<Props>(), {
   autoplay: true,
   muted: true,
+  videoCodec: 'H264',
 })
 
 const emit = defineEmits<{
@@ -69,6 +72,20 @@ const currentTime = ref(0)
 
 function initFlv() {
   if (!videoElement.value) return
+
+  // H.265/HEVC 能力检测：标准 flv.js 对 HEVC 支持有限，
+  // 需要浏览器 MSE 支持 hvc1 codec 且 flv.js 能正确解析 HEVC FLV 流
+  if (props.videoCodec === 'H265') {
+    const hevcSupported =
+      videoElement.value.canPlayType('video/mp4; codecs="hvc1.1.6.L93.B0"') !== ''
+    if (!hevcSupported) {
+      logger.warn(
+        '[FLV] H.265/HEVC 检测到，但当前浏览器 MSE 不支持 HEVC 解码，FLV 播放可能失败',
+      )
+    } else {
+      logger.info('[FLV] H.265/HEVC 播放，浏览器支持 HEVC 解码（依赖 flv.js HEVC 解析能力）')
+    }
+  }
 
   if (!FlvJs.isSupported()) {
     errorMessage.value = '浏览器不支持 FLV 播放'

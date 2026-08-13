@@ -11,7 +11,7 @@ use crate::video::transcoders::{
     mod_base::{TranscodeError, TranscoderStatus},
     StreamOutput, StreamTranscoder, TranscodeConfig,
 };
-use crate::video::{StreamType, VideoFrame, VideoFrameType};
+use crate::video::{AudioCodec, StreamType, VideoCodec, VideoFrame, VideoFrameType};
 use async_trait::async_trait;
 use bytes::{BufMut, Bytes, BytesMut};
 use std::sync::Arc;
@@ -210,6 +210,69 @@ fn annex_b_to_length_prefixed(data: &[u8]) -> Vec<u8> {
     output
 }
 
+/// 从 H.265 NALU 信息提取 RBSP 数据（去掉起始码和 2 字节 NAL 头）
+fn extract_h265_rbsp<'a>(
+    data: &'a [u8],
+    nalu: &'a crate::video::h265_nalu::H265NaluInfo,
+) -> &'a [u8] {
+    let start = nalu.offset;
+    let end = nalu.offset + nalu.len;
+    if end > data.len() || start + 6 > end {
+        return &[];
+    }
+    // 确定起始码长度 (3 或 4 字节)
+    let start_code_len = if start + 4 <= data.len() && data[start..start + 4] == [0, 0, 0, 1] {
+        4
+    } else if start + 3 <= data.len() && data[start..start + 3] == [0, 0, 1] {
+        3
+    } else {
+        return &[];
+    };
+    let rbsp_start = start + start_code_len + 2; // 跳过起始码 + 2 字节 NAL 头
+    if rbsp_start > end {
+        return &[];
+    }
+    &data[rbsp_start..end]
+}
+
+/// H.265 专用: 从 Annex-B 格式提取 NALU 数据，去除起始码，转为 length-prefixed 格式。
+///
+/// 与 H.264 版本类似，但使用 H.265 NALU 解析器确保正确切分 2 字节 NAL 头的边界。
+/// 输出: [len1(4B大端)][NALU1_data(含2B NAL头)] [len2(4B大端)][NALU2_data] ...
+fn annex_b_to_length_prefixed_h265(data: &[u8]) -> Vec<u8> {
+    let nalus = crate::video::h265_nalu::parse_h265_nalu_units(data);
+    if nalus.is_empty() {
+        // 无起始码，按单 NALU 处理
+        let mut output = Vec::with_capacity(data.len() + 4);
+        if !data.is_empty() {
+            output.extend_from_slice(&(data.len() as u32).to_be_bytes());
+            output.extend_from_slice(data);
+        }
+        return output;
+    }
+    let mut output = Vec::with_capacity(data.len() + 16);
+    for nalu in &nalus {
+        let start = nalu.offset;
+        let end = nalu.offset + nalu.len;
+        if end > data.len() {
+            continue;
+        }
+        // 确定起始码长度
+        let sc_len = if start + 4 <= data.len() && data[start..start + 4] == [0, 0, 0, 1] {
+            4
+        } else if start + 3 <= data.len() && data[start..start + 3] == [0, 0, 1] {
+            3
+        } else {
+            continue;
+        };
+        // 去掉起始码，保留 2 字节 NAL 头 + RBSP
+        let nalu_data = &data[start + sc_len..end];
+        output.extend_from_slice(&(nalu_data.len() as u32).to_be_bytes());
+        output.extend_from_slice(nalu_data);
+    }
+    output
+}
+
 /// HTTP-FLV 转换器
 ///
 /// ## v3.0: 完整管线激活
@@ -233,12 +296,16 @@ pub struct FlvTranscoder {
     sps_cache: Arc<Mutex<Option<Vec<u8>>>>,
     /// PPS 缓存（从I帧提取，用于新订阅者初始化）
     pps_cache: Arc<Mutex<Option<Vec<u8>>>>,
+    /// [H.265] VPS 缓存
+    vps_cache: Arc<Mutex<Option<Vec<u8>>>>,
+    /// [H.265/AV1] 当前视频编码格式
+    video_codec: Arc<Mutex<VideoCodec>>,
+    /// [AAC] AudioSpecificConfig 是否已发送（确保 AAC 解码器初始化在音频帧之前）
+    aac_seq_sent: Arc<Mutex<bool>>,
     /// 管线是否已发送初始化数据（首帧时发送 header+script+avc_seq）
     pipeline_inited: Arc<Mutex<bool>>,
     /// AVC SequenceHeader 是否已发送到 output_tx（确保解码器初始化数据在视频帧之前发送）
     avc_seq_sent: Arc<Mutex<bool>>,
-    /// [H.265 检测] 是否已输出过 H.265 警告日志（避免刷屏）
-    h265_warned: Arc<Mutex<bool>>,
 }
 
 impl FlvTranscoder {
@@ -252,9 +319,11 @@ impl FlvTranscoder {
             last_timestamp: Arc::new(Mutex::new(0)),
             sps_cache: Arc::new(Mutex::new(None)),
             pps_cache: Arc::new(Mutex::new(None)),
+            vps_cache: Arc::new(Mutex::new(None)),
+            video_codec: Arc::new(Mutex::new(VideoCodec::H264)),
+            aac_seq_sent: Arc::new(Mutex::new(false)),
             pipeline_inited: Arc::new(Mutex::new(false)),
             avc_seq_sent: Arc::new(Mutex::new(false)),
-            h265_warned: Arc::new(Mutex::new(false)),
         }
     }
 
@@ -275,14 +344,18 @@ impl FlvTranscoder {
     pub async fn mark_pipeline_inited(&self) {
         let mut inited = self.pipeline_inited.lock().await;
         *inited = true;
-        // v3.5: 重置 avc_seq_sent，确保新管线启动后 AVC SequenceHeader 会被发送
+        // v3.5: 重置 avc_seq_sent，确保新管线启动后 SequenceHeader 会被发送
         let mut sent = self.avc_seq_sent.lock().await;
         *sent = false;
-        debug!("[FLV-v3.5] Pipeline marked as inited, avc_seq_sent reset to false");
+        // [AAC] 重置 aac_seq_sent，确保新管线启动后 AudioSpecificConfig 会被发送
+        let mut aac_sent = self.aac_seq_sent.lock().await;
+        *aac_sent = false;
+        debug!("[FLV-v3.5] Pipeline marked as inited, seq_sent flags reset to false");
     }
 
-    /// 构建新订阅者的完整 FLV 初始化数据（FLV Header + Script Tag + AVC Sequence Header）
+    /// 构建新订阅者的完整 FLV 初始化数据（FLV Header + Script Tag + Sequence Header）
     /// 注意：此方法用于管线首次启动时发送完整初始化序列
+    /// [H.265] 根据检测到的 codec 选择 AVC 或 HEVC SequenceHeader
     pub async fn build_init_data(&self) -> Vec<u8> {
         let mut init = Vec::with_capacity(1024);
 
@@ -296,18 +369,25 @@ impl FlvTranscoder {
         let script_tag = self.create_script_tag();
         init.extend_from_slice(&script_tag);
 
-        // 4. AVC Sequence Header (如果 SPS/PPS 已缓存)
-        if let Some(avc_tag) = self.build_avc_sequence_header_tag().await {
-            init.extend_from_slice(&avc_tag);
+        // 4. Sequence Header (根据 codec 选择 AVC 或 HEVC)
+        let detected_codec = *self.video_codec.lock().await;
+        let seq_tag = if detected_codec == VideoCodec::H265 {
+            self.build_hevc_sequence_header_tag().await
+        } else {
+            self.build_avc_sequence_header_tag().await
+        };
+        if let Some(tag) = seq_tag {
+            init.extend_from_slice(&tag);
         } else {
             debug!(
-                "[FLV] build_init_data: AVC sequence header not available (SPS/PPS not yet cached)"
+                "[FLV] build_init_data: sequence header not available (SPS/PPS not yet cached)"
             );
         }
 
         debug!(
-            "[FLV] build_init_data: {} bytes (FLV header + script + AVC seq)",
-            init.len()
+            "[FLV] build_init_data: {} bytes (FLV header + script + seq, codec={:?})",
+            init.len(),
+            detected_codec
         );
         init
     }
@@ -334,10 +414,16 @@ impl FlvTranscoder {
         init
     }
 
-    /// 构建仅 AVC SequenceHeader（如果 SPS/PPS 已缓存）
+    /// 构建仅 SequenceHeader（如果 SPS/PPS 已缓存）
     /// 用于 subscribe() 时在基础初始化后立即发送给新订阅者
+    /// [H.265] 根据检测到的 codec 返回 AVC 或 HEVC SequenceHeader
     pub async fn build_avc_sequence_header_only(&self) -> Option<Vec<u8>> {
-        self.build_avc_sequence_header_tag().await
+        let detected_codec = *self.video_codec.lock().await;
+        if detected_codec == VideoCodec::H265 {
+            self.build_hevc_sequence_header_tag().await
+        } else {
+            self.build_avc_sequence_header_tag().await
+        }
     }
 
     /// 构建 AVC 序列头标签（Video tag with AvcPacketType::SequenceHeader）
@@ -435,6 +521,108 @@ impl FlvTranscoder {
         data.to_vec()
     }
 
+    /// 创建 HEVC 序列头 (HEVCDecoderConfigurationRecord) — ISO/IEC 14496-15 规范
+    ///
+    /// 输入的 VPS/SPS/PPS 为 RBSP 数据（不含 NAL 头），构建时需重建 2 字节 NAL 头：
+    ///   VPS: 0x40 0x01 (type=32, layer_id=0, tid=1)
+    ///   SPS: 0x42 0x01 (type=33, layer_id=0, tid=1)
+    ///   PPS: 0x44 0x01 (type=34, layer_id=0, tid=1)
+    fn create_hevc_sequence_header(&self, vps: &[u8], sps: &[u8], pps: &[u8]) -> Vec<u8> {
+        let mut data = BytesMut::new();
+
+        // configurationVersion = 1
+        data.put_u8(0x01);
+        // general_profile_space(2bit=0) + general_tier_flag(1bit=0) + general_profile_idc(5bit=1, Main)
+        data.put_u8(0x01);
+        // general_profile_compatibility_flags (4 bytes) — Main profile 兼容位
+        data.put_u32(0x60000000);
+        // general_constraint_indicator_flags (6 bytes)
+        data.extend_from_slice(&[0x00; 6]);
+        // general_level_idc (1 byte) — Level 3.1
+        data.put_u8(0x5D);
+        // min_spatial_segmentation_idc_with_reserved (2 bytes, 0xF000)
+        data.put_u16(0xF000);
+        // parallelism_type_with_reserved (1 byte, 0xFC)
+        data.put_u8(0xFC);
+        // chroma_format_idc_with_reserved (1 byte, 0xFC | 1 = 0xFD, 4:2:0)
+        data.put_u8(0xFD);
+        // bit_depth_luma_minus8_with_reserved (1 byte, 0xF8, 8-bit)
+        data.put_u8(0xF8);
+        // bit_depth_chroma_minus8_with_reserved (1 byte, 0xF8, 8-bit)
+        data.put_u8(0xF8);
+        // avg_frame_rate (2 bytes)
+        data.put_u16(0x0000);
+        // constant_frame_rate(2bit=0) + num_temporal_layers(3bit=1) + temporal_id_nested(1bit=1) + length_size_minus_one(2bit=3)
+        // = 00 001 1 11 = 0x0F
+        data.put_u8(0x0F);
+        // num_of_arrays (1 byte) = 3 (VPS, SPS, PPS)
+        data.put_u8(0x03);
+
+        // VPS array (type=32)
+        data.put_u8(0x80 | 32); // array_completeness=1, reserved=0, nal_unit_type=32
+        data.put_u16(1); // num_nalus
+        let vps_nalu_len = (2 + vps.len()) as u16; // 2 字节 NAL 头 + RBSP
+        data.put_u16(vps_nalu_len);
+        data.extend_from_slice(&[0x40, 0x01]); // VPS NAL 头
+        data.extend_from_slice(vps);
+
+        // SPS array (type=33)
+        data.put_u8(0x80 | 33);
+        data.put_u16(1);
+        let sps_nalu_len = (2 + sps.len()) as u16;
+        data.put_u16(sps_nalu_len);
+        data.extend_from_slice(&[0x42, 0x01]); // SPS NAL 头
+        data.extend_from_slice(sps);
+
+        // PPS array (type=34)
+        data.put_u8(0x80 | 34);
+        data.put_u16(1);
+        let pps_nalu_len = (2 + pps.len()) as u16;
+        data.put_u16(pps_nalu_len);
+        data.extend_from_slice(&[0x44, 0x01]); // PPS NAL 头
+        data.extend_from_slice(pps);
+
+        data.to_vec()
+    }
+
+    /// [H.265] 构建 HEVC 序列头标签（Enhanced RTMP VideoTag with PacketType=SequenceStart）
+    ///
+    /// VideoTag 结构:
+    ///   TagHeader(11B)
+    ///   video_info(1B): FrameType(Key=1, 4bit) + PacketType(SequenceStart=0, 4bit) = 0x10
+    ///   FourCC(4B): 'hvc1'
+    ///   HEVCDecoderConfigurationRecord
+    ///   PreviousTagSize(4B)
+    async fn build_hevc_sequence_header_tag(&self) -> Option<Vec<u8>> {
+        let vps = self.vps_cache.lock().await;
+        let sps = self.sps_cache.lock().await;
+        let pps = self.pps_cache.lock().await;
+
+        match (&*vps, &*sps, &*pps) {
+            (Some(vps_data), Some(sps_data), Some(pps_data)) => {
+                let hevc_data = self.create_hevc_sequence_header(vps_data, sps_data, pps_data);
+                // data_size = 1(video_info) + 4(FourCC) + hevc_data.len()
+                let data_size: u32 = 1 + 4 + hevc_data.len() as u32;
+
+                let tag_header =
+                    build_video_tag(data_size, 0, FlvVideoFrameType::Key, FlvVideoCodec::H265);
+
+                let mut full_tag = tag_header;
+                // video_info: FrameType=Key(1) + PacketType=SequenceStart(0) = 0x10
+                full_tag.push(0x10);
+                // FourCC: 'hvc1'
+                full_tag.extend_from_slice(b"hvc1");
+                // HEVCDecoderConfigurationRecord
+                full_tag.extend_from_slice(&hevc_data);
+                // PreviousTagSize
+                full_tag.extend_from_slice(&(full_tag.len() as u32).to_be_bytes());
+
+                Some(full_tag)
+            },
+            _ => None,
+        }
+    }
+
     /// 创建 ScriptData 标签(元数据)
     fn create_script_tag(&self) -> Vec<u8> {
         // 简化版元数据
@@ -487,15 +675,49 @@ impl FlvTranscoder {
         //   H.265 IDR(type=19) → H.264 byte 0x26 → type=6 (SEI)
         // 因此旧的 "all Unknown" 检测条件会漏检，改用专用检测函数。
         if crate::video::h265_nalu::is_h265_bitstream(frame_data) {
-            let mut warned = self.h265_warned.lock().await;
-            if !*warned {
-                *warned = true;
-                warn!(
-                    "[FLV] ⚠️ Detected H.265/HEVC stream (is_h265_bitstream=true). \
-                    FLV SequenceHeader only builds AVCDecoderConfigurationRecord (H.264). \
-                    H.265 requires Enhanced RTMP HEVCSequenceHeader — video will show vW:0x0 (no decode). \
-                    Possible fix: configure terminal to output H.264 instead of H.265."
-                );
+            // 更新当前 codec 为 H.265
+            *self.video_codec.lock().await = VideoCodec::H265;
+
+            // 解析 H.265 NALU，缓存 VPS/SPS/PPS（仅 RBSP，不含 NAL 头）
+            let nalus = crate::video::h265_nalu::parse_h265_nalu_units(frame_data);
+            for nalu in &nalus {
+                match nalu.nalu_type {
+                    crate::video::h265_nalu::H265NaluType::VpsNut => {
+                        let mut vps = self.vps_cache.lock().await;
+                        if vps.is_none() {
+                            let rbsp = extract_h265_rbsp(frame_data, nalu);
+                            if !rbsp.is_empty() {
+                                *vps = Some(rbsp.to_vec());
+                                debug!("[FLV] Cached H.265 VPS ({} bytes)", rbsp.len());
+                            }
+                        }
+                    },
+                    crate::video::h265_nalu::H265NaluType::SpsNut => {
+                        let mut sps = self.sps_cache.lock().await;
+                        if sps.is_none() {
+                            let rbsp = extract_h265_rbsp(frame_data, nalu);
+                            if !rbsp.is_empty() {
+                                *sps = Some(rbsp.to_vec());
+                                debug!(
+                                    "[FLV] Cached H.265 SPS ({} bytes, profile={:02X})",
+                                    rbsp.len(),
+                                    rbsp.get(0).copied().unwrap_or(0)
+                                );
+                            }
+                        }
+                    },
+                    crate::video::h265_nalu::H265NaluType::PpsNut => {
+                        let mut pps = self.pps_cache.lock().await;
+                        if pps.is_none() {
+                            let rbsp = extract_h265_rbsp(frame_data, nalu);
+                            if !rbsp.is_empty() {
+                                *pps = Some(rbsp.to_vec());
+                                debug!("[FLV] Cached H.265 PPS ({} bytes)", rbsp.len());
+                            }
+                        }
+                    },
+                    _ => {},
+                }
             }
             return; // H.265 流不缓存 H.264 SPS/PPS
         }
@@ -538,29 +760,100 @@ impl FlvTranscoder {
     ///   TagHeader(11B): [TagType=8(1)][DataSize(3)][Timestamp(3)][TimestampExt(1)][StreamID(3)]
     ///   TagBody: [SoundFormat+Rate+Size+Type(1)] [AACPacketType(1,仅AAC)] [AudioData]
     ///   PreviousTagSize(4B)
-    async fn build_audio_tag(&self, frame: &VideoFrame) -> Result<Vec<u8>, TranscodeError> {
+    ///
+    /// AAC: 首次发送 AudioSpecificConfig (AACPacketType=0)，后续发送 Raw AAC 帧 (AACPacketType=1)
+    /// G.711: SoundFormat=7, 0x72 (8kHz/16bit/Mono)
+    async fn build_audio_tag(
+        &self,
+        frame: &VideoFrame,
+        is_aac: bool,
+    ) -> Result<Vec<u8>, TranscodeError> {
         let timestamp = (frame.timestamp & 0xFFFFFFFF) as u32;
 
-        // FLV AudioTag body: SoundFormat(4bit) + SamplingRate(2bit) + SampleSize(1bit) + Channels(1bit)
-        // G.711 A-law: SoundFormat=7, 8kHz/16bit/Mono = 0x72 (JT1078 音频默认格式)
-        let sound_header: u8 = 0x72; // 0111 0010: G711A, 8kHz, 16bit, Mono
+        if is_aac {
+            let mut output = Vec::new();
+            // 首次发送 AudioSpecificConfig (AACPacketType=0)
+            let need_seq = {
+                let mut sent = self.aac_seq_sent.lock().await;
+                let was_sent = *sent;
+                *sent = true;
+                !was_sent
+            };
+            if need_seq {
+                let asc_tag = self.build_aac_sequence_tag(timestamp);
+                output.extend_from_slice(&asc_tag);
+            }
+            // 发送 Raw AAC 帧 (AACPacketType=1)
+            let raw_tag = self.build_aac_raw_tag(&frame.data, timestamp);
+            output.extend_from_slice(&raw_tag);
 
-        let data_size = 1 + frame.data.len() as u32; // sound_header + audio_data
+            debug!(
+                "[FLV] Built AAC AudioTag: {}B data, ts={}",
+                frame.data.len(),
+                timestamp
+            );
+            Ok(output)
+        } else {
+            // G.711 A-law: SoundFormat=7, 8kHz/16bit/Mono = 0x72 (JT1078 音频默认格式)
+            let sound_header: u8 = 0x72; // 0111 0010: G711A, 8kHz, 16bit, Mono
+
+            let data_size = 1 + frame.data.len() as u32; // sound_header + audio_data
+            let tag_header = FlvTagHeader::new(FlvTagType::Audio, timestamp, data_size);
+
+            let mut flv_tag = tag_header.encode();
+            flv_tag.push(sound_header);
+            flv_tag.extend_from_slice(&frame.data);
+
+            // Previous tag size
+            flv_tag.extend_from_slice(&(flv_tag.len() as u32).to_be_bytes());
+
+            debug!(
+                "[FLV] Built G711 AudioTag: {}B data, ts={}",
+                frame.data.len(),
+                timestamp
+            );
+            Ok(flv_tag)
+        }
+    }
+
+    /// 构建 AAC AudioSpecificConfig 标签 (AACPacketType=0)
+    ///
+    /// SoundFormat=10(AAC), SoundRate=3(44kHz), SoundSize=1(16bit), SoundType=1(stereo) = 0xAF
+    /// AudioSpecificConfig: AAC-LC(objectType=2), 44100Hz(index=4), stereo(channel=2)
+    ///   Byte 0: (audioObjectType << 3) | (samplingFreqIndex >> 1) = (2<<3)|(4>>1) = 0x12
+    ///   Byte 1: ((samplingFreqIndex & 1) << 7) | (channelConfig << 3) = 0 | (2<<3) = 0x10
+    fn build_aac_sequence_tag(&self, timestamp: u32) -> Vec<u8> {
+        let sound_header: u8 = 0xAF; // AAC, 44kHz, 16bit, stereo
+        let asc: [u8; 2] = [0x12, 0x10]; // AudioSpecificConfig
+
+        let data_size = 1 + 1 + asc.len() as u32; // sound_header + AACPacketType + ASC
         let tag_header = FlvTagHeader::new(FlvTagType::Audio, timestamp, data_size);
 
         let mut flv_tag = tag_header.encode();
         flv_tag.push(sound_header);
-        flv_tag.extend_from_slice(&frame.data);
+        flv_tag.push(0x00); // AACPacketType=0 (AudioSpecificConfig)
+        flv_tag.extend_from_slice(&asc);
 
         // Previous tag size
         flv_tag.extend_from_slice(&(flv_tag.len() as u32).to_be_bytes());
+        flv_tag
+    }
 
-        debug!(
-            "[FLV] Built AudioTag: {}B data, ts={}",
-            frame.data.len(),
-            timestamp
-        );
-        Ok(flv_tag)
+    /// 构建 AAC Raw 帧标签 (AACPacketType=1)
+    fn build_aac_raw_tag(&self, aac_data: &[u8], timestamp: u32) -> Vec<u8> {
+        let sound_header: u8 = 0xAF; // AAC, 44kHz, 16bit, stereo
+
+        let data_size = 1 + 1 + aac_data.len() as u32; // sound_header + AACPacketType + data
+        let tag_header = FlvTagHeader::new(FlvTagType::Audio, timestamp, data_size);
+
+        let mut flv_tag = tag_header.encode();
+        flv_tag.push(sound_header);
+        flv_tag.push(0x01); // AACPacketType=1 (Raw AAC frame)
+        flv_tag.extend_from_slice(aac_data);
+
+        // Previous tag size
+        flv_tag.extend_from_slice(&(flv_tag.len() as u32).to_be_bytes());
+        flv_tag
     }
 
     /// 将视频帧转换为 FLV 标签（v3.1: 修复 data_size 计算 + 移除 buffer_pool 竞争）
@@ -573,14 +866,18 @@ impl FlvTranscoder {
     /// 关键: FLV 使用 length-prefixed NALU (4B size + NALU), 而非 Annex-B 起始码 (00 00 00 01)。
     /// 我们必须把输入中的 Annex-B 起始码转换为 length-prefixed 格式。
     async fn convert_frame_to_flv(&self, frame: VideoFrame) -> Result<Vec<u8>, TranscodeError> {
-        let config = self.config.read().await;
+        // 提前提取音频 codec 信息并释放读锁
+        let is_aac = {
+            let config = self.config.read().await;
+            matches!(config.audio_codec, Some(AudioCodec::Aac))
+        };
         let frame_type = match frame.frame_type {
             VideoFrameType::IFrame => FlvVideoFrameType::Key,
             VideoFrameType::PFrame => FlvVideoFrameType::Inter,
             VideoFrameType::BFrame => FlvVideoFrameType::DisposableInter,
             VideoFrameType::AudioFrame => {
                 // [P0 激活] 音频帧 → FLV AudioTag (FlvTagType::Audio = 8)
-                return self.build_audio_tag(&frame).await;
+                return self.build_audio_tag(&frame, is_aac).await;
             },
             VideoFrameType::Transparent => {
                 return Err(TranscodeError::Internal(
@@ -595,18 +892,14 @@ impl FlvTranscoder {
         // [P0修复] 所有视频帧都尝试缓存 SPS/PPS
         // 部分终端将 SPS/PPS 作为独立帧发送（被分类为 PFrame/Unknown），
         // 若仅在 I 帧缓存，会导致 SPS/PPS 永远为空 → AVC SequenceHeader 无法构建 → 黑屏
+        // [H.265] cache_parameter_sets 会检测 H.265 并更新 self.video_codec
         self.cache_parameter_sets(&frame.data).await;
 
-        let codec = match config.video_codec {
-            crate::video::VideoCodec::H264 => FlvVideoCodec::H264,
-            crate::video::VideoCodec::H265 => FlvVideoCodec::H265,
-            _ => {
-                warn!(
-                    "Unsupported video codec: {:?}, falling back to H264",
-                    config.video_codec
-                );
-                FlvVideoCodec::H264
-            },
+        // 使用检测到的视频 codec（H.265 检测后自动切换）
+        let detected_codec = *self.video_codec.lock().await;
+        let codec = match detected_codec {
+            VideoCodec::H265 => FlvVideoCodec::H265,
+            _ => FlvVideoCodec::H264,
         };
 
         // P2: 保留原始时间戳，仅当非单调时做最小修正（+1ms），避免固定 40ms 漂移累积
@@ -628,30 +921,60 @@ impl FlvTranscoder {
         // ===== 关键修复: Annex-B → length-prefixed =====
         // 输入 frame.data 通常是 Annex-B 格式 (带 00 00 00 01 起始码)，
         // FLV 规范要求 length-prefixed 格式 (4B 大端长度 + NALU 数据)。
-        let avc_nalu_payload = annex_b_to_length_prefixed(&frame.data);
+        if detected_codec == VideoCodec::H265 {
+            // H.265 Enhanced RTMP: VideoTag body 使用 FourCC 'hvc1' 格式
+            //   video_info(1B): FrameType(4bit) + PacketType(4bit, CodedFrames=1)
+            //   FourCC(4B): 'hvc1'
+            //   CompositionTime(3B) + length-prefixed NALUs
+            let hevc_nalu_payload = annex_b_to_length_prefixed_h265(&frame.data);
 
-        // 避免 buffer_pool 竞争导致的 double-free/corruption — 直接分配新缓冲区
-        let mut codec_data = Vec::with_capacity(5 + avc_nalu_payload.len());
-        codec_data.push(AvcPacketType::Nalu as u8); // 1B: AvcPacketType
-        codec_data.extend_from_slice(&[0u8, 0u8, 0u8]); // 3B: CompositionTime = 0
-        codec_data.extend_from_slice(&avc_nalu_payload);
+            let mut codec_data = Vec::with_capacity(4 + 3 + hevc_nalu_payload.len());
+            codec_data.extend_from_slice(b"hvc1"); // 4B: FourCC
+            codec_data.extend_from_slice(&[0u8, 0u8, 0u8]); // 3B: CompositionTime = 0
+            codec_data.extend_from_slice(&hevc_nalu_payload);
 
-        // ===== 关键修复: data_size 必须等于实际写入的字节数 =====
-        // Tag DataSize = 1B(video info) + 1B(AvcPacketType) + 3B(CompositionTime) + NALU payload
-        let tag_data_size: u32 = 1 + codec_data.len() as u32;
+            // Tag DataSize = 1B(video info) + codec_data(FourCC + CompositionTime + NALU payload)
+            let tag_data_size: u32 = 1 + codec_data.len() as u32;
 
-        let tag_header = build_video_tag_header(tag_data_size, timestamp, frame_type, codec);
+            let tag_header = build_video_tag_header(tag_data_size, timestamp, frame_type, codec);
 
-        let mut flv_tag = tag_header;
-        // VideoTag 真正的数据区: video_info + avc packet
-        let video_info_byte: u8 = ((frame_type as u8) << 4) | (codec as u8);
-        flv_tag.push(video_info_byte);
-        flv_tag.extend_from_slice(&codec_data);
+            let mut flv_tag = tag_header;
+            // video_info: FrameType + PacketType=1(CodedFrames)
+            let video_info_byte: u8 = ((frame_type as u8) << 4) | 1;
+            flv_tag.push(video_info_byte);
+            flv_tag.extend_from_slice(&codec_data);
 
-        // Previous tag size
-        flv_tag.extend_from_slice(&(flv_tag.len() as u32).to_be_bytes());
+            // Previous tag size
+            flv_tag.extend_from_slice(&(flv_tag.len() as u32).to_be_bytes());
 
-        Ok(flv_tag)
+            Ok(flv_tag)
+        } else {
+            // H.264: AVC VideoTag (FrameType + CodecID + AvcPacketType + CompositionTime + NALUs)
+            let avc_nalu_payload = annex_b_to_length_prefixed(&frame.data);
+
+            // 避免 buffer_pool 竞争导致的 double-free/corruption — 直接分配新缓冲区
+            let mut codec_data = Vec::with_capacity(5 + avc_nalu_payload.len());
+            codec_data.push(AvcPacketType::Nalu as u8); // 1B: AvcPacketType
+            codec_data.extend_from_slice(&[0u8, 0u8, 0u8]); // 3B: CompositionTime = 0
+            codec_data.extend_from_slice(&avc_nalu_payload);
+
+            // ===== 关键修复: data_size 必须等于实际写入的字节数 =====
+            // Tag DataSize = 1B(video info) + 1B(AvcPacketType) + 3B(CompositionTime) + NALU payload
+            let tag_data_size: u32 = 1 + codec_data.len() as u32;
+
+            let tag_header = build_video_tag_header(tag_data_size, timestamp, frame_type, codec);
+
+            let mut flv_tag = tag_header;
+            // VideoTag 真正的数据区: video_info + avc packet
+            let video_info_byte: u8 = ((frame_type as u8) << 4) | (codec as u8);
+            flv_tag.push(video_info_byte);
+            flv_tag.extend_from_slice(&codec_data);
+
+            // Previous tag size
+            flv_tag.extend_from_slice(&(flv_tag.len() as u32).to_be_bytes());
+
+            Ok(flv_tag)
+        }
     }
 
     /// 完整的 FLV 批量帧处理管线（v3.5: 简化初始化逻辑，确保 AVC SequenceHeader 优先发送）
@@ -697,21 +1020,28 @@ impl FlvTranscoder {
 
             let is_keyframe = frame.frame_type == VideoFrameType::IFrame;
 
-            // v3.5 fix: 确保 AVC SequenceHeader 在任何 VideoTag 之前发送
-            // subscribe() 已发送 FLV Header + ScriptTag，这里只负责 AVC SequenceHeader + VideoTag
-            let need_avc_seq = {
+            // v3.5 fix: 确保 SequenceHeader 在任何 VideoTag 之前发送
+            // subscribe() 已发送 FLV Header + ScriptTag，这里只负责 SequenceHeader + VideoTag
+            // [H.265] 根据检测到的 codec 选择 AVC 或 HEVC SequenceHeader
+            let need_seq = {
                 let sent = self.avc_seq_sent.lock().await;
                 !*sent
             };
 
-            if need_avc_seq || is_keyframe {
-                // 尝试构建并发送 AVC SequenceHeader
-                if let Some(avc_tag) = self.build_avc_sequence_header_tag().await {
+            if need_seq || is_keyframe {
+                let detected_codec = *self.video_codec.lock().await;
+                let seq_tag = if detected_codec == VideoCodec::H265 {
+                    self.build_hevc_sequence_header_tag().await
+                } else {
+                    self.build_avc_sequence_header_tag().await
+                };
+
+                if let Some(tag_data) = seq_tag {
                     if let Some(tx) = self.output_tx.lock().await.as_ref() {
                         let _ = tx
                             .send(StreamOutput::from_bytes(
                                 StreamType::HttpFlv,
-                                Bytes::from(avc_tag),
+                                Bytes::from(tag_data),
                                 frame.timestamp,
                                 true,
                             ))
@@ -719,16 +1049,17 @@ impl FlvTranscoder {
                     }
                     let mut sent = self.avc_seq_sent.lock().await;
                     *sent = true;
-                    if need_avc_seq {
+                    if need_seq {
                         info!(
-                            "[FLV-v3.5] AVC SequenceHeader sent (first time, decoder initialized)"
+                            "[FLV-v3.5] SequenceHeader sent (first time, decoder initialized, codec={:?})",
+                            detected_codec
                         );
                     } else {
-                        debug!("[FLV-v3.5] Keyframe: re-sent AVC SequenceHeader");
+                        debug!("[FLV-v3.5] Keyframe: re-sent SequenceHeader");
                     }
-                } else if need_avc_seq {
+                } else if need_seq {
                     // SPS/PPS 尚未缓存，跳过此帧（解码器无法初始化）
-                    warn!("[FLV-v3.5] AVC SequenceHeader not ready (SPS/PPS not cached), skipping frame");
+                    warn!("[FLV-v3.5] SequenceHeader not ready (SPS/PPS not cached), skipping frame");
                     continue;
                 }
             }

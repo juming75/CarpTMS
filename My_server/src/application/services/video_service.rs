@@ -1582,12 +1582,18 @@ pub async fn play_video_stream(
     let actual_stream_id = if send_success {
         info!("[VIDEO-PLAY] 0x9101 sent, waiting for terminal to push stream...");
         let wait_start = std::time::Instant::now();
-        let wait_timeout = std::time::Duration::from_secs(8);
+        let wait_timeout = std::time::Duration::from_secs(15);
         let mut found_stream = None;
 
-        // 轮询等待，最多 8 秒（慢终端可能需要更长时间建立连接）
+        // 自适应轮询：前5秒快速轮询(200ms)，后续慢速轮询(1s)
+        // 慢终端初始化摄像头+编码器可能需要 5-10 秒，15 秒超时覆盖大多数场景
         while wait_start.elapsed() < wait_timeout {
-            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+            let poll_interval = if wait_start.elapsed() < std::time::Duration::from_secs(5) {
+                std::time::Duration::from_millis(200)
+            } else {
+                std::time::Duration::from_secs(1)
+            };
+            tokio::time::sleep(poll_interval).await;
 
             let hub = crate::video::media_hub::MediaHub::global();
             let active_streams = hub.list_active_streams().await;
@@ -1637,7 +1643,7 @@ pub async fn play_video_stream(
             },
             None => {
                 warn!(
-                    "[VIDEO-PLAY] No active stream found after 8s, using requested stream_id: {}",
+                    "[VIDEO-PLAY] No active stream found after 15s, using requested stream_id: {}",
                     stream_id
                 );
                 stream_id.clone()

@@ -1,4 +1,5 @@
 import { H264MsePlayer } from './h264Decoder'
+import { AacDecoder } from './aacDecoder'
 import { G711Decoder, G711Type } from './g711Decoder'
 import { WebCodecsPlayer } from './webCodecsPlayer'
 import { vlog, vwarn } from './videoDebug'
@@ -15,6 +16,9 @@ export interface AudioMeta {
   codec: string
   sampleRate: number
 }
+
+/** 视频编码类型（决定 NALU 解析与解码器配置路径） */
+export type VideoCodec = 'H264' | 'H265'
 
 /**
  * 对外暴露的播放器句柄（结构化类型）。
@@ -33,6 +37,8 @@ export interface VideoPlayerHandle {
   getAudioEnabled(): boolean
   setVolume(volume: number): void
   getVolume(): number
+  /** 设置视频编码类型（需在 start() 之前调用） */
+  setVideoCodec(codec: VideoCodec): void
 }
 
 /**
@@ -99,8 +105,15 @@ export class H264CanvasPlayer {
   private fellBackToMse = false
   private videoEl: HTMLVideoElement | null = null
   private audioDecoder: G711Decoder | null = null
+  /** AAC 音频解码器（与 G711Decoder 互斥使用，按 audioMeta.codec 选择） */
+  private aacDecoder: AacDecoder | null = null
+  /** AAC 解码器共享的 AudioContext / GainNode（懒初始化） */
+  private aacAudioContext: AudioContext | null = null
+  private aacGainNode: GainNode | null = null
   private audioEnabled = false
   private audioVolume = 1.0
+  /** 视频编码类型：H.264（默认）或 H.265；start() 前由上层设置 */
+  private videoCodec: 'H264' | 'H265' = 'H264'
   // 缓存canvas尺寸，避免每帧设置width/height导致清空画布（花屏原因）
   private cachedWidth = 0
   private cachedHeight = 0
@@ -133,6 +146,11 @@ export class H264CanvasPlayer {
     }
   }
 
+  /** 设置视频编码类型（需在 start() 之前调用，决定 NALU 解析与解码器配置） */
+  setVideoCodec(codec: 'H264' | 'H265') {
+    this.videoCodec = codec
+  }
+
   start() {
     this.active = true
 
@@ -152,17 +170,22 @@ export class H264CanvasPlayer {
     this.animId = requestAnimationFrame(() => this.render())
   }
 
-  /** WebCodecs 主路径：NALU → AVCC → VideoDecoder 硬解 → canvas 直绘（无 video 元素/DOM 叠加） */
+  /** WebCodecs 主路径：NALU → AVCC/HVCC → VideoDecoder 硬解 → canvas 直绘（无 video 元素/DOM 叠加） */
   private startWebCodecs() {
     this.engine = 'webcodecs'
     this.wcPlayer = new WebCodecsPlayer(this.canvas)
+    // 传递视频编码类型，决定 NALU 解析与 description 构建（avcC/hvcC）
+    this.wcPlayer.setVideoCodec(this.videoCodec)
     this.wcPlayer.onFrame = (type: string) => this.trackFrame(type)
     this.wcPlayer.onFatal = (reason: string) => {
       console.warn(`[VIDEO] WebCodecs 解码持续失败(${reason})，回退 MSE 路径`)
       this.fallbackToMse()
     }
     this.wcPlayer.start()
-    vlog('Engine: WebCodecs (low-latency primary), stream=', this.streamId)
+    vlog(
+      `Engine: WebCodecs (low-latency primary), codec=${this.videoCodec}, stream=`,
+      this.streamId,
+    )
   }
 
   /** 运行时回退：fellBackToMse 防止循环回退 */
@@ -256,6 +279,8 @@ export class H264CanvasPlayer {
     }
 
     this.msePlayer = new H264MsePlayer(v)
+    // 传递视频编码类型，决定 fMP4 init segment（avc1+avcC 或 hvc1+hvcC）
+    this.msePlayer.setVideoCodec(this.videoCodec)
     this.msePlayer.onFrame = (type: string) => this.trackFrame(type)
     this.msePlayer.start()
 
@@ -292,6 +317,15 @@ export class H264CanvasPlayer {
       this.audioDecoder.stop()
       this.audioDecoder = null
     }
+    // 清理 AAC 解码器及其 AudioContext
+    this.aacDecoder = null
+    if (this.aacAudioContext) {
+      try {
+        this.aacAudioContext.close()
+      } catch {}
+      this.aacAudioContext = null
+      this.aacGainNode = null
+    }
   }
 
   onFrameMeta(meta: FrameMeta) {
@@ -299,17 +333,54 @@ export class H264CanvasPlayer {
   }
 
   onAudioMeta(meta: AudioMeta) {
-    if (this.audioDecoder && meta.codec.toLowerCase().includes('g711')) {
-      const type = meta.codec.toLowerCase().includes('a') ? G711Type.ALAW : G711Type.MULAW
+    const codecLower = meta.codec.toLowerCase()
+    if (codecLower.includes('g711')) {
+      // G.711 路径：切换 G711Decoder 类型
+      const type = codecLower.includes('a') ? G711Type.ALAW : G711Type.MULAW
       this.audioDecoder = new G711Decoder(type, meta.sampleRate || 8000, 1)
       this.audioDecoder.setVolume(this.audioVolume)
+      // 切换到 G.711 时清理 AAC 解码器
+      this.aacDecoder = null
+    } else if (codecLower.includes('aac')) {
+      // AAC 路径：懒初始化 AacDecoder（共享 AudioContext）
+      this.initAacDecoder()
+    }
+  }
+
+  /** 懒初始化 AAC 解码器（AudioContext + GainNode + AacDecoder） */
+  private initAacDecoder() {
+    if (this.aacDecoder) return
+    try {
+      const Ctor =
+        window.AudioContext ||
+        (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+      if (!Ctor) return
+      this.aacAudioContext = new Ctor()
+      this.aacGainNode = this.aacAudioContext.createGain()
+      this.aacGainNode.connect(this.aacAudioContext.destination)
+      this.aacGainNode.gain.value = this.audioEnabled ? this.audioVolume : 0
+      this.aacDecoder = new AacDecoder(this.aacAudioContext, this.aacGainNode)
+    } catch (e) {
+      console.warn('[AUDIO] AAC decoder init failed:', e)
     }
   }
 
   onAudioData(data: ArrayBuffer, pts?: number) {
-    if (this.audioEnabled && this.audioDecoder) {
+    if (!this.audioEnabled) return
+    // AAC 路径：decodeAudioData 异步解码 + 立即播放
+    if (this.aacDecoder) {
+      // 复制一份避免 decodeAudioData 转移所有权后影响调用方
+      const buf = data.slice(0)
+      this.aacDecoder.decode(buf).then((audioBuffer) => {
+        if (audioBuffer && this.aacDecoder) {
+          this.aacDecoder.play(audioBuffer, pts ?? 0)
+        }
+      })
+      return
+    }
+    // G.711 路径：传入 PTS 给 jitter buffer（若未提供则退化为立即播放）
+    if (this.audioDecoder) {
       const uint8Data = new Uint8Array(data)
-      // 传入 PTS 给 jitter buffer（若未提供则退化为立即播放）
       this.audioDecoder.feed(uint8Data, pts)
     }
   }
@@ -322,6 +393,9 @@ export class H264CanvasPlayer {
       } else {
         this.audioDecoder.setVolume(0)
       }
+    }
+    if (this.aacGainNode) {
+      this.aacGainNode.gain.value = enabled ? this.audioVolume : 0
     }
   }
 
@@ -411,13 +485,14 @@ export class H264CanvasPlayer {
     this.ctx.textAlign = 'left'
 
     let detail: string
+    const codecTag = this.videoCodec === 'H265' ? ' H265' : ''
     if (this.engine === 'webcodecs') {
       const s = this.wcPlayer?.stats
-      detail = `WC q:${s?.decodeQueue ?? 0} ${s?.codec || '-'}`
+      detail = `WC${codecTag} q:${s?.decodeQueue ?? 0} ${s?.codec || '-'}`
     } else {
       const vw = this.videoEl?.videoWidth || 0
       const vh = this.videoEl?.videoHeight || 0
-      detail = `MSE vW:${vw}x${vh}`
+      detail = `MSE${codecTag} vW:${vw}x${vh}`
     }
     this.ctx.fillText(`F:${this.frameCount} FPS:${this.fps} ${detail} src:${ft}`, 6, h - 8)
   }

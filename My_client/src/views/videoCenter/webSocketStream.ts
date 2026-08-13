@@ -9,7 +9,12 @@
  */
 import { nextTick, type Ref } from 'vue'
 import { logger } from '@/utils/logger'
-import { type FrameMeta, type VideoPlayerHandle, type H264DecoderPool } from '@/utils/h264Player'
+import {
+  type FrameMeta,
+  type VideoPlayerHandle,
+  type H264DecoderPool,
+  type VideoCodec,
+} from '@/utils/h264Player'
 import { vlog, vwarn } from '@/utils/videoDebug'
 import type { VideoSlot } from './videoStreamHelper'
 
@@ -22,10 +27,12 @@ export interface ConnectWebSocketOptions {
   canvasRefs: Ref<Map<number, HTMLCanvasElement>>
   /** 解码器池：按 stream_id 隔离，同一 stream 复用同一播放器实例 */
   decoderPool: H264DecoderPool
+  /** 视频编码类型：H264 或 H265，需在 start() 前传递给播放器 */
+  videoCodec?: VideoCodec
 }
 
 export function connectWebSocketStream(options: ConnectWebSocketOptions): void {
-  const { slot, cellIndex, url, streamId, canvasRefs, decoderPool } = options
+  const { slot, cellIndex, url, streamId, canvasRefs, decoderPool, videoCodec } = options
   vlog('[VIDEO DEBUG] connectWebSocket called', { url, streamId, cellIndex })
 
   if (slot.ws) {
@@ -51,6 +58,8 @@ export function connectWebSocketStream(options: ConnectWebSocketOptions): void {
 
       if (canvas) {
         player = decoderPool.getOrCreate(streamId, canvas)
+        // 在 start() 前设置视频编码类型，决定 NALU 解析与解码器配置（avcC/hvcC）
+        if (videoCodec) player.setVideoCodec(videoCodec)
         player.start()
         playerInitialized = true
         vlog('[VIDEO DEBUG] Canvas player started for stream:', streamId, 'cellIndex:', cellIndex)
@@ -152,6 +161,7 @@ export function connectWebSocketStream(options: ConnectWebSocketOptions): void {
                     streamId,
                     fallbackCanvases[cellIndex] as HTMLCanvasElement,
                   )
+                  if (videoCodec) player.setVideoCodec(videoCodec)
                   player.start()
                   playerInitialized = true
                   // Flush buffered frames

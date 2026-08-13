@@ -5,14 +5,14 @@ use crate::video::transcoders::{
     mod_base::{FrameBufferPool, TranscodeError, TranscoderStatus},
     StreamOutput, StreamTranscoder, TranscodeConfig,
 };
-use crate::video::{StreamType, VideoFrame, VideoFrameType};
+use crate::video::{AudioCodec, StreamType, VideoCodec, VideoFrame, VideoFrameType};
 use async_trait::async_trait;
 use bytes::{BufMut, Bytes, BytesMut};
 use std::collections::VecDeque;
 use std::sync::Arc;
 use tokio::sync::{mpsc, Mutex, RwLock};
 use tokio::task::JoinHandle;
-use tracing::{debug, error, info, warn};
+use tracing::{debug, error, info};
 // chrono::Utc 未使用,移除导入
 
 /// TS 分片信息
@@ -171,15 +171,32 @@ struct TsAdapter {
     pmt: Vec<u8>,
     /// 自增计数器
     continuity_counter: u8,
+    /// [H.265/AV1] 当前视频编码格式（用于决定 PMT video stream_type）
+    video_codec: VideoCodec,
+    /// [AAC] 当前音频编码格式（用于决定 PMT audio stream_type）
+    audio_codec: Option<AudioCodec>,
 }
 
 impl TsAdapter {
     /// 创建新的 TS 适配器
     fn new() -> Self {
+        let video_codec = VideoCodec::H264;
+        let audio_codec: Option<AudioCodec> = None;
         Self {
             pat: Self::create_pat(),
-            pmt: Self::create_pmt(),
+            pmt: Self::create_pmt(video_codec, audio_codec),
             continuity_counter: 0,
+            video_codec,
+            audio_codec,
+        }
+    }
+
+    /// 当 codec 发生变化时重建 PMT 缓存
+    fn update_codecs(&mut self, video_codec: VideoCodec, audio_codec: Option<AudioCodec>) {
+        if self.video_codec != video_codec || self.audio_codec != audio_codec {
+            self.video_codec = video_codec;
+            self.audio_codec = audio_codec;
+            self.pmt = Self::create_pmt(video_codec, audio_codec);
         }
     }
 
@@ -228,8 +245,19 @@ impl TsAdapter {
         pat
     }
 
-    /// 创建 PMT 表（包含G.711音频流）
-    fn create_pmt() -> Vec<u8> {
+    /// 创建 PMT 表（根据视频/音频 codec 选择 stream_type）
+    fn create_pmt(video_codec: VideoCodec, audio_codec: Option<AudioCodec>) -> Vec<u8> {
+        // 视频 stream_type: H.264=0x1B, H.265=0x24
+        let video_stream_type: u8 = match video_codec {
+            VideoCodec::H265 => 0x24, // HEVC
+            _ => 0x1B,                // H.264 (AVC)
+        };
+        // 音频 stream_type: AAC=0x0F, G.711=0x03
+        let audio_stream_type: u8 = match audio_codec {
+            Some(AudioCodec::Aac) => 0x0F, // AAC ADTS
+            _ => 0x03,                      // G.711 A-law
+        };
+
         let mut pmt = Vec::new();
         pmt.extend_from_slice(&[0x47]); // sync byte
 
@@ -260,11 +288,11 @@ impl TsAdapter {
         // program_info_length = 0
         pmt.extend_from_slice(&[0xF0, 0x00]);
 
-        // 视频流: stream_type = 0x1B (H.264), reserved + elementary_PID = 0x0101
-        pmt.extend_from_slice(&[0x1B, 0xE1, 0x01, 0xF0]);
+        // 视频流: stream_type 按 codec 选择, reserved + elementary_PID = 0x0101
+        pmt.extend_from_slice(&[video_stream_type, 0xE1, 0x01, 0xF0]);
 
-        // 音频流: stream_type = 0x03 (G.711 A-law), reserved + elementary_PID = 0x0102
-        pmt.extend_from_slice(&[0x03, 0xE1, 0x02, 0xF0]);
+        // 音频流: stream_type 按 codec 选择, reserved + elementary_PID = 0x0102
+        pmt.extend_from_slice(&[audio_stream_type, 0xE1, 0x02, 0xF0]);
 
         // CRC32 (简化版)
         pmt.extend_from_slice(&[0x00, 0x00, 0x00, 0x00]);
@@ -354,6 +382,63 @@ impl Default for TsAdapter {
     }
 }
 
+/// 构建 AAC ADTS 头（7 字节，无 CRC）
+///
+/// 参数: `aac_frame_len` — 原始 AAC 帧数据长度（不含 ADTS 头）
+/// 返回: 7 字节 ADTS 头，frame_length = 7 + aac_frame_len
+///
+/// 默认参数: profile=AAC-LC(1), sampling_freq_index=4(44100Hz), channel_config=2(stereo)
+fn build_adts_header(aac_frame_len: usize) -> [u8; 7] {
+    let frame_length = (7 + aac_frame_len) as u16;
+    let profile: u8 = 1; // AAC-LC (audio_object_type - 1)
+    let freq_index: u8 = 4; // 44100 Hz
+    let channel_config: u8 = 2; // stereo
+
+    let mut header = [0u8; 7];
+    // Byte 0-1: syncword(0xFFF) + id(0) + layer(00) + protection_absent(1)
+    header[0] = 0xFF;
+    header[1] = 0xF1;
+    // Byte 2: profile(2) + sampling_freq_index(4) + private(1) + channel_config_high(1)
+    header[2] = ((profile & 0x3) << 6)
+        | ((freq_index & 0xF) << 2)
+        | (0 << 1)
+        | ((channel_config >> 2) & 0x1);
+    // Byte 3: channel_config_low(2) + original(0) + home(0) + copyright(0) + copyright_start(0) + frame_length_high(2)
+    header[3] = ((channel_config & 0x3) << 6) | (((frame_length >> 11) & 0x3) as u8);
+    // Byte 4: frame_length_mid(8)
+    header[4] = ((frame_length >> 3) & 0xFF) as u8;
+    // Byte 5: frame_length_low(3) + buffer_fullness_high(5, 0x1F)
+    header[5] = (((frame_length & 0x7) << 5) as u8) | 0x1F;
+    // Byte 6: buffer_fullness_low(6, 0x3F) + number_of_raw_data_blocks(2, 0x00)
+    header[6] = 0xFC;
+    header
+}
+
+/// 从 H.265 NALU 信息提取 RBSP 数据（去掉起始码和 2 字节 NAL 头）
+fn extract_h265_rbsp<'a>(
+    data: &'a [u8],
+    nalu: &'a crate::video::h265_nalu::H265NaluInfo,
+) -> &'a [u8] {
+    let start = nalu.offset;
+    let end = nalu.offset + nalu.len;
+    if end > data.len() || start + 6 > end {
+        return &[];
+    }
+    // 确定起始码长度 (3 或 4 字节)
+    let start_code_len = if start + 4 <= data.len() && data[start..start + 4] == [0, 0, 0, 1] {
+        4
+    } else if start + 3 <= data.len() && data[start..start + 3] == [0, 0, 1] {
+        3
+    } else {
+        return &[];
+    };
+    let rbsp_start = start + start_code_len + 2; // 跳过起始码 + 2 字节 NAL 头
+    if rbsp_start > end {
+        return &[];
+    }
+    &data[rbsp_start..end]
+}
+
 /// HLS 转换器
 pub struct HlsTranscoder {
     /// 转换器配置
@@ -384,8 +469,10 @@ pub struct HlsTranscoder {
     cached_sps: Arc<Mutex<Option<Bytes>>>,
     /// [P0修复] 缓存的 PPS 帧（所有帧都尝试缓存，不限 I 帧）
     cached_pps: Arc<Mutex<Option<Bytes>>>,
-    /// [H.265 检测] 是否已输出过 H.265 警告日志（避免刷屏）
-    h265_warned: Arc<Mutex<bool>>,
+    /// [H.265] 缓存的 VPS 帧
+    cached_vps: Arc<Mutex<Option<Bytes>>>,
+    /// [H.265/AV1] 当前视频编码格式
+    video_codec: Arc<Mutex<VideoCodec>>,
 }
 
 impl HlsTranscoder {
@@ -412,7 +499,8 @@ impl HlsTranscoder {
             segment_has_key_frame: Arc::new(Mutex::new(false)),
             cached_sps: Arc::new(Mutex::new(None)),
             cached_pps: Arc::new(Mutex::new(None)),
-            h265_warned: Arc::new(Mutex::new(false)),
+            cached_vps: Arc::new(Mutex::new(None)),
+            video_codec: Arc::new(Mutex::new(VideoCodec::H264)),
         }
     }
 
@@ -432,15 +520,48 @@ impl HlsTranscoder {
         //   H.265 IDR(type=19) → H.264 byte 0x26 → type=6 (SEI)
         // 因此旧的 "all Unknown" 检测条件会漏检，改用专用检测函数。
         if crate::video::h265_nalu::is_h265_bitstream(data) {
-            let mut warned = self.h265_warned.lock().await;
-            if !*warned {
-                *warned = true;
-                warn!(
-                    "[HLS] ⚠️ Detected H.265/HEVC stream (is_h265_bitstream=true). \
-                    Current HLS transcoder only supports H.264 — video will not play correctly. \
-                    H.265 support requires HEVC TS encapsulation (stream_type=0x24 in PMT). \
-                    Possible fix: configure terminal to output H.264 instead of H.265."
-                );
+            // 更新当前 codec 为 H.265
+            *self.video_codec.lock().await = VideoCodec::H265;
+
+            // 解析 H.265 NALU，缓存 VPS/SPS/PPS
+            let nalus = crate::video::h265_nalu::parse_h265_nalu_units(data);
+            for nalu in &nalus {
+                match nalu.nalu_type {
+                    crate::video::h265_nalu::H265NaluType::VpsNut => {
+                        // VPS — 缓存 RBSP
+                        let rbsp = extract_h265_rbsp(data, nalu);
+                        if !rbsp.is_empty() {
+                            let mut cached = self.cached_vps.lock().await;
+                            if cached.is_none() {
+                                info!("[HLS] Cached H.265 VPS NALU (RBSP {} bytes)", rbsp.len());
+                            }
+                            *cached = Some(Bytes::copy_from_slice(rbsp));
+                        }
+                    },
+                    crate::video::h265_nalu::H265NaluType::SpsNut => {
+                        // SPS — 缓存 RBSP
+                        let rbsp = extract_h265_rbsp(data, nalu);
+                        if !rbsp.is_empty() {
+                            let mut cached = self.cached_sps.lock().await;
+                            if cached.is_none() {
+                                info!("[HLS] Cached H.265 SPS NALU (RBSP {} bytes)", rbsp.len());
+                            }
+                            *cached = Some(Bytes::copy_from_slice(rbsp));
+                        }
+                    },
+                    crate::video::h265_nalu::H265NaluType::PpsNut => {
+                        // PPS — 缓存 RBSP
+                        let rbsp = extract_h265_rbsp(data, nalu);
+                        if !rbsp.is_empty() {
+                            let mut cached = self.cached_pps.lock().await;
+                            if cached.is_none() {
+                                info!("[HLS] Cached H.265 PPS NALU (RBSP {} bytes)", rbsp.len());
+                            }
+                            *cached = Some(Bytes::copy_from_slice(rbsp));
+                        }
+                    },
+                    _ => {},
+                }
             }
             return; // H.265 流不缓存 H.264 SPS/PPS
         }
@@ -491,6 +612,11 @@ impl HlsTranscoder {
         self.cached_pps.lock().await.clone()
     }
 
+    /// [H.265] 获取缓存的 VPS
+    async fn get_cached_vps(&self) -> Option<Bytes> {
+        self.cached_vps.lock().await.clone()
+    }
+
     /// 完成 TS 分片并添加到播放列表（v3.0: buffer_pool 零重分配 TS 复用）
     async fn finalize_segment(&self, timestamp: u64) -> Result<(), TranscodeError> {
         let mut video_buffer = self.video_segment_buffer.lock().await;
@@ -517,32 +643,73 @@ impl HlsTranscoder {
             //
             // 缓存的 SPS/PPS 是 RBSP 数据（已去掉起始码和 NAL 头字节），
             // 写入 TS 时需重建完整 NALU: 起始码 + NAL头 + RBSP
-            // SPS NAL 头 = 0x67 (forbidden=0, nal_ref_idc=3, type=7)
-            // PPS NAL 头 = 0x68 (forbidden=0, nal_ref_idc=3, type=8)
+            // H.264: SPS NAL 头 = 0x67 (forbidden=0, nal_ref_idc=3, type=7)
+            //        PPS NAL 头 = 0x68 (forbidden=0, nal_ref_idc=3, type=8)
+            // H.265: NAL 头为 2 字节, VPS=0x40 0x01, SPS=0x42 0x01, PPS=0x44 0x01
+            let video_codec = *self.video_codec.lock().await;
             let final_video_data = if has_key {
-                let sps = self.get_cached_sps().await;
-                let pps = self.get_cached_pps().await;
-                if sps.is_some() || pps.is_some() {
-                    // 额外容量: 每个参数集 +5 字节 (4B 起始码 + 1B NAL 头)
-                    let sps_extra = sps.as_ref().map_or(0, |s| s.len() + 5);
-                    let pps_extra = pps.as_ref().map_or(0, |p| p.len() + 5);
-                    let mut enriched = BytesMut::with_capacity(
-                        sps_extra + pps_extra + video_data.len()
-                    );
-                    if let Some(sps_rbsp) = &sps {
-                        // 起始码 + NAL头(0x67=SPS) + RBSP
-                        enriched.extend_from_slice(&[0x00, 0x00, 0x00, 0x01, 0x67]);
-                        enriched.extend_from_slice(sps_rbsp);
-                    }
-                    if let Some(pps_rbsp) = &pps {
-                        // 起始码 + NAL头(0x68=PPS) + RBSP
-                        enriched.extend_from_slice(&[0x00, 0x00, 0x00, 0x01, 0x68]);
-                        enriched.extend_from_slice(pps_rbsp);
-                    }
-                    enriched.extend_from_slice(&video_data);
-                    enriched.freeze()
-                } else {
-                    video_data
+                match video_codec {
+                    VideoCodec::H265 => {
+                        // H.265: 插入 VPS + SPS + PPS
+                        let vps = self.get_cached_vps().await;
+                        let sps = self.get_cached_sps().await;
+                        let pps = self.get_cached_pps().await;
+                        if vps.is_some() || sps.is_some() || pps.is_some() {
+                            // 额外容量: 每个参数集 +6 字节 (4B 起始码 + 2B NAL 头)
+                            let vps_extra = vps.as_ref().map_or(0, |v| v.len() + 6);
+                            let sps_extra = sps.as_ref().map_or(0, |s| s.len() + 6);
+                            let pps_extra = pps.as_ref().map_or(0, |p| p.len() + 6);
+                            let mut enriched = BytesMut::with_capacity(
+                                vps_extra + sps_extra + pps_extra + video_data.len(),
+                            );
+                            if let Some(vps_rbsp) = &vps {
+                                // 起始码 + NAL头(0x40 0x01=VPS) + RBSP
+                                enriched.extend_from_slice(&[0x00, 0x00, 0x00, 0x01, 0x40, 0x01]);
+                                enriched.extend_from_slice(vps_rbsp);
+                            }
+                            if let Some(sps_rbsp) = &sps {
+                                // 起始码 + NAL头(0x42 0x01=SPS) + RBSP
+                                enriched.extend_from_slice(&[0x00, 0x00, 0x00, 0x01, 0x42, 0x01]);
+                                enriched.extend_from_slice(sps_rbsp);
+                            }
+                            if let Some(pps_rbsp) = &pps {
+                                // 起始码 + NAL头(0x44 0x01=PPS) + RBSP
+                                enriched.extend_from_slice(&[0x00, 0x00, 0x00, 0x01, 0x44, 0x01]);
+                                enriched.extend_from_slice(pps_rbsp);
+                            }
+                            enriched.extend_from_slice(&video_data);
+                            enriched.freeze()
+                        } else {
+                            video_data
+                        }
+                    },
+                    _ => {
+                        // H.264: 插入 SPS + PPS
+                        let sps = self.get_cached_sps().await;
+                        let pps = self.get_cached_pps().await;
+                        if sps.is_some() || pps.is_some() {
+                            // 额外容量: 每个参数集 +5 字节 (4B 起始码 + 1B NAL 头)
+                            let sps_extra = sps.as_ref().map_or(0, |s| s.len() + 5);
+                            let pps_extra = pps.as_ref().map_or(0, |p| p.len() + 5);
+                            let mut enriched = BytesMut::with_capacity(
+                                sps_extra + pps_extra + video_data.len(),
+                            );
+                            if let Some(sps_rbsp) = &sps {
+                                // 起始码 + NAL头(0x67=SPS) + RBSP
+                                enriched.extend_from_slice(&[0x00, 0x00, 0x00, 0x01, 0x67]);
+                                enriched.extend_from_slice(sps_rbsp);
+                            }
+                            if let Some(pps_rbsp) = &pps {
+                                // 起始码 + NAL头(0x68=PPS) + RBSP
+                                enriched.extend_from_slice(&[0x00, 0x00, 0x00, 0x01, 0x68]);
+                                enriched.extend_from_slice(pps_rbsp);
+                            }
+                            enriched.extend_from_slice(&video_data);
+                            enriched.freeze()
+                        } else {
+                            video_data
+                        }
+                    },
                 }
             } else {
                 video_data
@@ -561,6 +728,9 @@ impl HlsTranscoder {
                 .unwrap_or_else(|| BytesMut::with_capacity(2 * 1024 * 1024));
             {
                 let mut ts_adapter = self.ts_adapter.lock().await;
+                // 更新 PMT codec（如果 codec 变化则重建 PMT 缓存）
+                let audio_codec = self.config.read().await.audio_codec;
+                ts_adapter.update_codecs(video_codec, audio_codec);
                 let audio_slice = if !audio_data.is_empty() {
                     Some(&audio_data)
                 } else {
@@ -694,8 +864,11 @@ impl HlsTranscoder {
         &self,
         frame: VideoFrame,
     ) -> Result<Vec<StreamOutput>, TranscodeError> {
-        let config = self.config.read().await;
-        let segment_duration_ms = config.hls_segment_duration as u64 * 1000;
+        // 提前提取配置值并释放读锁，避免 finalize_segment 中的 config 读锁重入
+        let (segment_duration_ms, audio_codec) = {
+            let config = self.config.read().await;
+            (config.hls_segment_duration as u64 * 1000, config.audio_codec)
+        };
         let max_video_segment_size = 10 * 1024 * 1024; // 10MB
         let max_audio_segment_size = 1 * 1024 * 1024; // 1MB
 
@@ -736,7 +909,13 @@ impl HlsTranscoder {
             }
         } else {
             // 音频帧处理
+            let is_aac = matches!(audio_codec, Some(AudioCodec::Aac));
             let mut audio_buffer = self.audio_segment_buffer.lock().await;
+            if is_aac {
+                // AAC: 在 TS 封装前添加 ADTS 头（7 字节），stream_type=0x0F
+                let adts = build_adts_header(frame.data.len());
+                audio_buffer.extend_from_slice(&adts);
+            }
             audio_buffer.extend_from_slice(&frame.data);
 
             // 检查音频分片大小

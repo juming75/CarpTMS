@@ -1,5 +1,5 @@
 /**
- * H264 AnnexB → MSE (Media Source Extensions) 解码播放器
+ * H264/H265 AnnexB → MSE (Media Source Extensions) 解码播放器
  *
  * 接收来自 JT1078 的原始 H264 AnnexB 码流（00 00 00 01 NAL 分隔），
  * 自动提取 SPS/PPS 构建 fMP4 初始化段，实时封装为 fMP4 片段，
@@ -10,11 +10,21 @@
  * - STAP-A 聚合包展开（类型24）
  * - 博实结终端裸 NALU 兼容
  * - 自动重连和错误恢复
+ * - H.265/HEVC 支持（VPS/SPS/PPS + hvcC + hvc1 box）
  *
  * 回退方案：如果 MSE 不可用（Safari 旧版），回退到 WebCodecs VideoDecoder。
  */
 
 import { isVideoDebug, vlog, vwarn } from './videoDebug'
+import {
+  H265NalType,
+  buildH265CodecString,
+  buildHvcC,
+  getH265NalType,
+  isH265KeyFrame,
+  parseH265NaluUnits,
+  stripStartCode as stripH265StartCode,
+} from './h265Parse'
 
 /** videoDebug 排障辅助：调试状态挂载在 window 上，仅调试开关开启时读写 */
 declare global {
@@ -189,6 +199,10 @@ export class H264MsePlayer {
   private updating = false
   private sps: Uint8Array | null = null
   private pps: Uint8Array | null = null
+  /** H.265 专用：VPS（H.264 无此参数集） */
+  private vps: Uint8Array | null = null
+  /** 当前视频编码：H.264（默认）或 H.265；决定 fMP4 init segment 与 NALU 解析方式 */
+  private videoCodec: 'H264' | 'H265' = 'H264'
   private initSegmentBuilt = false
   private pendingIdr: Uint8Array | null = null // 🔥 缓存首个关键帧，用于sourceopen延迟到达后重放
   private bufferedPFrames: Uint8Array[] = [] // 缓存SPS/PPS未就绪时到达的P帧，init segment就绪后重放
@@ -224,6 +238,17 @@ export class H264MsePlayer {
     this.videoEl = videoEl
   }
 
+  /** 设置视频编码类型（需在 feed() 之前调用） */
+  setVideoCodec(codec: 'H264' | 'H265') {
+    if (this.videoCodec === codec) return
+    this.videoCodec = codec
+    // 切换编码时重置参数集，避免旧参数集污染新流
+    this.sps = null
+    this.pps = null
+    this.vps = null
+    this.initSegmentBuilt = false
+  }
+
   /** 启动 MSE 管道 */
   start() {
     if (this.started) return
@@ -238,12 +263,16 @@ export class H264MsePlayer {
     this.mediaSource.addEventListener('sourceopen', () => {
       this._sourceOpenFired = true
       vlog('[MSE] MediaSource opened', {
+        codec: this.videoCodec,
+        hasVps: !!this.vps,
         hasSps: !!this.sps,
         hasPps: !!this.pps,
         hasPendingIdr: !!this.pendingIdr,
         initBuilt: this.initSegmentBuilt,
       })
-      if (this.sps && this.pps && this.mediaSource && this.mediaSource.readyState === 'open') {
+      const paramsReady =
+        this.sps && this.pps && (this.videoCodec === 'H265' ? !!this.vps : true)
+      if (paramsReady && this.mediaSource && this.mediaSource.readyState === 'open') {
         this.createSourceBuffer()
         // 如果 init segment 还没构建（数据先于 sourceopen 到达），立即构建
         if (!this.initSegmentBuilt && this.sourceBuffer) {
@@ -316,7 +345,9 @@ export class H264MsePlayer {
 
     // 🔥 保底：如果 sourceopen 事件丢失，3 秒后强制检查并初始化
     setTimeout(() => {
-      if (!this._sourceOpenFired && this.mediaSource && this.sps && this.pps) {
+      const paramsReady =
+        this.sps && this.pps && (this.videoCodec === 'H265' ? !!this.vps : true)
+      if (!this._sourceOpenFired && this.mediaSource && paramsReady) {
         console.warn('[MSE] 3s timeout: sourceopen never fired! Checking readyState...', {
           state: this.mediaSource.readyState,
         })
@@ -343,8 +374,9 @@ export class H264MsePlayer {
   private ensureMseReady(): void {
     // 已初始化完成，跳过
     if (this.sourceBuffer || this.initSegmentBuilt) return
-    // 前置条件不满足
+    // 前置条件不满足（H.265 需 VPS/SPS/PPS 三参数集）
     if (!this.mediaSource || !this.sps || !this.pps) return
+    if (this.videoCodec === 'H265' && !this.vps) return
 
     const state = this.mediaSource.readyState
     if (state !== 'open') {
@@ -372,9 +404,10 @@ export class H264MsePlayer {
     }
   }
 
-  /** 创建 SourceBuffer（延迟到 SPS/PPS 到达后调用） */
+  /** 创建 SourceBuffer（延迟到 SPS/PPS/VPS 到达后调用） */
   private createSourceBuffer() {
     if (!this.mediaSource || !this.sps || !this.pps) return
+    if (this.videoCodec === 'H265' && !this.vps) return
     if (this.sourceBuffer) return // 已创建
 
     this.codecString = this.buildCodecString()
@@ -385,7 +418,10 @@ export class H264MsePlayer {
     let supported = MediaSource.isTypeSupported(mime)
     if (!supported) {
       console.warn(`[MSE] Codec ${this.codecString} not supported, trying fallbacks...`)
-      const fallbacks = ['avc1.4D4029', 'avc1.640028', 'avc1.42001E', 'avc3.640028']
+      const fallbacks =
+        this.videoCodec === 'H265'
+          ? ['hvc1.1.6.L93.B0', 'hev1.1.6.L93.B0', 'hvc1.1.6.L120.B0', 'hev1.1.6.L120.B0']
+          : ['avc1.4D4029', 'avc1.640028', 'avc1.42001E', 'avc3.640028']
       for (const fb of fallbacks) {
         const fbMime = `video/mp4; codecs="${fb}"`
         if (MediaSource.isTypeSupported(fbMime)) {
@@ -448,6 +484,7 @@ export class H264MsePlayer {
     this.sourceBuffer = null
     this.sps = null
     this.pps = null
+    this.vps = null
     this.pendingIdr = null
     this.bufferedPFrames = []
     this.initSegmentBuilt = false
@@ -460,7 +497,7 @@ export class H264MsePlayer {
     this.fuAReassembler.reset()
   }
 
-  /** 喂入原始 H264 数据（Phase 3：async-aware 串行化保护 FU-A/STAP-A 重组器状态） */
+  /** 喂入原始视频数据（H.264 或 H.265，由 videoCodec 决定解析路径） */
   async feed(rawData: ArrayBuffer) {
     await this.feedLock.acquire(() => {
       // 🔥 每次喂帧时检查 MSE 管道是否就绪（保底 sourceopen 事件丢失）
@@ -477,15 +514,31 @@ export class H264MsePlayer {
           const hasAnnexB =
             data[0] === 0 && data[1] === 0 && (data[2] === 1 || (data[2] === 0 && data[3] === 1))
           const firstByte = data[0]?.toString(16).padStart(2, '0')
-          const guessedType = data[0] !== undefined ? data[0] & 0x1f : -1
+          const guessedType =
+            data[0] !== undefined
+              ? this.videoCodec === 'H265'
+                ? (data[0] >> 1) & 0x3f
+                : data[0] & 0x1f
+              : -1
           vlog(
-            `[FEED-DUMP #${win.__feedDump.count}] len=${data.length} ` +
+            `[FEED-DUMP #${win.__feedDump.count}] codec=${this.videoCodec} len=${data.length} ` +
               `first64=[${hex}] hasAnnexB=${hasAnnexB} ` +
               `firstByte=0x${firstByte} (NAL type guess=${guessedType})`,
           )
           win.__feedDump.count++
         }
       }
+
+      // H.265：走 H.265 解析路径（NAL 头 2 字节，type = (b0>>1)&0x3F）
+      if (this.videoCodec === 'H265') {
+        const nalus = parseH265NaluUnits(data)
+        for (const nalu of nalus) {
+          this.processH265Nal(nalu.raw)
+        }
+        return
+      }
+
+      // H.264：保持原逻辑（含 FU-A/STAP-A 展开）
       const nals = this.splitNalUnits(data)
       for (const nal of nals) {
         const processedNals = this.processRtpContainer(nal)
@@ -494,6 +547,73 @@ export class H264MsePlayer {
         }
       }
     })
+  }
+
+  /**
+   * H.265 NALU 处理（与 H.264 processNal 对应）。
+   *
+   * H.265 NAL 头 2 字节，NAL type 在 byte[0] 的 bit6-1。
+   * 参数集：VPS=32 / SPS=33 / PPS=34；关键帧：IDR_W_RADL=19 / IDR_N_LP=20。
+   * 复用 H.264 的 appendFrame / tryBuildInitSegment / buildFmp4Segment 链路，
+   * 仅 init segment 内部按 codec 构建 hvc1+hvcC 或 avc1+avcC。
+   */
+  private processH265Nal(nal: Uint8Array) {
+    if (nal.length < 2) return
+    const body = stripH265StartCode(nal)
+    if (body.length < 2) return
+    const nalType = getH265NalType(body)
+
+    switch (nalType) {
+      case H265NalType.VPS_NUT: {
+        this.vps = new Uint8Array(body)
+        vlog(`[NAL H265] ACCEPT VPS (${body.length}B)`)
+        this.tryBuildInitSegment()
+        return
+      }
+      case H265NalType.SPS_NUT: {
+        this.sps = new Uint8Array(body)
+        vlog(`[NAL H265] ACCEPT SPS (${body.length}B)`)
+        this.tryBuildInitSegment()
+        return
+      }
+      case H265NalType.PPS_NUT: {
+        this.pps = new Uint8Array(body)
+        vlog(`[NAL H265] ACCEPT PPS (${body.length}B)`)
+        this.tryBuildInitSegment()
+        return
+      }
+      case H265NalType.PREFIX_SEI:
+      case H265NalType.SUFFIX_SEI:
+        return
+    }
+
+    // 视频帧（IDR=19/20, CRA=21, 非关键帧=0..9）
+    const isKeyFrame = isH265KeyFrame(nalType)
+    if (!isKeyFrame && nalType > 31) return // 非帧类型 NALU 直接跳过
+
+    // 关键帧到达时重置 FU-A 重组器
+    if (isKeyFrame) {
+      this.fuAReassembler.reset()
+    }
+
+    vlog(`[NAL H265] Video frame: type=${nalType}, isKey=${isKeyFrame}, len=${nal.length}`)
+
+    if (isKeyFrame && this.vps && this.sps && this.pps && !this.initSegmentBuilt) {
+      this.tryBuildInitSegment()
+    }
+
+    // 参数集未就绪：缓存帧等待
+    if (!this.vps || !this.sps || !this.pps) {
+      if (this.bufferedPFrames.length < H264MsePlayer.MAX_BUFFERED_P_FRAMES) {
+        this.bufferedPFrames.push(new Uint8Array(nal))
+      }
+      return
+    }
+
+    // 入队解码
+    if (this.appendFrame(nal, isKeyFrame)) {
+      this.onFrame?.(isKeyFrame ? 'I' : 'P', nal.length)
+    }
   }
 
   /** 处理 RTP 容器类型（FU-A/FU-B/STAP-A） */
@@ -860,12 +980,17 @@ export class H264MsePlayer {
   /** 尝试构建 fMP4 初始化段 */
   private tryBuildInitSegment() {
     if (!this.sps || !this.pps || this.initSegmentBuilt) return
+    // H.265 还需 VPS 才能构建 hvcC
+    if (this.videoCodec === 'H265' && !this.vps) return
     if (!this.mediaSource || this.mediaSource.readyState !== 'open') return
 
     // [诊断日志] 完整管线状态（仅 videoDebug 开关下输出）
     vlog('[MSE] Pipeline diagnostic:', {
+      codec: this.videoCodec,
+      vps: !!this.vps,
       sps: !!this.sps,
       pps: !!this.pps,
+      vpsLen: this.vps?.length || 0,
       spsLen: this.sps?.length || 0,
       ppsLen: this.pps?.length || 0,
       initSegmentBuilt: this.initSegmentBuilt,
@@ -919,8 +1044,18 @@ export class H264MsePlayer {
         const replayCount = this.bufferedPFrames.length
         vlog(`[MSE] Replaying ${replayCount} buffered P frames after init segment`)
         for (const nal of this.bufferedPFrames) {
-          const nalType = nal.length > 4 ? nal[4] & 0x1f : 1
-          const isKey = nalType === 5
+          // H.264 NAL type 在 byte[0]&0x1f（裸 NALU）或 byte[4]&0x1f（含 4B 起始码）
+          // H.265 NAL type 在 (byte[0]>>1)&0x3f（裸 NALU）或 (byte[4]>>1)&0x3f（含 4B 起始码）
+          const off = nal.length >= 4 && nal[0] === 0 && nal[1] === 0 && nal[2] === 0 && nal[3] === 1 ? 4 : 0
+          let isKey = false
+          if (off < nal.length) {
+            if (this.videoCodec === 'H265') {
+              const t = (nal[off] >> 1) & 0x3f
+              isKey = isH265KeyFrame(t)
+            } else {
+              isKey = (nal[off] & 0x1f) === 5
+            }
+          }
           if (this.appendFrame(nal, isKey)) {
             this.onFrame?.(isKey ? 'I' : 'P', nal.length)
           }
@@ -1030,8 +1165,15 @@ export class H264MsePlayer {
     return nal
   }
 
-  /** 从 SPS 提取 codec 字符串 */
+  /** 从 SPS 提取 codec 字符串（H.264 → avc1.*，H.265 → hvc1.*） */
   private buildCodecString(): string {
+    if (this.videoCodec === 'H265') {
+      // H.265 SPS 缓存为含 2 字节 NAL 头的 body，RBSP = sps.slice(2)
+      if (!this.sps || this.sps.length < 4) return 'hvc1.1.6.L93.B0'
+      const spsRbsp = this.sps.length >= 2 ? this.sps.slice(2) : this.sps
+      return buildH265CodecString(spsRbsp)
+    }
+
     if (!this.sps || this.sps.length < 4) return 'avc1.42001E'
 
     // SPS 结构: nal_header(1B=0x67) + profile_idc(1B) + constraint_flags(1B) + level_idc(1B)
@@ -1047,14 +1189,15 @@ export class H264MsePlayer {
     return `avc1.${hex(profileIdc)}${hex(profileCompat)}${hex(levelIdc)}`
   }
 
-  /** 构建 fMP4 初始化段 (ftyp + moov) */
+  /** 构建 fMP4 初始化段 (ftyp + moov)，H.264 用 avc1+avcC，H.265 用 hvc1+hvcC */
   private buildFmp4Init(): ArrayBuffer | null {
     if (!this.sps || !this.pps) return null
+    if (this.videoCodec === 'H265' && !this.vps) return null
 
-    // avcC box
-    const avcC = this.buildAvcC()
+    // 构建 stsd 中的 sample entry（avc1+avcC 或 hvc1+hvcC）
+    const sampleEntry = this.buildSampleEntryBox()
 
-    // ftyp box
+    // ftyp box：H.265 兼容 brand 用 'hvc1'，H.264 用 'avc1'
     const ftyp = new Uint8Array(24)
     const fview = new DataView(ftyp.buffer)
     fview.setUint32(0, 24) // size
@@ -1062,7 +1205,11 @@ export class H264MsePlayer {
     ftyp.set([0x69, 0x73, 0x6f, 0x6d], 8) // major brand 'isom'
     fview.setUint32(12, 0x200) // minor version
     ftyp.set([0x69, 0x73, 0x6f, 0x6d], 16) // compatible
-    ftyp.set([0x61, 0x76, 0x63, 0x31], 20) // compatible 'avc1'
+    if (this.videoCodec === 'H265') {
+      ftyp.set([0x68, 0x76, 0x63, 0x31], 20) // compatible 'hvc1'
+    } else {
+      ftyp.set([0x61, 0x76, 0x63, 0x31], 20) // compatible 'avc1'
+    }
 
     // ---- mvhd (v0): timescale=1000, rate=1.0, volume=1.0, identity matrix ----
     const mvhdBody = new Uint8Array(96)
@@ -1093,7 +1240,7 @@ export class H264MsePlayer {
       v.setUint32(36, 0x00010000) // matrix[0]
       v.setUint32(48, 0x00010000) // matrix[4]
       v.setUint32(68, 0x40000000) // matrix[8]
-      // width/height (16.16) @72/76 留 0，解码器以 avcC 中 SPS 为准
+      // width/height (16.16) @72/76 留 0，解码器以 avcC/hvcC 中 SPS 为准
     }
     const tkhd = this.buildFullBox('tkhd', 0, 0x000007, tkhdBody)
 
@@ -1132,11 +1279,10 @@ export class H264MsePlayer {
     drefBody.set(urlBox, 4)
     const dinf = this.boxify('dinf', this.buildFullBox('dref', 0, 0, drefBody))
 
-    // ---- stbl: stsd(avc1) + 空表 ----
-    const avc1 = this.buildAvc1Box(avcC)
-    const stsdBody = new Uint8Array(4 + avc1.length)
+    // ---- stbl: stsd(sample entry) + 空表 ----
+    const stsdBody = new Uint8Array(4 + sampleEntry.length)
     new DataView(stsdBody.buffer).setUint32(0, 1) // entry_count=1
-    stsdBody.set(avc1, 4)
+    stsdBody.set(sampleEntry, 4)
     const stsd = this.buildFullBox('stsd', 0, 0, stsdBody)
     const stts = this.buildFullBox('stts', 0, 0, new Uint8Array(4)) // entry_count=0
     const stsc = this.buildFullBox('stsc', 0, 0, new Uint8Array(4))
@@ -1291,6 +1437,64 @@ export class H264MsePlayer {
       }
     }
     return segment
+  }
+
+  /** 按 videoCodec 构建 stsd sample entry（H.264 → avc1+avcC，H.265 → hvc1+hvcC） */
+  private buildSampleEntryBox(): Uint8Array {
+    if (this.videoCodec === 'H265') {
+      const hvcC = this.buildHvcCBox()
+      return this.buildHvc1Box(hvcC)
+    }
+    const avcC = this.buildAvcC()
+    return this.buildAvc1Box(avcC)
+  }
+
+  /** 构建 hvcC box（含 8 字节 box 头），HEVCDecoderConfigurationRecord */
+  private buildHvcCBox(): Uint8Array {
+    // vps/sps/pps 已缓存为含 2 字节 NAL 头的 body（processH265Nal 中赋值）
+    const vps = this.vps!
+    const sps = this.sps!
+    const pps = this.pps!
+    const record = buildHvcC(vps, sps, pps)
+    // 包成 hvcC box：size(4) + 'hvcC'(4) + record
+    const box = new Uint8Array(8 + record.length)
+    const view = new DataView(box.buffer)
+    view.setUint32(0, 8 + record.length)
+    box.set([0x68, 0x76, 0x63, 0x43], 4) // 'hvcC'
+    box.set(record, 8)
+    return box
+  }
+
+  /**
+   * 构建 hvc1 box（HEVC VisualSampleEntry，与 avc1 布局一致）。
+   *
+   * ISO/IEC 14496-15 规定 HEVC sample entry 用 'hvc1' 或 'hev1'，
+   * 内部结构与 avc1 相同（VisualSampleEntry 70 字节 + colr + hvcC）。
+   * 这里选 'hvc1'（参数集内嵌在 hvcC 中，不在 mdat 中重复）。
+   */
+  private buildHvc1Box(hvcC: Uint8Array): Uint8Array {
+    const colr = this.buildColrBox()
+    const body = new Uint8Array(70 + colr.length + hvcC.length)
+    const view = new DataView(body.buffer)
+    // data_reference_index (必须非 0)
+    view.setUint16(6, 1)
+    // width/height (16.16 fixed-point) — 解码器以 hvcC 中 SPS 为准，这里给默认值
+    view.setUint32(12, 640 * 65536)
+    view.setUint32(16, 480 * 65536)
+    // horizresolution/vertresolution (72 dpi = 0x00480000)
+    view.setUint32(20, 0x00480000)
+    view.setUint32(24, 0x00480000)
+    // frame_count = 1
+    view.setUint16(32, 1)
+    // depth = 24 bits
+    view.setUint16(66, 0x0018)
+    // pre_defined = -1
+    view.setInt16(68, -1)
+    // colr box 在 hvcC 之前
+    body.set(colr, 70)
+    // hvcC box 必须是 hvc1 的最后一个子 box
+    body.set(hvcC, 70 + colr.length)
+    return this.boxify('hvc1', body)
   }
 
   /** 构建 avcC box（含 8 字节 box 头） */
