@@ -148,24 +148,9 @@ pub struct Vehicle {
     pub simulation_source: Option<String>,
     pub mileage: Option<f64>,
     pub is_active: bool,
-    /// 实时纬度（列表查询 LEFT JOIN vehicle_realtime_locations 填充，非 vehicles 表列）
-    #[sqlx(skip)]
-    pub latitude: Option<f64>,
-    /// 实时经度（同上）
-    #[sqlx(skip)]
-    pub longitude: Option<f64>,
-    /// 实时速度 km/h（同上）
-    #[sqlx(skip)]
-    pub speed: Option<i32>,
-    /// 实时方向 度（同上）
-    #[sqlx(skip)]
-    pub direction: Option<i32>,
-    /// 实时 GPS 时间（JOIN 缺失时回退 vehicles.last_gps_time）
-    #[sqlx(skip)]
-    pub gps_time: Option<NaiveDateTime>,
-    /// 在线状态（派生字段：按 GPS 新鲜度判定，不落库）
-    #[sqlx(skip)]
-    pub is_online: Option<bool>,
+    // 实时 GPS 状态（经纬度/速度/方向/GPS时间/在线）不落主表也不进实体：
+    // 归属 vehicle_realtime_locations 实时表，由路由层 VehicleResponse DTO
+    // 通过 get_vehicle_gps_data() + OnlineStatusService 组装回传（领域实体保持纯表列）
     /// 去前导零终端编号（vehicles 表既有列，查找索引用）
     pub terminal_no_stripped: Option<String>,
     /// 去非数字字符 SIM 卡号（vehicles 表既有列，查找索引用）
