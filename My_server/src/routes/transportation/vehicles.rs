@@ -201,9 +201,9 @@ fn domain_to_response(
         .any(|t| oss.is_connected(&crate::protocols::jt808::version::strip_leading_zeros(t)));
     let is_synced = gps_fresh || dcm_connected;
 
-    let (speed, latitude, longitude, gps_timestamp) = match gps {
-        Some(d) => (d.speed, d.latitude, d.longitude, d.gps_timestamp),
-        None => (None, None, None, None),
+    let (speed, latitude, longitude, direction, gps_timestamp) = match gps {
+        Some(d) => (d.speed, d.latitude, d.longitude, d.direction, d.gps_timestamp),
+        None => (None, None, None, None, None),
     };
 
     // 在线状态以统一阈值为准 (ONLINE_THRESHOLD_SECS = 60)
@@ -275,6 +275,7 @@ fn domain_to_response(
         speed,
         latitude,
         longitude,
+        direction,
         gps_timestamp,
         remark: vehicle.remark,
         status: vehicle.status,

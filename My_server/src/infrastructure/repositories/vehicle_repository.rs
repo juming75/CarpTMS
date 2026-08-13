@@ -918,8 +918,8 @@ impl VehicleRepository for PgVehicleRepository {
             return HashMap::new();
         }
 
-        let rows = match sqlx::query_as::<_, (i32, Option<f64>, Option<f64>, Option<f64>, Option<chrono::DateTime<chrono::Utc>>)>(
-            "SELECT vehicle_id, speed, latitude, longitude, timestamp FROM vehicle_locations WHERE vehicle_id = ANY($1)"
+        let rows = match sqlx::query_as::<_, (i32, Option<f64>, Option<f64>, Option<f64>, Option<i32>, Option<chrono::DateTime<chrono::Utc>>)>(
+            "SELECT vehicle_id, speed, latitude, longitude, direction, timestamp FROM vehicle_locations WHERE vehicle_id = ANY($1)"
         )
         .bind(vehicle_ids)
         .fetch_all(&*self.pool)
@@ -933,13 +933,14 @@ impl VehicleRepository for PgVehicleRepository {
         };
 
         let mut map = HashMap::new();
-        for (vid, speed, lat, lng, ts) in rows {
+        for (vid, speed, lat, lng, dir, ts) in rows {
             map.insert(
                 vid,
                 VehicleGpsData {
                     speed,
                     latitude: lat,
                     longitude: lng,
+                    direction: dir,
                     gps_timestamp: ts,
                 },
             );

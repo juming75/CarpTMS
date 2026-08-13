@@ -288,6 +288,8 @@ pub struct VehicleResponse {
     pub speed: Option<f64>,
     pub latitude: Option<f64>,
     pub longitude: Option<f64>,
+    /// 方向（度）
+    pub direction: Option<i32>,
     pub gps_timestamp: Option<DateTime<Utc>>,
 
     // 其他信息

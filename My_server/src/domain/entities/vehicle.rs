@@ -412,6 +412,9 @@ pub struct VehicleGpsData {
     pub speed: Option<f64>,
     pub latitude: Option<f64>,
     pub longitude: Option<f64>,
+    /// 方向（度，来自 vehicle_locations.direction）
+    #[serde(default)]
+    pub direction: Option<i32>,
     pub gps_timestamp: Option<DateTime<Utc>>,
 }
 
