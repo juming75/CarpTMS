@@ -1580,75 +1580,7 @@ pub async fn play_video_stream(
     // Step 3: 等待终端推流并查询 MediaHub 找到实际活跃的流
     // [P0修复] 终端可能推流到任意通道（不一定是请求的 channel），必须等待并查询实际活跃的 stream_id
     let actual_stream_id = if send_success {
-        info!("[VIDEO-PLAY] 0x9101 sent, waiting for terminal to push stream...");
-        let wait_start = std::time::Instant::now();
-        let wait_timeout = std::time::Duration::from_secs(15);
-        let mut found_stream = None;
-
-        // 自适应轮询：前5秒快速轮询(200ms)，后续慢速轮询(1s)
-        // 慢终端初始化摄像头+编码器可能需要 5-10 秒，15 秒超时覆盖大多数场景
-        while wait_start.elapsed() < wait_timeout {
-            let poll_interval = if wait_start.elapsed() < std::time::Duration::from_secs(5) {
-                std::time::Duration::from_millis(200)
-            } else {
-                std::time::Duration::from_secs(1)
-            };
-            tokio::time::sleep(poll_interval).await;
-
-            let hub = crate::video::media_hub::MediaHub::global();
-            let active_streams = hub.list_active_streams().await;
-
-            // 查找该设备实际活跃的流（优先精确匹配 channel，否则任意通道）
-            let target_suffix = format!("_ch{}", channel);
-            let exact_match = active_streams
-                .iter()
-                .find(|s| s.starts_with(&format!("{}_", phone)) && s.ends_with(&target_suffix))
-                .cloned();
-
-            if let Some(s) = exact_match {
-                info!(
-                    "[VIDEO-PLAY] Found exact match stream: {} after {}ms",
-                    s,
-                    wait_start.elapsed().as_millis()
-                );
-                found_stream = Some(s);
-                break;
-            }
-
-            // 退而求其次：任意通道的活跃流
-            let any_match = active_streams
-                .iter()
-                .find(|s| s.starts_with(&format!("{}_", phone)))
-                .cloned();
-
-            if let Some(s) = any_match {
-                info!(
-                    "[VIDEO-PLAY] Found any match stream: {} after {}ms (requested ch{})",
-                    s,
-                    wait_start.elapsed().as_millis(),
-                    channel
-                );
-                found_stream = Some(s);
-                break;
-            }
-        }
-
-        match found_stream {
-            Some(s) => {
-                info!(
-                    "[VIDEO-PLAY] Using actual pushed stream: {} (requested was {})",
-                    s, stream_id
-                );
-                s
-            },
-            None => {
-                warn!(
-                    "[VIDEO-PLAY] No active stream found after 15s, using requested stream_id: {}",
-                    stream_id
-                );
-                stream_id.clone()
-            },
-        }
+        wait_for_active_stream(&phone, channel, &stream_id, std::time::Duration::from_secs(15)).await
     } else {
         stream_id.clone()
     };
@@ -2354,4 +2286,239 @@ pub async fn diagnose_video_link(pool: &PgPool, input: String) -> HttpResponse {
     };
 
     HttpResponse::Ok().json(report)
+}
+
+// ============================================================
+// 轮询等待终端推流 — 从 play_stream 提取的可测试函数
+// ============================================================
+
+/// 轮询等待终端推流，返回实际活跃的 stream_id
+///
+/// 自适应轮询策略：前 5 秒快速轮询(200ms)，后续慢速轮询(1s)
+/// 超时后回退到 requested_stream_id
+///
+/// # 参数
+/// - `phone`: 终端手机号（strip_leading_zeros 后的值）
+/// - `channel`: 请求的逻辑通道号
+/// - `requested_stream_id`: 请求的 stream_id（超时回退用）
+/// - `timeout`: 最大等待时间
+///
+/// # 返回
+/// 找到则返回实际活跃的 stream_id，超时则返回 requested_stream_id
+async fn wait_for_active_stream(
+    phone: &str,
+    channel: u8,
+    requested_stream_id: &str,
+    timeout: std::time::Duration,
+) -> String {
+    info!("[VIDEO-PLAY] 0x9101 sent, waiting for terminal to push stream...");
+    let wait_start = std::time::Instant::now();
+    let mut found_stream = None;
+
+    // 自适应轮询：前5秒快速轮询(200ms)，后续慢速轮询(1s)
+    // 慢终端初始化摄像头+编码器可能需要 5-10 秒，15 秒超时覆盖大多数场景
+    while wait_start.elapsed() < timeout {
+        let poll_interval = if wait_start.elapsed() < std::time::Duration::from_secs(5) {
+            std::time::Duration::from_millis(200)
+        } else {
+            std::time::Duration::from_secs(1)
+        };
+        tokio::time::sleep(poll_interval).await;
+
+        let hub = crate::video::media_hub::MediaHub::global();
+        let active_streams = hub.list_active_streams().await;
+
+        // 查找该设备实际活跃的流（优先精确匹配 channel，否则任意通道）
+        let target_suffix = format!("_ch{}", channel);
+        let exact_match = active_streams
+            .iter()
+            .find(|s| s.starts_with(&format!("{}_", phone)) && s.ends_with(&target_suffix))
+            .cloned();
+
+        if let Some(s) = exact_match {
+            info!(
+                "[VIDEO-PLAY] Found exact match stream: {} after {}ms",
+                s,
+                wait_start.elapsed().as_millis()
+            );
+            found_stream = Some(s);
+            break;
+        }
+
+        // 退而求其次：任意通道的活跃流
+        let any_match = active_streams
+            .iter()
+            .find(|s| s.starts_with(&format!("{}_", phone)))
+            .cloned();
+
+        if let Some(s) = any_match {
+            info!(
+                "[VIDEO-PLAY] Found any match stream: {} after {}ms (requested ch{})",
+                s,
+                wait_start.elapsed().as_millis(),
+                channel
+            );
+            found_stream = Some(s);
+            break;
+        }
+    }
+
+    match found_stream {
+        Some(s) => {
+            info!(
+                "[VIDEO-PLAY] Using actual pushed stream: {} (requested was {})",
+                s, requested_stream_id
+            );
+            s
+        }
+        None => {
+            warn!(
+                "[VIDEO-PLAY] No active stream found after {}s, using requested stream_id: {}",
+                timeout.as_secs(),
+                requested_stream_id
+            );
+            requested_stream_id.to_string()
+        }
+    }
+}
+
+// ============================================================
+// 单元测试
+// ============================================================
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    /// 生成唯一测试 ID，避免并行测试流 ID 冲突
+    static TEST_ID_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+    fn unique_test_phone() -> String {
+        let id = TEST_ID_COUNTER.fetch_add(1, Ordering::SeqCst);
+        format!("999_test_{}", id)
+    }
+
+    /// 测试正常推流场景：终端在短延迟后推流，轮询应发现实际 stream_id
+    #[tokio::test]
+    async fn test_wait_for_active_stream_normal_push() {
+        let phone = unique_test_phone();
+        let channel = 1u8;
+        let requested = format!("{}_ch{}", phone, channel);
+        let actual_stream = format!("{}_ch{}", phone, channel);
+
+        // 模拟终端 500ms 后推流
+        let push_phone = phone.clone();
+        let push_stream = actual_stream.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+            let hub = crate::video::media_hub::MediaHub::global();
+            let _ = hub.create_stream(push_stream).await;
+            tracing::info!("[TEST] Simulated stream push: {}", push_phone);
+        });
+
+        // 轮询等待，超时 3 秒
+        let result = wait_for_active_stream(
+            &phone,
+            channel,
+            &requested,
+            std::time::Duration::from_secs(3),
+        )
+        .await;
+
+        // 清理
+        let hub = crate::video::media_hub::MediaHub::global();
+        let _ = hub.remove_stream(&actual_stream).await;
+
+        assert_eq!(
+            result, actual_stream,
+            "应返回实际推流的 stream_id，而非回退值"
+        );
+    }
+
+    /// 测试超时未推流场景：终端未推流，轮询超时后应回退到 requested_stream_id
+    #[tokio::test]
+    async fn test_wait_for_active_stream_timeout() {
+        let phone = unique_test_phone();
+        let channel = 1u8;
+        let requested = format!("{}_ch{}", phone, channel);
+
+        // 不模拟任何推流，直接等待超时
+        let result = wait_for_active_stream(
+            &phone,
+            channel,
+            &requested,
+            std::time::Duration::from_secs(2),
+        )
+        .await;
+
+        assert_eq!(
+            result, requested,
+            "超时后应回退到 requested_stream_id"
+        );
+    }
+
+    /// 测试精确通道匹配：终端推送到请求的通道，应返回精确匹配的 stream_id
+    #[tokio::test]
+    async fn test_wait_for_active_stream_exact_channel_match() {
+        let phone = unique_test_phone();
+        let channel = 3u8;
+        let requested = format!("{}_ch{}", phone, channel);
+        let actual_stream = format!("{}_ch{}", phone, channel);
+
+        // 立即推流（不等延迟）
+        let hub = crate::video::media_hub::MediaHub::global();
+        let _ = hub.create_stream(actual_stream.clone()).await;
+
+        let result = wait_for_active_stream(
+            &phone,
+            channel,
+            &requested,
+            std::time::Duration::from_secs(2),
+        )
+        .await;
+
+        // 清理
+        let _ = hub.remove_stream(&actual_stream).await;
+
+        assert_eq!(
+            result, actual_stream,
+            "应返回精确匹配通道的 stream_id"
+        );
+    }
+
+    /// 测试任意通道回退：终端推送到不同通道，应回退到任意匹配的 stream_id
+    #[tokio::test]
+    async fn test_wait_for_active_stream_any_channel_fallback() {
+        let phone = unique_test_phone();
+        let requested_channel = 1u8;
+        let actual_channel = 2u8; // 终端推到了 ch2，而非请求的 ch1
+        let requested = format!("{}_ch{}", phone, requested_channel);
+        let actual_stream = format!("{}_ch{}", phone, actual_channel);
+
+        // 模拟终端 300ms 后推流到 ch2
+        let push_stream = actual_stream.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+            let hub = crate::video::media_hub::MediaHub::global();
+            let _ = hub.create_stream(push_stream).await;
+        });
+
+        let result = wait_for_active_stream(
+            &phone,
+            requested_channel,
+            &requested,
+            std::time::Duration::from_secs(3),
+        )
+        .await;
+
+        // 清理
+        let hub = crate::video::media_hub::MediaHub::global();
+        let _ = hub.remove_stream(&actual_stream).await;
+
+        assert_eq!(
+            result, actual_stream,
+            "无精确匹配时应回退到任意通道的活跃流"
+        );
+    }
 }

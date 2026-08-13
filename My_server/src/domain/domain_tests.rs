@@ -43,6 +43,8 @@ mod tests {
             terminal_type: Some("GPS".to_string()),
             communication_type: Some("4G".to_string()),
             sim_card_no: Some("13800138000".to_string()),
+            sim_card_no_stripped: Some("13800138000".to_string()),
+            terminal_no_stripped: Some("DEV001".to_string()),
             protocol_version: None,
             install_date: None,
             install_address: Some("北京".to_string()),
