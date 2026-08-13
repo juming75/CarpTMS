@@ -15,6 +15,20 @@ pub trait VehicleRepository: Send + Sync {
     async fn get_vehicles(&self, query: VehicleQuery)
         -> Result<(Vec<Vehicle>, i64), anyhow::Error>;
 
+    /// 获取车辆列表 + 实时 GPS（单次查询优化）
+    ///
+    /// 列表页场景合并 get_vehicles + get_vehicle_gps_data 两次查询为一次 LEFT JOIN。
+    /// 默认实现回退为两次查询（保持 trait 兼容），仓库实现可覆写为单 JOIN。
+    async fn get_vehicles_with_gps(
+        &self,
+        query: VehicleQuery,
+    ) -> Result<(Vec<Vehicle>, HashMap<i32, VehicleGpsData>, i64), anyhow::Error> {
+        let (vehicles, total) = self.get_vehicles(query).await?;
+        let ids: Vec<i32> = vehicles.iter().map(|v| v.vehicle_id).collect();
+        let gps = self.get_vehicle_gps_data(&ids).await;
+        Ok((vehicles, gps, total))
+    }
+
     /// 获取单个车辆
     async fn get_vehicle(&self, vehicle_id: i32) -> Result<Option<Vehicle>, anyhow::Error>;
 

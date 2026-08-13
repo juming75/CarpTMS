@@ -81,6 +81,49 @@ impl VehicleUseCases {
         Ok(result)
     }
 
+    /// 获取车辆列表 + 实时 GPS（单次查询优化）
+    ///
+    /// 列表页场景合并 get_vehicles + get_vehicle_gps_data 两次 DB 往返：
+    /// - 列表缓存命中：直接复用缓存车辆 + 走 GPS 独立链路（Redis 15s 缓存）
+    /// - 列表缓存未命中：仓储层单 LEFT JOIN 查询，并回填 GPS Redis 缓存
+    ///   （保持与 get_vehicle_gps_data 缓存口径一致，详情页/在线判定可复用）
+    pub async fn get_vehicles_with_gps(
+        &self,
+        query: VehicleQuery,
+    ) -> Result<(Vec<Vehicle>, HashMap<i32, VehicleGpsData>, i64), anyhow::Error> {
+        let cache_key = format!(
+            "vehicles:list:name_{}:plate_{}:type_{}:status_{}:page_{}:size_{}",
+            query.vehicle_name.as_deref().unwrap_or(""),
+            query.license_plate.as_deref().unwrap_or(""),
+            query.vehicle_type.as_deref().unwrap_or(""),
+            query
+                .status
+                .map(|s| s.to_string())
+                .unwrap_or("".to_string()),
+            query.page.unwrap_or(1),
+            query.page_size.unwrap_or(20)
+        );
+
+        if let Ok(Some(cached)) = get_cache::<(Vec<Vehicle>, i64)>(&cache_key).await {
+            // 列表缓存命中：GPS 走既有缓存链路（Redis 15s TTL）
+            let ids: Vec<i32> = cached.0.iter().map(|v| v.vehicle_id).collect();
+            let gps = self.get_vehicle_gps_data(&ids).await;
+            return Ok((cached.0, gps, cached.1));
+        }
+
+        // 缓存未命中：仓储层单 JOIN 查询（count + JOIN 共两次 SQL，省一次独立 GPS 往返）
+        let (vehicles, gps_map, total) = self.vehicle_repository.get_vehicles_with_gps(query).await?;
+
+        // 回填列表缓存（与 get_vehicles 同 key/TTL）+ GPS 单车缓存
+        let _ = set_cache(&cache_key, &(vehicles.clone(), total), 300).await;
+        for (vid, gps) in &gps_map {
+            let key = format!("vehicle:gps_data:{}", vid);
+            let _ = crate::redis::set_cache(&key, gps, 15).await;
+        }
+
+        Ok((vehicles, gps_map, total))
+    }
+
     /// 获取单个车辆用例
     ///
     /// 错误区分：

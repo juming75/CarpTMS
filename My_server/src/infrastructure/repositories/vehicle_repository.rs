@@ -93,8 +93,369 @@ impl PgVehicleRepository {
     pub fn new(pool: Arc<PgPool>) -> Self {
         Self { pool }
     }
+
+    /// 批量填充终端绑定数量与主终端号（避免 N+1 查询）
+    /// 降级策略：vehicle_terminals 表不存在时置 terminal_count=0 不阻断主流程
+    async fn enrich_terminal_info(&self, vehicles: &mut [Vehicle]) {
+        if vehicles.is_empty() {
+            return;
+        }
+        let vehicle_ids: Vec<i32> = vehicles.iter().map(|v| v.vehicle_id).collect();
+        let terminal_info_query = r#"
+            SELECT vehicle_id,
+                   COUNT(*) as cnt,
+                   MAX(CASE WHEN is_primary = true THEN terminal_no END) as primary_no
+            FROM vehicle_terminals
+            WHERE vehicle_id = ANY($1)
+            GROUP BY vehicle_id
+        "#;
+        let terminal_rows =
+            match sqlx::query_as::<_, (i32, i64, Option<String>)>(terminal_info_query)
+                .bind(&vehicle_ids)
+                .fetch_all(&*self.pool)
+                .await
+            {
+                Ok(rows) => rows,
+                Err(e) => {
+                    tracing::warn!(
+                        "Failed to query vehicle_terminals (table may not exist): {:?}",
+                        e
+                    );
+                    Vec::new()
+                },
+            };
+
+        let info_map: HashMap<i32, (i32, Option<String>)> = terminal_rows
+            .into_iter()
+            .map(|(vid, cnt, pno)| (vid, (cnt as i32, pno)))
+            .collect();
+
+        for v in vehicles.iter_mut() {
+            if let Some((cnt, pno)) = info_map.get(&v.vehicle_id) {
+                v.terminal_count = Some(*cnt);
+                v.primary_terminal_no = pno.clone();
+            } else {
+                v.terminal_count = Some(0);
+            }
+        }
+    }
 }
 
+
+/// vehicles 行映射（模块级函数：供 get_vehicles 与 get_vehicles_with_gps 复用）
+///
+/// 手动逐列 try_get + 降级默认值，避免 schema 漂移导致整行映射失败
+fn map_vehicle_row(row: &sqlx::postgres::PgRow) -> Vehicle {
+    let table = "vehicles";
+    Vehicle {
+        vehicle_id: helpers::get_or_default_warn(
+            table,
+            "vehicle_id",
+            row.try_get("vehicle_id"),
+        ),
+        vehicle_name: helpers::get_or_default_warn(
+            table,
+            "vehicle_name",
+            row.try_get("vehicle_name"),
+        ),
+        license_plate: helpers::get_or_default_warn(
+            table,
+            "license_plate",
+            row.try_get("license_plate"),
+        ),
+        vehicle_type: helpers::get_or_default_warn(
+            table,
+            "vehicle_type",
+            row.try_get("vehicle_type"),
+        ),
+        vehicle_color: helpers::get_or_default_warn(
+            table,
+            "vehicle_color",
+            row.try_get("vehicle_color"),
+        ),
+        plate_color: helpers::get_option_warn(
+            table,
+            "plate_color",
+            row.try_get("plate_color"),
+        ),
+        fuel_type: helpers::get_option_warn(table, "fuel_type", row.try_get("fuel_type")),
+        vehicle_brand: helpers::get_or_default_warn(
+            table,
+            "vehicle_brand",
+            row.try_get("vehicle_brand"),
+        ),
+        vehicle_model: helpers::get_or_default_warn(
+            table,
+            "vehicle_model",
+            row.try_get("vehicle_model"),
+        ),
+        engine_no: helpers::get_option_warn(table, "engine_no", row.try_get("engine_no")),
+        frame_no: helpers::get_option_warn(table, "frame_no", row.try_get("frame_no")),
+        register_date: helpers::get_date_or_sentinel(
+            table,
+            "register_date",
+            row.try_get("register_date"),
+        ),
+        inspection_date: helpers::get_date_or_sentinel(
+            table,
+            "inspection_date",
+            row.try_get("inspection_date"),
+        ),
+        insurance_date: helpers::get_date_or_sentinel(
+            table,
+            "insurance_date",
+            row.try_get("insurance_date"),
+        ),
+        seating_capacity: helpers::get_or_default_warn(
+            table,
+            "seating_capacity",
+            row.try_get("seating_capacity"),
+        ),
+        load_capacity: helpers::get_or_default_warn(
+            table,
+            "load_capacity",
+            row.try_get("load_capacity"),
+        ),
+        vehicle_length: helpers::get_or_default_warn(
+            table,
+            "vehicle_length",
+            row.try_get("vehicle_length"),
+        ),
+        vehicle_width: helpers::get_or_default_warn(
+            table,
+            "vehicle_width",
+            row.try_get("vehicle_width"),
+        ),
+        vehicle_height: helpers::get_or_default_warn(
+            table,
+            "vehicle_height",
+            row.try_get("vehicle_height"),
+        ),
+        terminal_no: helpers::get_option_warn(
+            table,
+            "terminal_no",
+            row.try_get("terminal_no"),
+        ),
+        terminal_type: helpers::get_option_warn(
+            table,
+            "terminal_type",
+            row.try_get("terminal_type"),
+        ),
+        communication_type: helpers::get_option_warn(
+            table,
+            "communication_type",
+            row.try_get("communication_type"),
+        ),
+        sim_card_no: helpers::get_option_warn(
+            table,
+            "sim_card_no",
+            row.try_get("sim_card_no"),
+        ),
+        protocol_version: helpers::get_option_warn(
+            table,
+            "protocol_version",
+            row.try_get("protocol_version"),
+        ),
+        install_date: helpers::get_option_warn(
+            table,
+            "install_date",
+            row.try_get("install_date"),
+        ),
+        install_address: helpers::get_option_warn(
+            table,
+            "install_address",
+            row.try_get("install_address"),
+        ),
+        install_technician: helpers::get_option_warn(
+            table,
+            "install_technician",
+            row.try_get("install_technician"),
+        ),
+        own_no: helpers::get_option_warn(table, "own_no", row.try_get("own_no")),
+        own_name: helpers::get_option_warn(table, "own_name", row.try_get("own_name")),
+        own_gender: helpers::get_option_warn(
+            table,
+            "own_gender",
+            row.try_get("own_gender"),
+        ),
+        own_phone: helpers::get_option_warn(table, "own_phone", row.try_get("own_phone")),
+        contact1_phone: helpers::get_option_warn(
+            table,
+            "contact1_phone",
+            row.try_get("contact1_phone"),
+        ),
+        contact2_name: helpers::get_option_warn(
+            table,
+            "contact2_name",
+            row.try_get("contact2_name"),
+        ),
+        contact2_phone: helpers::get_option_warn(
+            table,
+            "contact2_phone",
+            row.try_get("contact2_phone"),
+        ),
+        own_id_card: helpers::get_option_warn(
+            table,
+            "own_id_card",
+            row.try_get("own_id_card"),
+        ),
+        work_unit: helpers::get_option_warn(table, "work_unit", row.try_get("work_unit")),
+        own_address: helpers::get_option_warn(
+            table,
+            "own_address",
+            row.try_get("own_address"),
+        ),
+        own_email: helpers::get_option_warn(table, "own_email", row.try_get("own_email")),
+        group_id: helpers::get_or_default_warn(table, "group_id", row.try_get("group_id")),
+        operation_status: helpers::get_or_val_warn(
+            table,
+            "operation_status",
+            row.try_get("operation_status"),
+            1,
+        ),
+        operation_route: helpers::get_option_warn(
+            table,
+            "operation_route",
+            row.try_get("operation_route"),
+        ),
+        operation_area: helpers::get_option_warn(
+            table,
+            "operation_area",
+            row.try_get("operation_area"),
+        ),
+        operation_company: helpers::get_option_warn(
+            table,
+            "operation_company",
+            row.try_get("operation_company"),
+        ),
+        service_start_time: helpers::get_option_warn(
+            table,
+            "service_start_time",
+            row.try_get("service_start_time"),
+        ),
+        service_end_time: helpers::get_option_warn(
+            table,
+            "service_end_time",
+            row.try_get("service_end_time"),
+        ),
+        secondary_maintenance_time: helpers::get_option_warn(
+            table,
+            "secondary_maintenance_time",
+            row.try_get("secondary_maintenance_time"),
+        ),
+        approved_total_weight: helpers::get_option_warn(
+            table,
+            "approved_total_weight",
+            row.try_get("approved_total_weight"),
+        ),
+        manufacturer_code: helpers::get_option_warn(
+            table,
+            "manufacturer_code",
+            row.try_get("manufacturer_code"),
+        ),
+        custom_no: helpers::get_option_warn(table, "custom_no", row.try_get("custom_no")),
+        service_password: helpers::get_option_warn(
+            table,
+            "service_password",
+            row.try_get("service_password"),
+        ),
+        correction_factor: helpers::get_option_warn(
+            table,
+            "correction_factor",
+            row.try_get("correction_factor"),
+        ),
+        driver_name: helpers::get_option_warn(
+            table,
+            "driver_name",
+            row.try_get("driver_name"),
+        ),
+        driver_phone: helpers::get_option_warn(
+            table,
+            "driver_phone",
+            row.try_get("driver_phone"),
+        ),
+        driver_license_no: helpers::get_option_warn(
+            table,
+            "driver_license_no",
+            row.try_get("driver_license_no"),
+        ),
+        purchase_price: helpers::get_option_warn(
+            table,
+            "purchase_price",
+            row.try_get("purchase_price"),
+        ),
+        annual_fee: helpers::get_option_warn(
+            table,
+            "annual_fee",
+            row.try_get("annual_fee"),
+        ),
+        insurance_fee: helpers::get_option_warn(
+            table,
+            "insurance_fee",
+            row.try_get("insurance_fee"),
+        ),
+        service_fee: helpers::get_option_warn(
+            table,
+            "service_fee",
+            row.try_get("service_fee"),
+        ),
+        remark: helpers::get_option_warn(table, "remark", row.try_get("remark")),
+        last_gps_time: helpers::get_option_warn(
+            table,
+            "last_gps_time",
+            row.try_get("last_gps_time"),
+        ),
+        online_status: helpers::get_option_warn(
+            table,
+            "online_status",
+            row.try_get("online_status"),
+        ),
+        status: helpers::get_or_val_warn(table, "status", row.try_get("status"), 1),
+        create_time: helpers::get_date_or_sentinel(
+            table,
+            "create_time",
+            row.try_get("create_time"),
+        ),
+        update_time: helpers::get_option_warn(
+            table,
+            "update_time",
+            row.try_get("update_time"),
+        ),
+        create_user_id: helpers::get_or_val_warn(
+            table,
+            "create_user_id",
+            row.try_get("create_user_id"),
+            1,
+        ),
+        update_user_id: helpers::get_option_warn(
+            table,
+            "update_user_id",
+            row.try_get("update_user_id"),
+        ),
+        terminal_count: None,
+        primary_terminal_no: None,
+        is_simulation: helpers::get_or_default_warn(
+            table,
+            "is_simulation",
+            row.try_get("is_simulation"),
+        ),
+        simulation_source: helpers::get_option_warn(
+            table,
+            "simulation_source",
+            row.try_get("simulation_source"),
+        ),
+        mileage: helpers::get_option_warn(table, "mileage", row.try_get("mileage")),
+        is_active: helpers::get_or_val_warn(
+            table,
+            "is_active",
+            row.try_get("is_active"),
+            true,
+        ),
+        // stripped 两列为 vehicles 表既有列（20260807000000 迁移添加，查找索引用）
+        terminal_no_stripped: helpers::get_option_warn(table, "terminal_no_stripped", row.try_get("terminal_no_stripped")),
+        sim_card_no_stripped: helpers::get_option_warn(table, "sim_card_no_stripped", row.try_get("sim_card_no_stripped")),
+    }
+}
 #[async_trait::async_trait]
 impl VehicleRepository for PgVehicleRepository {
     /// 获取车辆列表 - 优化版：使用明确的列选择
@@ -160,364 +521,126 @@ impl VehicleRepository for PgVehicleRepository {
         tracing::info!("Fetched {} rows", rows.len());
 
         // 手动映射，避免 sqlx::query_as 字段不匹配问题
-        let mut vehicles: Vec<Vehicle> = Vec::new();
-        for row in rows {
-            let table = "vehicles";
-            let vehicle = Vehicle {
-                vehicle_id: helpers::get_or_default_warn(
-                    table,
-                    "vehicle_id",
-                    row.try_get("vehicle_id"),
-                ),
-                vehicle_name: helpers::get_or_default_warn(
-                    table,
-                    "vehicle_name",
-                    row.try_get("vehicle_name"),
-                ),
-                license_plate: helpers::get_or_default_warn(
-                    table,
-                    "license_plate",
-                    row.try_get("license_plate"),
-                ),
-                vehicle_type: helpers::get_or_default_warn(
-                    table,
-                    "vehicle_type",
-                    row.try_get("vehicle_type"),
-                ),
-                vehicle_color: helpers::get_or_default_warn(
-                    table,
-                    "vehicle_color",
-                    row.try_get("vehicle_color"),
-                ),
-                plate_color: helpers::get_option_warn(
-                    table,
-                    "plate_color",
-                    row.try_get("plate_color"),
-                ),
-                fuel_type: helpers::get_option_warn(table, "fuel_type", row.try_get("fuel_type")),
-                vehicle_brand: helpers::get_or_default_warn(
-                    table,
-                    "vehicle_brand",
-                    row.try_get("vehicle_brand"),
-                ),
-                vehicle_model: helpers::get_or_default_warn(
-                    table,
-                    "vehicle_model",
-                    row.try_get("vehicle_model"),
-                ),
-                engine_no: helpers::get_option_warn(table, "engine_no", row.try_get("engine_no")),
-                frame_no: helpers::get_option_warn(table, "frame_no", row.try_get("frame_no")),
-                register_date: helpers::get_date_or_sentinel(
-                    table,
-                    "register_date",
-                    row.try_get("register_date"),
-                ),
-                inspection_date: helpers::get_date_or_sentinel(
-                    table,
-                    "inspection_date",
-                    row.try_get("inspection_date"),
-                ),
-                insurance_date: helpers::get_date_or_sentinel(
-                    table,
-                    "insurance_date",
-                    row.try_get("insurance_date"),
-                ),
-                seating_capacity: helpers::get_or_default_warn(
-                    table,
-                    "seating_capacity",
-                    row.try_get("seating_capacity"),
-                ),
-                load_capacity: helpers::get_or_default_warn(
-                    table,
-                    "load_capacity",
-                    row.try_get("load_capacity"),
-                ),
-                vehicle_length: helpers::get_or_default_warn(
-                    table,
-                    "vehicle_length",
-                    row.try_get("vehicle_length"),
-                ),
-                vehicle_width: helpers::get_or_default_warn(
-                    table,
-                    "vehicle_width",
-                    row.try_get("vehicle_width"),
-                ),
-                vehicle_height: helpers::get_or_default_warn(
-                    table,
-                    "vehicle_height",
-                    row.try_get("vehicle_height"),
-                ),
-                terminal_no: helpers::get_option_warn(
-                    table,
-                    "terminal_no",
-                    row.try_get("terminal_no"),
-                ),
-                terminal_type: helpers::get_option_warn(
-                    table,
-                    "terminal_type",
-                    row.try_get("terminal_type"),
-                ),
-                communication_type: helpers::get_option_warn(
-                    table,
-                    "communication_type",
-                    row.try_get("communication_type"),
-                ),
-                sim_card_no: helpers::get_option_warn(
-                    table,
-                    "sim_card_no",
-                    row.try_get("sim_card_no"),
-                ),
-                protocol_version: helpers::get_option_warn(
-                    table,
-                    "protocol_version",
-                    row.try_get("protocol_version"),
-                ),
-                install_date: helpers::get_option_warn(
-                    table,
-                    "install_date",
-                    row.try_get("install_date"),
-                ),
-                install_address: helpers::get_option_warn(
-                    table,
-                    "install_address",
-                    row.try_get("install_address"),
-                ),
-                install_technician: helpers::get_option_warn(
-                    table,
-                    "install_technician",
-                    row.try_get("install_technician"),
-                ),
-                own_no: helpers::get_option_warn(table, "own_no", row.try_get("own_no")),
-                own_name: helpers::get_option_warn(table, "own_name", row.try_get("own_name")),
-                own_gender: helpers::get_option_warn(
-                    table,
-                    "own_gender",
-                    row.try_get("own_gender"),
-                ),
-                own_phone: helpers::get_option_warn(table, "own_phone", row.try_get("own_phone")),
-                contact1_phone: helpers::get_option_warn(
-                    table,
-                    "contact1_phone",
-                    row.try_get("contact1_phone"),
-                ),
-                contact2_name: helpers::get_option_warn(
-                    table,
-                    "contact2_name",
-                    row.try_get("contact2_name"),
-                ),
-                contact2_phone: helpers::get_option_warn(
-                    table,
-                    "contact2_phone",
-                    row.try_get("contact2_phone"),
-                ),
-                own_id_card: helpers::get_option_warn(
-                    table,
-                    "own_id_card",
-                    row.try_get("own_id_card"),
-                ),
-                work_unit: helpers::get_option_warn(table, "work_unit", row.try_get("work_unit")),
-                own_address: helpers::get_option_warn(
-                    table,
-                    "own_address",
-                    row.try_get("own_address"),
-                ),
-                own_email: helpers::get_option_warn(table, "own_email", row.try_get("own_email")),
-                group_id: helpers::get_or_default_warn(table, "group_id", row.try_get("group_id")),
-                operation_status: helpers::get_or_val_warn(
-                    table,
-                    "operation_status",
-                    row.try_get("operation_status"),
-                    1,
-                ),
-                operation_route: helpers::get_option_warn(
-                    table,
-                    "operation_route",
-                    row.try_get("operation_route"),
-                ),
-                operation_area: helpers::get_option_warn(
-                    table,
-                    "operation_area",
-                    row.try_get("operation_area"),
-                ),
-                operation_company: helpers::get_option_warn(
-                    table,
-                    "operation_company",
-                    row.try_get("operation_company"),
-                ),
-                service_start_time: helpers::get_option_warn(
-                    table,
-                    "service_start_time",
-                    row.try_get("service_start_time"),
-                ),
-                service_end_time: helpers::get_option_warn(
-                    table,
-                    "service_end_time",
-                    row.try_get("service_end_time"),
-                ),
-                secondary_maintenance_time: helpers::get_option_warn(
-                    table,
-                    "secondary_maintenance_time",
-                    row.try_get("secondary_maintenance_time"),
-                ),
-                approved_total_weight: helpers::get_option_warn(
-                    table,
-                    "approved_total_weight",
-                    row.try_get("approved_total_weight"),
-                ),
-                manufacturer_code: helpers::get_option_warn(
-                    table,
-                    "manufacturer_code",
-                    row.try_get("manufacturer_code"),
-                ),
-                custom_no: helpers::get_option_warn(table, "custom_no", row.try_get("custom_no")),
-                service_password: helpers::get_option_warn(
-                    table,
-                    "service_password",
-                    row.try_get("service_password"),
-                ),
-                correction_factor: helpers::get_option_warn(
-                    table,
-                    "correction_factor",
-                    row.try_get("correction_factor"),
-                ),
-                driver_name: helpers::get_option_warn(
-                    table,
-                    "driver_name",
-                    row.try_get("driver_name"),
-                ),
-                driver_phone: helpers::get_option_warn(
-                    table,
-                    "driver_phone",
-                    row.try_get("driver_phone"),
-                ),
-                driver_license_no: helpers::get_option_warn(
-                    table,
-                    "driver_license_no",
-                    row.try_get("driver_license_no"),
-                ),
-                purchase_price: helpers::get_option_warn(
-                    table,
-                    "purchase_price",
-                    row.try_get("purchase_price"),
-                ),
-                annual_fee: helpers::get_option_warn(
-                    table,
-                    "annual_fee",
-                    row.try_get("annual_fee"),
-                ),
-                insurance_fee: helpers::get_option_warn(
-                    table,
-                    "insurance_fee",
-                    row.try_get("insurance_fee"),
-                ),
-                service_fee: helpers::get_option_warn(
-                    table,
-                    "service_fee",
-                    row.try_get("service_fee"),
-                ),
-                remark: helpers::get_option_warn(table, "remark", row.try_get("remark")),
-                last_gps_time: helpers::get_option_warn(
-                    table,
-                    "last_gps_time",
-                    row.try_get("last_gps_time"),
-                ),
-                online_status: helpers::get_option_warn(
-                    table,
-                    "online_status",
-                    row.try_get("online_status"),
-                ),
-                status: helpers::get_or_val_warn(table, "status", row.try_get("status"), 1),
-                create_time: helpers::get_date_or_sentinel(
-                    table,
-                    "create_time",
-                    row.try_get("create_time"),
-                ),
-                update_time: helpers::get_option_warn(
-                    table,
-                    "update_time",
-                    row.try_get("update_time"),
-                ),
-                create_user_id: helpers::get_or_val_warn(
-                    table,
-                    "create_user_id",
-                    row.try_get("create_user_id"),
-                    1,
-                ),
-                update_user_id: helpers::get_option_warn(
-                    table,
-                    "update_user_id",
-                    row.try_get("update_user_id"),
-                ),
-                terminal_count: None,
-                primary_terminal_no: None,
-                is_simulation: helpers::get_or_default_warn(
-                    table,
-                    "is_simulation",
-                    row.try_get("is_simulation"),
-                ),
-                simulation_source: helpers::get_option_warn(
-                    table,
-                    "simulation_source",
-                    row.try_get("simulation_source"),
-                ),
-                mileage: helpers::get_option_warn(table, "mileage", row.try_get("mileage")),
-                is_active: helpers::get_or_val_warn(
-                    table,
-                    "is_active",
-                    row.try_get("is_active"),
-                    true,
-                ),
-                // stripped 两列为 vehicles 表既有列（20260807000000 迁移添加，查找索引用）
-                terminal_no_stripped: helpers::get_option_warn(table, "terminal_no_stripped", row.try_get("terminal_no_stripped")),
-                sim_card_no_stripped: helpers::get_option_warn(table, "sim_card_no_stripped", row.try_get("sim_card_no_stripped")),
-            };
-            vehicles.push(vehicle);
-        }
+        let mut vehicles: Vec<Vehicle> = rows.iter().map(map_vehicle_row).collect();
         tracing::info!("Mapped {} vehicles", vehicles.len());
 
         // 批量填充终端信息（避免N+1查询）
-        if !vehicles.is_empty() {
-            let vehicle_ids: Vec<i32> = vehicles.iter().map(|v| v.vehicle_id).collect();
-            let terminal_info_query = r#"
-                SELECT vehicle_id,
-                       COUNT(*) as cnt,
-                       MAX(CASE WHEN is_primary = true THEN terminal_no END) as primary_no
-                FROM vehicle_terminals
-                WHERE vehicle_id = ANY($1)
-                GROUP BY vehicle_id
-            "#;
-            let terminal_rows =
-                match sqlx::query_as::<_, (i32, i64, Option<String>)>(terminal_info_query)
-                    .bind(&vehicle_ids)
-                    .fetch_all(&*self.pool)
-                    .await
-                {
-                    Ok(rows) => rows,
-                    Err(e) => {
-                        tracing::warn!(
-                            "Failed to query vehicle_terminals (table may not exist): {:?}",
-                            e
-                        );
-                        Vec::new()
-                    },
-                };
-
-            let info_map: std::collections::HashMap<i32, (i32, Option<String>)> = terminal_rows
-                .into_iter()
-                .map(|(vid, cnt, pno)| (vid, (cnt as i32, pno)))
-                .collect();
-
-            for v in &mut vehicles {
-                if let Some((cnt, pno)) = info_map.get(&v.vehicle_id) {
-                    v.terminal_count = Some(*cnt);
-                    v.primary_terminal_no = pno.clone();
-                } else {
-                    v.terminal_count = Some(0);
-                }
-            }
-        }
+        self.enrich_terminal_info(&mut vehicles).await;
 
         Ok((vehicles, total_count))
+    }
+
+    /// 获取车辆列表 + 实时 GPS（LEFT JOIN vehicle_locations 最新行，单次查询优化）
+    ///
+    /// 列表页相对 get_vehicles + get_vehicle_gps_data 两次查询减少一次 DB 往返。
+    /// vehicle_locations 为追加写历史表（无 UNIQUE(vehicle_id)），用 DISTINCT ON
+    /// 子查询取每车最新一行，保证 LEFT JOIN 不放大行数。
+    /// 注意：子查询按 timestamp DESC 取最新行（修正 get_vehicle_gps_data 无 ORDER BY
+    /// 时 HashMap 后写覆盖导致的"最新位置"不确定问题）。
+    /// 降级策略：JOIN 查询失败（如 vehicle_locations 表缺失）回退纯列表查询 + 空 GPS。
+    async fn get_vehicles_with_gps(
+        &self,
+        query: VehicleQuery,
+    ) -> Result<(Vec<Vehicle>, HashMap<i32, VehicleGpsData>, i64), anyhow::Error> {
+        let page = query.page.unwrap_or(1);
+        let page_size = query.page_size.unwrap_or(20);
+        let offset = (page - 1) * page_size;
+
+        let count_query = "SELECT COUNT(*) FROM vehicles";
+        let total_count = with_db_retry("vehicles_count_gps", || async {
+            sqlx::query_scalar::<_, i64>(count_query)
+                .fetch_one(&*self.pool)
+                .await
+                .map_err(|e| anyhow::anyhow!("Failed to execute count query: {:?}", e))
+        })
+        .await
+        .map_err(|e| {
+            tracing::error!("Count query exhausted retries: {:?}", e);
+            e
+        })?;
+
+        let join_query = r#"
+            SELECT v.*,
+                   l.speed     AS rt_speed,
+                   l.latitude  AS rt_latitude,
+                   l.longitude AS rt_longitude,
+                   l.direction AS rt_direction,
+                   l.timestamp AS rt_timestamp
+            FROM vehicles v
+            LEFT JOIN (
+                SELECT DISTINCT ON (vehicle_id)
+                       vehicle_id, speed, latitude, longitude, direction, timestamp
+                FROM vehicle_locations
+                ORDER BY vehicle_id, timestamp DESC
+            ) l ON l.vehicle_id = v.vehicle_id
+            ORDER BY v.vehicle_id DESC
+            LIMIT $1 OFFSET $2
+        "#;
+
+        // 先尝试单 JOIN 查询；失败（如 vehicle_locations 表缺失）回退纯列表查询 + 空 GPS
+        let (rows, gps_map) = match with_db_retry("vehicles_data_gps", || async {
+            sqlx::query(join_query)
+                .bind(page_size)
+                .bind(offset)
+                .fetch_all(&*self.pool)
+                .await
+                .map_err(|e| anyhow::anyhow!("Failed to execute join query: {:?}", e))
+        })
+        .await
+        {
+            Ok(rows) => {
+                let mut gps_map: HashMap<i32, VehicleGpsData> = HashMap::new();
+                for row in &rows {
+                    let vid: i32 = row
+                        .try_get("vehicle_id")
+                        .map_err(|e| anyhow::anyhow!("join row missing vehicle_id: {:?}", e))?;
+                    let speed: Option<f64> = row.try_get("rt_speed").ok();
+                    let lat: Option<f64> = row.try_get("rt_latitude").ok();
+                    let lng: Option<f64> = row.try_get("rt_longitude").ok();
+                    let dir: Option<i32> = row.try_get("rt_direction").ok();
+                    let ts: Option<chrono::DateTime<chrono::Utc>> =
+                        row.try_get("rt_timestamp").ok();
+                    // LEFT JOIN 无匹配行的车辆不进 map，与 get_vehicle_gps_data 语义一致
+                    if speed.is_some() || lat.is_some() || lng.is_some() || ts.is_some() {
+                        gps_map.insert(
+                            vid,
+                            VehicleGpsData {
+                                speed,
+                                latitude: lat,
+                                longitude: lng,
+                                direction: dir,
+                                gps_timestamp: ts,
+                            },
+                        );
+                    }
+                }
+                (rows, gps_map)
+            },
+            Err(e) => {
+                tracing::warn!(
+                    "[DB] vehicles+gps join query failed, falling back to plain query: {:?}",
+                    e
+                );
+                let plain = sqlx::query(
+                    "SELECT * FROM vehicles v ORDER BY v.vehicle_id DESC LIMIT $1 OFFSET $2",
+                )
+                .bind(page_size)
+                .bind(offset)
+                .fetch_all(&*self.pool)
+                .await
+                .map_err(|e| anyhow::anyhow!("Failed to execute fallback data query: {:?}", e))?;
+                (plain, HashMap::new())
+            },
+        };
+
+        // 手动映射（复用模块级 map_vehicle_row，与 get_vehicles 同源）
+        let mut vehicles: Vec<Vehicle> = rows.iter().map(map_vehicle_row).collect();
+        tracing::info!("Mapped {} vehicles (with gps join)", vehicles.len());
+
+        // 批量填充终端信息（避免N+1查询）
+        self.enrich_terminal_info(&mut vehicles).await;
+
+        Ok((vehicles, gps_map, total_count))
     }
 
     /// 获取单个车辆 - 优化版：使用明确的列选择

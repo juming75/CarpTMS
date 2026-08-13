@@ -314,20 +314,18 @@ pub async fn get_vehicles(
         status: query_params.status,
     };
 
-    // 3. 调用 use_cases 执行业务逻辑
-    let (vehicles, total_count) = match use_cases.get_vehicles(vehicle_query).await {
-        Ok(result) => result,
-        Err(e) => {
-            error!("获取车辆列表失败: {}", e);
-            return Err(e.into());
-        },
-    };
+    // 3. 单次查询优化：列表 + 实时 GPS 合并（仓储层 LEFT JOIN，
+    //    替代 get_vehicles + get_vehicle_gps_data 两次 DB 往返）
+    let (vehicles, gps_map, total_count) =
+        match use_cases.get_vehicles_with_gps(vehicle_query).await {
+            Ok(result) => result,
+            Err(e) => {
+                error!("获取车辆列表失败: {}", e);
+                return Err(e.into());
+            },
+        };
 
-    // 4. 查询最新 GPS 数据（通过 use_cases，失败不影响主流程）
-    let vehicle_ids: Vec<i32> = vehicles.iter().map(|v| v.vehicle_id).collect();
-    let gps_map = use_cases.get_vehicle_gps_data(&vehicle_ids).await;
-
-    // 5. 转换为 HTTP 响应（含实时 GPS 数据）
+    // 4. 转换为 HTTP 响应（含实时 GPS 数据）
     let vehicle_responses: Vec<VehicleResponse> = vehicles
         .into_iter()
         .map(|v| {
@@ -336,7 +334,7 @@ pub async fn get_vehicles(
         })
         .collect();
 
-    // 6. 构建分页响应
+    // 5. 构建分页响应
     let page = query_params.page.unwrap_or(1);
     let page_size = query_params.page_size.unwrap_or(20);
     let paged_response = PagedResponse {
