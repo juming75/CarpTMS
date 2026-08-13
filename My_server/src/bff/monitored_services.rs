@@ -91,9 +91,16 @@ impl MonitoredVehicleAggregator {
             status: vehicle.status,
         };
 
-        // 构建运营状态
+        // 构建运营状态（在线口径：GPS 新鲜度，与 OnlineStatusService 60s 阈值统一）
+        let online = gps
+            .as_ref()
+            .map(|g| {
+                crate::domain::iot::online_status::OnlineStatusService::new()
+                    .is_gps_fresh_utc(Some(g.gps_time))
+            })
+            .unwrap_or(false);
         let operation = Some(OperationStatus {
-            status: if gps.is_some() { 1 } else { 2 },
+            status: if online { 1 } else { 2 }, // 1-在线, 2-离线
             last_online_time: gps.as_ref().map(|g| g.gps_time),
             total_driving_time: None,
             total_mileage: None,

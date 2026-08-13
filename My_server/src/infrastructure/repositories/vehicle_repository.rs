@@ -119,8 +119,17 @@ impl VehicleRepository for PgVehicleRepository {
 
         // 优化：使用子查询获取终端绑定数量和主终端编号
         // [修复] 改为从 vehicles 表直接查询，避免 vehicle_terminals 表缺失导致查询失败
+        // [GPS实时增强] LEFT JOIN vehicle_realtime_locations 回传实时位置/速度/方向/GPS时间
+        // （rt_* 别名列；gps_time 为 TIMESTAMPTZ，AT TIME ZONE 'UTC' 转为 naive UTC 与实体对齐）
         let data_query = r#"
-            SELECT * FROM vehicles v
+            SELECT v.*,
+                   r.latitude  AS rt_latitude,
+                   r.longitude AS rt_longitude,
+                   r.speed::INTEGER AS rt_speed,
+                   r.direction AS rt_direction,
+                   COALESCE(r.gps_time AT TIME ZONE 'UTC', v.last_gps_time) AS rt_gps_time
+            FROM vehicles v
+            LEFT JOIN vehicle_realtime_locations r ON r.vehicle_id = v.vehicle_id
             ORDER BY v.vehicle_id DESC
             LIMIT $1 OFFSET $2
         "#;
@@ -161,6 +170,9 @@ impl VehicleRepository for PgVehicleRepository {
         let mut vehicles: Vec<Vehicle> = Vec::new();
         for row in rows {
             let table = "vehicles";
+            // 实时 GPS 时间先行提取，供 is_online 新鲜度判定复用
+            let rt_gps_time: Option<chrono::NaiveDateTime> =
+                helpers::get_option_warn(table, "rt_gps_time", row.try_get("rt_gps_time"));
             let vehicle = Vehicle {
                 vehicle_id: helpers::get_or_default_warn(
                     table,
@@ -465,6 +477,19 @@ impl VehicleRepository for PgVehicleRepository {
                     row.try_get("is_active"),
                     true,
                 ),
+                // [GPS实时增强] rt_* 来自 LEFT JOIN vehicle_realtime_locations（非 vehicles 表列）
+                latitude: helpers::get_option_warn(table, "rt_latitude", row.try_get("rt_latitude")),
+                longitude: helpers::get_option_warn(table, "rt_longitude", row.try_get("rt_longitude")),
+                speed: helpers::get_option_warn(table, "rt_speed", row.try_get("rt_speed")),
+                direction: helpers::get_option_warn(table, "rt_direction", row.try_get("rt_direction")),
+                gps_time: rt_gps_time,
+                // 在线判定统一口径：GPS 新鲜度（OnlineStatusService 60s 阈值），不落库
+                is_online: Some(
+                    crate::domain::iot::online_status::OnlineStatusService::new()
+                        .is_gps_fresh(rt_gps_time),
+                ),
+                terminal_no_stripped: helpers::get_option_warn(table, "terminal_no_stripped", row.try_get("terminal_no_stripped")),
+                sim_card_no_stripped: helpers::get_option_warn(table, "sim_card_no_stripped", row.try_get("sim_card_no_stripped")),
             };
             vehicles.push(vehicle);
         }
