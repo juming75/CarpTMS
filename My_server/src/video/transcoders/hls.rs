@@ -12,7 +12,7 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 use tokio::sync::{mpsc, Mutex, RwLock};
 use tokio::task::JoinHandle;
-use tracing::{debug, error, info};
+use tracing::{debug, error, info, warn};
 // chrono::Utc 未使用,移除导入
 
 /// TS 分片信息
@@ -380,6 +380,12 @@ pub struct HlsTranscoder {
     segment_counter: Arc<Mutex<u32>>,
     /// 当前分片是否包含关键帧
     segment_has_key_frame: Arc<Mutex<bool>>,
+    /// [P0修复] 缓存的 SPS 帧（所有帧都尝试缓存，不限 I 帧）
+    cached_sps: Arc<Mutex<Option<Bytes>>>,
+    /// [P0修复] 缓存的 PPS 帧（所有帧都尝试缓存，不限 I 帧）
+    cached_pps: Arc<Mutex<Option<Bytes>>>,
+    /// [H.265 检测] 是否已输出过 H.265 警告日志（避免刷屏）
+    h265_warned: Arc<Mutex<bool>>,
 }
 
 impl HlsTranscoder {
@@ -404,17 +410,97 @@ impl HlsTranscoder {
             segment_start_time: Arc::new(Mutex::new(None)),
             segment_counter: Arc::new(Mutex::new(0)),
             segment_has_key_frame: Arc::new(Mutex::new(false)),
+            cached_sps: Arc::new(Mutex::new(None)),
+            cached_pps: Arc::new(Mutex::new(None)),
+            h265_warned: Arc::new(Mutex::new(false)),
         }
+    }
+
+    /// [P0修复] 尝试从帧数据中缓存 SPS/PPS
+    /// JT1078 终端可能将 SPS/PPS 作为独立帧发送（被分类为 PFrame/Unknown）
+    /// 所有帧都尝试缓存，确保参数集不丢失
+    ///
+    /// 关键修复：必须按 NALU 起始码切分出**单个** NALU 再缓存，
+    /// 否则 SPS|PPS|IDR 多 NALU 拼包时，缓存的 SPS 会混入 PPS/IDR 数据，
+    /// 导致 TS 分片产生垃圾码流 → 花屏/解码器报错。
+    async fn try_cache_parameter_sets(&self, data: &[u8]) {
+        // [H.265 检测] 必须在 H.264 解析之前检查 — H.265 NAL 头(2字节)被 H.264
+        // 解析器(1字节头)解析时会产生错误但合法的 NALU 类型：
+        //   H.265 VPS(type=32) → H.264 byte 0x40 → type=0 (Unspecified)
+        //   H.265 SPS(type=33) → H.264 byte 0x42 → type=2 (partition D)
+        //   H.265 PPS(type=34) → H.264 byte 0x44 → type=4 (partition B)
+        //   H.265 IDR(type=19) → H.264 byte 0x26 → type=6 (SEI)
+        // 因此旧的 "all Unknown" 检测条件会漏检，改用专用检测函数。
+        if crate::video::h265_nalu::is_h265_bitstream(data) {
+            let mut warned = self.h265_warned.lock().await;
+            if !*warned {
+                *warned = true;
+                warn!(
+                    "[HLS] ⚠️ Detected H.265/HEVC stream (is_h265_bitstream=true). \
+                    Current HLS transcoder only supports H.264 — video will not play correctly. \
+                    H.265 support requires HEVC TS encapsulation (stream_type=0x24 in PMT). \
+                    Possible fix: configure terminal to output H.264 instead of H.265."
+                );
+            }
+            return; // H.265 流不缓存 H.264 SPS/PPS
+        }
+
+        // 使用已有的 H.264 NALU 解析器按起始码正确切分
+        let nalus = crate::video::h264_nalu::parse_h264_nalu_units(data);
+
+        for nalu in &nalus {
+            match nalu.nalu_type {
+                crate::video::h264_nalu::NaluType::Sps => {
+                    let mut cached = self.cached_sps.lock().await;
+                    // 只缓存单个 NALU 的 RBSP 数据（去掉起始码和 NAL 头）
+                    let sps_rbsp = nalu.rbsp();
+                    if !sps_rbsp.is_empty() {
+                        if cached.is_none() {
+                            info!(
+                                "[HLS] Cached SPS NALU (single NALU, RBSP {} bytes, profile={:02X} level={:02X})",
+                                sps_rbsp.len(),
+                                sps_rbsp.get(0).copied().unwrap_or(0),
+                                sps_rbsp.get(2).copied().unwrap_or(0)
+                            );
+                        }
+                        *cached = Some(Bytes::copy_from_slice(sps_rbsp));
+                    }
+                },
+                crate::video::h264_nalu::NaluType::Pps => {
+                    let mut cached = self.cached_pps.lock().await;
+                    let pps_rbsp = nalu.rbsp();
+                    if !pps_rbsp.is_empty() {
+                        if cached.is_none() {
+                            info!("[HLS] Cached PPS NALU (single NALU, RBSP {} bytes)", pps_rbsp.len());
+                        }
+                        *cached = Some(Bytes::copy_from_slice(pps_rbsp));
+                    }
+                },
+                _ => {},
+            }
+        }
+    }
+
+    /// 获取缓存的 SPS
+    async fn get_cached_sps(&self) -> Option<Bytes> {
+        self.cached_sps.lock().await.clone()
+    }
+
+    /// 获取缓存的 PPS
+    async fn get_cached_pps(&self) -> Option<Bytes> {
+        self.cached_pps.lock().await.clone()
     }
 
     /// 完成 TS 分片并添加到播放列表（v3.0: buffer_pool 零重分配 TS 复用）
     async fn finalize_segment(&self, timestamp: u64) -> Result<(), TranscodeError> {
         let mut video_buffer = self.video_segment_buffer.lock().await;
         let video_data = video_buffer.clone().freeze();
+        let video_size = video_data.len();
         video_buffer.clear();
 
         let mut audio_buffer = self.audio_segment_buffer.lock().await;
         let audio_data = audio_buffer.clone().freeze();
+        let audio_size = audio_data.len();
         audio_buffer.clear();
 
         let start_time = self.segment_start_time.lock().await.take();
@@ -426,6 +512,42 @@ impl HlsTranscoder {
         };
 
         if let Some(start_ts) = start_time {
+            // [P0修复] 当分片包含关键帧时，确保 SPS/PPS 在视频数据前
+            // 某些 JT1078 终端将 SPS/PPS 作为独立帧发送，需要在 I 帧前插入
+            //
+            // 缓存的 SPS/PPS 是 RBSP 数据（已去掉起始码和 NAL 头字节），
+            // 写入 TS 时需重建完整 NALU: 起始码 + NAL头 + RBSP
+            // SPS NAL 头 = 0x67 (forbidden=0, nal_ref_idc=3, type=7)
+            // PPS NAL 头 = 0x68 (forbidden=0, nal_ref_idc=3, type=8)
+            let final_video_data = if has_key {
+                let sps = self.get_cached_sps().await;
+                let pps = self.get_cached_pps().await;
+                if sps.is_some() || pps.is_some() {
+                    // 额外容量: 每个参数集 +5 字节 (4B 起始码 + 1B NAL 头)
+                    let sps_extra = sps.as_ref().map_or(0, |s| s.len() + 5);
+                    let pps_extra = pps.as_ref().map_or(0, |p| p.len() + 5);
+                    let mut enriched = BytesMut::with_capacity(
+                        sps_extra + pps_extra + video_data.len()
+                    );
+                    if let Some(sps_rbsp) = &sps {
+                        // 起始码 + NAL头(0x67=SPS) + RBSP
+                        enriched.extend_from_slice(&[0x00, 0x00, 0x00, 0x01, 0x67]);
+                        enriched.extend_from_slice(sps_rbsp);
+                    }
+                    if let Some(pps_rbsp) = &pps {
+                        // 起始码 + NAL头(0x68=PPS) + RBSP
+                        enriched.extend_from_slice(&[0x00, 0x00, 0x00, 0x01, 0x68]);
+                        enriched.extend_from_slice(pps_rbsp);
+                    }
+                    enriched.extend_from_slice(&video_data);
+                    enriched.freeze()
+                } else {
+                    video_data
+                }
+            } else {
+                video_data
+            };
+
             let mut counter = self.segment_counter.lock().await;
             let index = *counter;
             *counter += 1;
@@ -445,7 +567,7 @@ impl HlsTranscoder {
                     None
                 };
                 ts_adapter.write_ts_stream(
-                    &video_data,
+                    &final_video_data,
                     audio_slice.map(|v| &**v),
                     has_key,
                     &mut ts_buf,
@@ -478,8 +600,8 @@ impl HlsTranscoder {
                         "segment_count": segment_count,
                         "duration": duration,
                         "has_key": has_key,
-                        "video_size": video_data.len(),
-                        "audio_size": audio_data.len(),
+                        "video_size": video_size,
+                        "audio_size": audio_size,
                         "ts_size": segment.data.len(),
                     }),
                 );
@@ -489,7 +611,7 @@ impl HlsTranscoder {
             }
 
             debug!("[HLS-v3.0] segment {} finalized, duration {:.2}s, has_key_frame={}, video_size={}, audio_size={}", 
-                index, duration, has_key, video_data.len(), audio_data.len());
+                index, duration, has_key, video_size, audio_size);
         }
 
         Ok(())
@@ -581,6 +703,9 @@ impl HlsTranscoder {
         let is_video = frame.frame_type != VideoFrameType::AudioFrame;
 
         if is_video {
+            // [P0修复] 所有视频帧都尝试缓存 SPS/PPS（包括独立发送的参数集帧）
+            self.try_cache_parameter_sets(&frame.data).await;
+
             let mut segment_start = self.segment_start_time.lock().await;
             let should_finalize = segment_start.is_some()
                 && (frame.timestamp - segment_start.unwrap_or(0) >= segment_duration_ms

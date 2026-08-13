@@ -625,7 +625,9 @@ impl WriteSideWorker {
                 cols, row_template
             );
             for i in 1..valid_locs.len() {
-                let base = i * 10 + 1;
+                // [P0修复] 每行 9 个参数，base 应为 i*9+1，原 i*10+1 会跳过 $10 导致参数错位
+                // （status 位置绑成 timestamp → "column status is of type integer but expression is of type timestamp"）
+                let base = i * 9 + 1;
                 sql.push_str(&format!(
                     ", (${base}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, ${}, NOW())",
                     base + 1,

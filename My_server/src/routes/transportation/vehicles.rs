@@ -597,6 +597,8 @@ pub async fn get_vehicle_terminals(
             remark: t.remark.clone(),
             create_time: t.create_time,
             update_time: t.update_time,
+            manufacturer_id: t.manufacturer_id.clone(),
+            terminal_model: t.terminal_model.clone(),
         })
         .collect();
 
@@ -657,8 +659,8 @@ pub async fn add_vehicle_terminal(
         r#"INSERT INTO vehicle_terminals
            (vehicle_id, terminal_no, vendor_code, terminal_type, communication_type, sim_card_no,
             protocol_version, install_position, is_primary, install_date, install_address,
-            install_technician, remark, create_user_id)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+            install_technician, remark, create_user_id, manufacturer_id, terminal_model)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
            RETURNING id"#,
     )
     .bind(vehicle_id)
@@ -675,6 +677,8 @@ pub async fn add_vehicle_terminal(
     .bind(req.install_technician.as_deref())
     .bind(req.remark.as_deref())
     .bind(req.create_user_id.unwrap_or(1))
+    .bind(req.manufacturer_id.as_deref())
+    .bind(req.terminal_model.as_deref())
     .fetch_one(pool.as_ref())
     .await?;
 
@@ -818,6 +822,8 @@ pub async fn update_vehicle_terminal(
            install_technician = COALESCE($13, install_technician),
            remark = COALESCE($14, remark),
            update_user_id = COALESCE($15, update_user_id),
+           manufacturer_id = COALESCE($16, manufacturer_id),
+           terminal_model = COALESCE($17, terminal_model),
            update_time = NOW()
            WHERE id = $1"#,
     )
@@ -836,6 +842,8 @@ pub async fn update_vehicle_terminal(
     .bind(req.install_technician.as_deref())
     .bind(req.remark.as_deref())
     .bind(req.update_user_id)
+    .bind(req.manufacturer_id.as_deref())
+    .bind(req.terminal_model.as_deref())
     .execute(pool.as_ref())
     .await?;
 

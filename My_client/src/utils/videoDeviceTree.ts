@@ -107,14 +107,29 @@ export function mapDeviceToTreeNode(
   // - 优先：后端显式 dev.channels（数组，可能是数字或对象）
   // - 其次：allChannels（来自 quality-stats 的实时活跃通道）
   // - 再次：如果两个都没有 → 默认 fallback = [1]（一个通道都不存在时 UI 也不应该有 8 个绿灯）
-  const explicitChannelSet = new Set<number>(channelNumbers.filter((n) => n > 0 && n <= 128))
+  // - [P0修复] 只显示有活跃流的通道（status === 'online' 或 'active'），不再显示离线通道
+  const explicitChannelSet = new Set<number>()
   if (Array.isArray(allChannels) && allChannels.length > 0) {
     for (const c of allChannels) {
       const ch = Number(c.channel ?? c.ch ?? NaN)
-      if (!isNaN(ch) && ch > 0 && ch <= 128) explicitChannelSet.add(ch)
+      const chStatus = String(c.status ?? '')
+      const chActive = c.active === true
+      // 只收集有活跃流的通道（online/active/active=true）
+      if (!isNaN(ch) && ch > 0 && ch <= 128 &&
+        (chStatus === 'online' || chStatus === 'active' || chActive)) {
+        explicitChannelSet.add(ch)
+      }
     }
   }
-  const finalChannelNumbers: number[] = Array.from(explicitChannelSet).sort((a, b) => a - b)
+
+  // 如果 allChannels 没有提供活跃通道信息，回退到原始 channels 列表
+  let finalChannelNumbers: number[]
+  if (explicitChannelSet.size > 0) {
+    finalChannelNumbers = Array.from(explicitChannelSet).sort((a, b) => a - b)
+  } else {
+    finalChannelNumbers = channelNumbers.filter((n) => n > 0 && n <= 128)
+    if (finalChannelNumbers.length === 0) finalChannelNumbers = [1]
+  }
   const useChannels = finalChannelNumbers.length > 0 ? finalChannelNumbers : [1]
 
   const channelNodes: TreeNode[] = useChannels.map((ch) => {
@@ -193,13 +208,20 @@ export function groupStreamsToTree(items: Array<Record<string, unknown>>): TreeN
         org: first.org_name || first.orgName || first.org || '',
         org_name: first.org_name || first.orgName || first.org || '',
         // 将 channels 数组附加到设备对象上，供 mapDeviceToTreeNode 使用
-        channels: channels.map((c) => ({
-          id: c.stream_id || c.id,
-          channel: Number(c.channel ?? 1),
-          status: c.status || 'offline',
-          name: String(c.name || `通道${c.channel ?? 1}`),
-          type: 'channel',
-        })),
+        // [P0修复] 只包含有活跃帧的通道（非 offline 状态），避免显示无摄像头的通道
+        channels: channels
+          .filter((c) => {
+            const chStatus = String(c.status || 'offline')
+            return chStatus === 'online' || chStatus === 'active' ||
+              Number(c.frames ?? 0) > 0 || Number(c.frame_count ?? 0) > 0
+          })
+          .map((c) => ({
+            id: c.stream_id || c.id,
+            channel: Number(c.channel ?? 1),
+            status: c.status || 'offline',
+            name: String(c.name || `通道${c.channel ?? 1}`),
+            type: 'channel',
+          })),
       }
 
       const vehicleNode = mapDeviceToTreeNode(

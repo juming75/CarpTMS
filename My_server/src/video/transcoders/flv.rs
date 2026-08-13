@@ -237,6 +237,8 @@ pub struct FlvTranscoder {
     pipeline_inited: Arc<Mutex<bool>>,
     /// AVC SequenceHeader 是否已发送到 output_tx（确保解码器初始化数据在视频帧之前发送）
     avc_seq_sent: Arc<Mutex<bool>>,
+    /// [H.265 检测] 是否已输出过 H.265 警告日志（避免刷屏）
+    h265_warned: Arc<Mutex<bool>>,
 }
 
 impl FlvTranscoder {
@@ -252,6 +254,7 @@ impl FlvTranscoder {
             pps_cache: Arc::new(Mutex::new(None)),
             pipeline_inited: Arc::new(Mutex::new(false)),
             avc_seq_sent: Arc::new(Mutex::new(false)),
+            h265_warned: Arc::new(Mutex::new(false)),
         }
     }
 
@@ -468,11 +471,35 @@ impl FlvTranscoder {
         flv_tag
     }
 
-    /// 从视频帧中提取并缓存 SPS/PPS（仅关键帧处理）
+    /// 从视频帧中提取并缓存 SPS/PPS（所有视频帧都尝试缓存）
     /// 注意：AVCDecoderConfigurationRecord 要求存放 RBSP 数据（不含 NAL 头），
     /// 因为浏览器 / ffmpeg 会解析前 3 字节作为 profile_idc/constraint_set/level_idc。
     /// 如果包含 NAL 头字节 (0x67/0x68)，会导致 avc1.B8BEFE 这样的无效 codec 字符串。
+    ///
+    /// [P0修复] 使用 parse_h264_nalu_units 正确切分 NALU 边界，
+    /// 确保 SPS|PPS|IDR 多 NALU 拼包时只缓存单个 NALU 的 RBSP。
     async fn cache_parameter_sets(&self, frame_data: &[u8]) {
+        // [H.265 检测] 必须在 H.264 解析之前检查 — H.265 NAL 头(2字节)被 H.264
+        // 解析器(1字节头)解析时会产生错误但合法的 NALU 类型：
+        //   H.265 VPS(type=32) → H.264 byte 0x40 → type=0 (Unspecified)
+        //   H.265 SPS(type=33) → H.264 byte 0x42 → type=2 (partition D)
+        //   H.265 PPS(type=34) → H.264 byte 0x44 → type=4 (partition B)
+        //   H.265 IDR(type=19) → H.264 byte 0x26 → type=6 (SEI)
+        // 因此旧的 "all Unknown" 检测条件会漏检，改用专用检测函数。
+        if crate::video::h265_nalu::is_h265_bitstream(frame_data) {
+            let mut warned = self.h265_warned.lock().await;
+            if !*warned {
+                *warned = true;
+                warn!(
+                    "[FLV] ⚠️ Detected H.265/HEVC stream (is_h265_bitstream=true). \
+                    FLV SequenceHeader only builds AVCDecoderConfigurationRecord (H.264). \
+                    H.265 requires Enhanced RTMP HEVCSequenceHeader — video will show vW:0x0 (no decode). \
+                    Possible fix: configure terminal to output H.264 instead of H.265."
+                );
+            }
+            return; // H.265 流不缓存 H.264 SPS/PPS
+        }
+
         let nalus = parse_h264_nalu_units(frame_data);
         let mut sps = self.sps_cache.lock().await;
         let mut pps = self.pps_cache.lock().await;
@@ -565,10 +592,10 @@ impl FlvTranscoder {
             },
         };
 
-        // 关键帧：提取并缓存 SPS/PPS 供新订阅者初始化使用
-        if frame_type == FlvVideoFrameType::Key {
-            self.cache_parameter_sets(&frame.data).await;
-        }
+        // [P0修复] 所有视频帧都尝试缓存 SPS/PPS
+        // 部分终端将 SPS/PPS 作为独立帧发送（被分类为 PFrame/Unknown），
+        // 若仅在 I 帧缓存，会导致 SPS/PPS 永远为空 → AVC SequenceHeader 无法构建 → 黑屏
+        self.cache_parameter_sets(&frame.data).await;
 
         let codec = match config.video_codec {
             crate::video::VideoCodec::H264 => FlvVideoCodec::H264,

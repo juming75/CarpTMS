@@ -94,8 +94,12 @@ export async function detectDeviceChannel(device: VideoDeviceInfo): Promise<numb
   vlog('[VIDEO DEBUG] Normalized deviceNo:', normalizedDeviceNo)
 
   try {
+    // [P0修复] axios拦截器已将响应 {code, data, message} 解包为纯 data，
+    // 所以 qualityStats 就是流数据本身，不需要再取 .data
     const qualityStats = (await videoApi.getQualityStats()) as Record<string, unknown>
-    const data = qualityStats.data as Record<string, unknown> | undefined
+    const data = qualityStats && typeof qualityStats === 'object' && !Array.isArray(qualityStats)
+      ? (Object.keys(qualityStats).length > 0 ? qualityStats : undefined)
+      : undefined
     if (data) {
       const activeChannels: number[] = []
       // [P0修复] 遍历所有流，找到匹配当前设备的流

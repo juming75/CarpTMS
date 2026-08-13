@@ -1230,6 +1230,10 @@ pub struct TerminalCreate {
     pub is_primary: Option<bool>,
     pub remark: Option<String>,
     pub create_user_id: Option<i32>,
+    /// 制造商ID（JT808终端注册必上报）
+    pub manufacturer_id: Option<String>,
+    /// 终端型号（用于协议兼容性处理）
+    pub terminal_model: Option<String>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize, ToSchema)]
@@ -1250,6 +1254,10 @@ pub struct TerminalUpdate {
     pub install_technician: Option<String>,
     pub remark: Option<String>,
     pub update_user_id: Option<i32>,
+    /// 制造商ID
+    pub manufacturer_id: Option<String>,
+    /// 终端型号
+    pub terminal_model: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize, ToSchema, Clone)]
@@ -1271,4 +1279,8 @@ pub struct TerminalResponse {
     pub remark: Option<String>,
     pub create_time: DateTime<Utc>,
     pub update_time: Option<DateTime<Utc>>,
+    /// 制造商ID
+    pub manufacturer_id: Option<String>,
+    /// 终端型号
+    pub terminal_model: Option<String>,
 }

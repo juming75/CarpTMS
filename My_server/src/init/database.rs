@@ -204,6 +204,9 @@ pub async fn load_config() -> anyhow::Result<AppConfig> {
         _ => None,
     };
 
+    // P0: 自动迁移 — 确保必要的字段存在（幂等操作，不影响已有数据）
+    run_auto_migrations(&pool).await;
+
     let app_config = AppConfig {
         pool: Arc::new(pool),
         read_pool,
@@ -213,4 +216,32 @@ pub async fn load_config() -> anyhow::Result<AppConfig> {
 
     info!("Application configuration loaded successfully");
     Ok(app_config)
+}
+
+/// 自动迁移：确保数据库中必要的字段存在
+/// 这是幂等操作，使用 ALTER TABLE ... ADD COLUMN IF NOT EXISTS 语法
+async fn run_auto_migrations(pool: &sqlx::PgPool) {
+    info!("[AUTO-MIGRATE] Running auto-migrations...");
+
+    // 1. 补充 vehicle_terminals 表的必要字段
+    let migrations = vec![
+        ("manufacturer_id", "ALTER TABLE vehicle_terminals ADD COLUMN IF NOT EXISTS manufacturer_id VARCHAR(50)"),
+        ("terminal_model", "ALTER TABLE vehicle_terminals ADD COLUMN IF NOT EXISTS terminal_model VARCHAR(100)"),
+    ];
+
+    for (name, sql) in &migrations {
+        match sqlx::query(*sql).execute(pool).await {
+            Ok(_) => info!("[AUTO-MIGRATE] Column '{}' ensured in vehicle_terminals", name),
+            Err(e) => warn!("[AUTO-MIGRATE] Failed to ensure column '{}': {}", name, e),
+        }
+    }
+
+    // 2. 创建索引（如果不存在）
+    let index_sql = "CREATE INDEX IF NOT EXISTS idx_vehicle_terminals_manufacturer_id ON vehicle_terminals(manufacturer_id)";
+    match sqlx::query(index_sql).execute(pool).await {
+        Ok(_) => info!("[AUTO-MIGRATE] Index idx_vehicle_terminals_manufacturer_id ensured"),
+        Err(e) => warn!("[AUTO-MIGRATE] Failed to create index: {}", e),
+    }
+
+    info!("[AUTO-MIGRATE] Auto-migrations completed");
 }

@@ -29,6 +29,10 @@ pub struct VehicleTerminal {
     pub terminal_id: Option<String>,
     pub registered_at: Option<DateTime<Utc>>,
     pub last_seen_at: Option<DateTime<Utc>>,
+    /// 制造商ID（JT808终端注册必上报）
+    pub manufacturer_id: Option<String>,
+    /// 终端型号（用于协议兼容性处理）
+    pub terminal_model: Option<String>,
 }
 
 /// 创建终端请求
@@ -47,6 +51,10 @@ pub struct VehicleTerminalCreate {
     pub install_technician: Option<String>,
     pub remark: Option<String>,
     pub create_user_id: Option<i32>,
+    /// 制造商ID（JT808终端注册必上报）
+    pub manufacturer_id: Option<String>,
+    /// 终端型号（用于协议兼容性处理）
+    pub terminal_model: Option<String>,
 }
 
 /// 更新终端请求
@@ -64,4 +72,8 @@ pub struct VehicleTerminalUpdate {
     pub install_technician: Option<String>,
     pub remark: Option<String>,
     pub update_user_id: Option<i32>,
+    /// 制造商ID
+    pub manufacturer_id: Option<String>,
+    /// 终端型号
+    pub terminal_model: Option<String>,
 }
