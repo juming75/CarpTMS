@@ -9,7 +9,7 @@ use serde::Serialize;
 use crate::domain::iot::online_status::OnlineStatusService;
 use sqlx::PgPool;
 use std::sync::atomic::{AtomicU16, Ordering};
-use tracing::{error, info, warn};
+use tracing::{debug, error, info, warn};
 
 use crate::device_connection::DeviceConnectionManager;
 use crate::protocols::jt1078::{build_realtime_av_body, RealtimeAvFormat};
@@ -1102,12 +1102,25 @@ pub async fn list_video_streams(pool: &PgPool, host: &str, ws_scheme: &str) -> H
     // Step 3: 查询 video_streams 表获取所有实际存在的流记录（支持多通道）
     // [P0修复] 不再硬编码 _ch1，而是查询实际存在的流记录
     // v13: schema 已添加 channel 列，COALESCE 保证旧数据兼容
+    // [通道数修复] 仅取 24 小时内有活动记录的通道（历史测试请求产生的陈旧通道不再回显），
+    // status 陈旧问题由下方惰性清理保证：超过 5 分钟未刷新的 active 记录视为已失效。
     let stream_records: Vec<(String, i32, String)> = sqlx::query_as(
-        "SELECT device_id, COALESCE(channel, CAST(SUBSTRING(stream_id FROM '_ch([0-9]+)$') AS INT), 1) AS channel, status FROM video_streams"
+        "SELECT device_id, COALESCE(channel, CAST(SUBSTRING(stream_id FROM '_ch([0-9]+)$') AS INT), 1) AS channel, status FROM video_streams WHERE updated_at > NOW() - INTERVAL '24 hours'"
     )
     .fetch_all(pool)
     .await
     .unwrap_or_default();
+
+    // [通道数修复] 惰性清理：play_stream 只写 active 从不清理，导致"8 路活跃"假象。
+    // 超过 5 分钟未刷新（无新的播放请求）的记录标记为 inactive，真实活跃性以 MediaHub/VSM 实时流为准。
+    if let Err(e) = sqlx::query(
+        "UPDATE video_streams SET status = 'inactive' WHERE status = 'active' AND updated_at < NOW() - INTERVAL '5 minutes'"
+    )
+    .execute(pool)
+    .await
+    {
+        debug!("[VIDEO-LIST] stale video_streams cleanup failed: {}", e);
+    }
 
     // 构建 terminal_no -> channels 映射
     let mut device_channels: std::collections::HashMap<String, Vec<(i32, String)>> =
@@ -1209,10 +1222,27 @@ pub async fn list_video_streams(pool: &PgPool, host: &str, ws_scheme: &str) -> H
             }
         }
 
-        // 固定生成8个通道，标记活跃状态
-        // [P0修复] 通道状态仅取决于 MediaHub 是否有活跃流，不再依赖 vehicles.is_online 字段
-        // 原因：vehicles.is_online 可能因数据库更新延迟导致终端在线但字段为 false
-        let channels: Vec<(i32, String)> = (1..=8)
+        // [通道数修复] 不再固定生成 8 通道：通道集合 = 实时活跃通道 ∪ 24h 内已知通道（video_streams 表）。
+        // 真实活跃性仅由 MediaHub/VideoStreamManager 实时流决定（active_channels），
+        // video_streams 表的 status 仅作"该通道存在过"的回显依据，避免陈旧 active 造成全绿假象。
+        let mut known_channels: std::collections::HashSet<i32> = active_channels.clone();
+        if let Some(db_ch) = device_channels.get(&norm_phone) {
+            for (ch, _status) in db_ch {
+                if *ch >= 1 && *ch <= 8 {
+                    known_channels.insert(*ch);
+                }
+            }
+        }
+        // 完全无通道记录时回退单通道 ch1（保留可点击发起播放的入口）
+        let channel_list: Vec<i32> = if known_channels.is_empty() {
+            vec![1]
+        } else {
+            let mut v: Vec<i32> = known_channels.into_iter().collect();
+            v.sort_unstable();
+            v
+        };
+        let channels: Vec<(i32, String)> = channel_list
+            .into_iter()
             .map(|ch| {
                 let status = if active_channels.contains(&ch) {
                     "online".to_string()
@@ -1225,8 +1255,10 @@ pub async fn list_video_streams(pool: &PgPool, host: &str, ws_scheme: &str) -> H
 
         if is_online {
             info!(
-                "[VIDEO-LIST] 设备 {} 在线，8通道中活跃: {:?}",
-                norm_phone, active_channels
+                "[VIDEO-LIST] 设备 {} 在线，通道 {:?} 中活跃: {:?}",
+                norm_phone,
+                channels.iter().map(|(c, _)| *c).collect::<Vec<_>>(),
+                active_channels
             );
         }
 
@@ -1655,12 +1687,22 @@ pub async fn play_video_stream(
         )
         .await;
 
+    // [H.265诊断] 回传该流实际编码（已注册时）：前端对 H265 无解码能力，
+    // 拿到此字段后直接显示"不支持"提示而非静默黑屏（三一平台能播多为支持 H.265）
+    let video_codec = crate::video::video_manager::VideoStreamManager::global()
+        .get_all_streams()
+        .await
+        .into_iter()
+        .find(|s| s.stream_id == actual_stream_id)
+        .map(|s| format!("{:?}", s.video_codec));
+
     HttpResponse::Ok().json(serde_json::json!({
         "stream_id": stream_id_final,
         "device_no": device_no,
         "phone": phone,
         "db_status": db_status,
         "db_error": db_error,
+        "video_codec": video_codec,
         "play_url": ws_url,
         "ws_url": ws_url,
         "wss_url": ws_url,

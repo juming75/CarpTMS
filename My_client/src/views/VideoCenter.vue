@@ -930,6 +930,10 @@ async function playToDevice(device: VideoDeviceInfo, cellIndex: number) {
     const streamId = String(streamInfo.stream_id || `${device.deviceNo}_ch${detectedChannel}`)
     // [黑屏诊断] 记录流标识到槽位，供诊断轮询使用
     slot.streamId = streamId
+    // [H.265诊断] 前端仅支持 H.264：后端检测到 H.265 编码时明确提示，不再静默黑屏
+    if (String(streamInfo.video_codec || '').toUpperCase() === 'H265') {
+      slot.diagnosis = 'h265_unsupported'
+    }
     const token =
       localStorage.getItem('access_token') || sessionStorage.getItem('access_token') || ''
 
@@ -1445,6 +1449,10 @@ async function pollSlotDiagnostics() {
       const res = (await videoApi.getStreamStats(slot.streamId)) as Record<string, unknown>
       const data = (res?.data || res) as Record<string, unknown>
       slot.diagnosis = String(data.diagnosis || 'ok')
+      // [H.265诊断] 流统计本身可能为 ok，但 H.265 前端无法解码 — 覆盖诊断结论
+      if (String(data.video_codec || '').toUpperCase() === 'H265') {
+        slot.diagnosis = 'h265_unsupported'
+      }
       slot.diagnosisFps = Number(data.fps || 0)
       const hub = (data.hub || {}) as Record<string, unknown>
       slot.diagnosisFrames = Number(hub.total_frames || 0)
@@ -1466,6 +1474,8 @@ function diagnosisText(slot: VideoSlot): string {
       return `等待关键帧（已收 ${slot.diagnosisFrames ?? 0} 帧 / 0 关键帧）`
     case 'stream_stalled':
       return '流已中断：终端停止推流'
+    case 'h265_unsupported':
+      return '该通道为 H.265 编码，平台目前仅支持 H.264（请在终端配置中改为 H.264）'
     default:
       return ''
   }
