@@ -6,7 +6,7 @@
  * - WebCodecsPlayer（WebCodecs 低延迟路径）
  *
  * 能力：
- * - splitNalUnits：AnnexB 起始码切分 + 博实结裸 NALU 参数集拼接检测（v13 严格闸门）
+ * - splitNalUnits：AnnexB 起始码切分 + 非标终端裸 NALU 参数集拼接检测（v13 严格闸门）
  * - FuAReassembler：FU-A/FU-B 分片重组（RFC 3984 §5.8）
  * - StapAParser：STAP-A 聚合包展开（RFC 3984 §5.7.1）
  * - expandRtpContainer：RTP 容器类型分发（24/28/29）
@@ -21,7 +21,7 @@ export const LEGAL_PROFILES = new Set<number>([
 /** 车载终端标准 H.264 流只会出现的 NAL type */
 export const VALID_NAL_TYPES = new Set<number>([1, 5, 6, 7, 8, 9, 24, 28, 29])
 
-/** 剥离 NALU 起始码（兼容 AnnexB 4B/3B 起始码与博实结裸 NALU） */
+/** 剥离 NALU 起始码（兼容 AnnexB 4B/3B 起始码与非标终端裸 NALU） */
 export function stripStartCode(nal: Uint8Array): Uint8Array {
   if (nal.length >= 4 && nal[0] === 0 && nal[1] === 0 && nal[2] === 0 && nal[3] === 1) {
     return nal.slice(4)
@@ -152,10 +152,10 @@ export function expandRtpContainer(
 /**
  * 拆分 AnnexB 格式 NAL 单元（00 00 00 01 或 00 00 01 分隔）。
  *
- * v13 严格闸门（防 RBSP 内部字节误切）：
- * 仅当 整包只切出 1 个 NAL 且首 NAL 是合法 SPS 且总长 < 512B 时，
- * 才扫描"参数集裸拼接"边界（博实结终端 SPS→PPS→IDR 无起始码拼接），
- * 且每个边界都要通过 profile/level/长度校验。
+ * [xiaoyu 1:1 对齐] 完全对齐 xiaoyu.html splitAnnexB (L331-362)：
+ *   - 仅按起始码切分，不做任何"参数集裸拼接"内部边界探测
+ *   - 简单可靠，不会因 SPS 内部字节误匹配而错误切分（这是 carptms 之前花屏的根因之一）
+ *   - 后端发送的合并包都带 Annex-B SC，前端按 SC 切即可正确分离
  */
 export function splitNalUnits(data: Uint8Array): Uint8Array[] {
   const nals: Uint8Array[] = []
@@ -172,7 +172,10 @@ export function splitNalUnits(data: Uint8Array): Uint8Array[] {
       }
       if (scLen > 0) {
         if (foundFirst) {
-          nals.push(data.slice(start, i))
+          // [xiaoyu 对齐 L354] nal.length 检查跳过空 NAL（双重 start code 兜底）
+          if (i > start) {
+            nals.push(data.slice(start, i))
+          }
         }
         start = i + scLen
         foundFirst = true
@@ -184,85 +187,9 @@ export function splitNalUnits(data: Uint8Array): Uint8Array[] {
     nals.push(data.slice(start))
   }
 
-  // 裸 NALU 参数集拼接检测（仅 SPS 首包 + 短包场景）
-  if (nals.length === 1 && nals[0].length > 4) {
-    const singleNalu = nals[0]
-    const headerByte = singleNalu[0]
-    const nalType = headerByte & 0x1f
-    const forbiddenZero = (headerByte >> 7) & 0x01
-    const rbsp = singleNalu.slice(1)
-
-    if (forbiddenZero === 0 && nalType === 7 && singleNalu.length < 512 && rbsp.length > 8) {
-      const origProfileOk = LEGAL_PROFILES.has(rbsp[0])
-      const origLevelOk = rbsp.length >= 3 && rbsp[2] >= 0 && rbsp[2] <= 62
-      if (origProfileOk && origLevelOk) {
-        const boundaries: number[] = [0]
-        for (let i = 4; i < rbsp.length; i++) {
-          const b = rbsp[i]
-          const fz = (b >> 7) & 0x01
-          const nt = b & 0x1f
-          if (fz !== 0) continue
-          // SPS 边界：profile+level 必须合法
-          if (b === 0x67 && nt === 7) {
-            const remain = rbsp.length - i
-            if (remain < 4) continue
-            const p = rbsp[i + 1]
-            const lv = rbsp[i + 3]
-            if (LEGAL_PROFILES.has(p) && lv >= 0 && lv <= 62) {
-              boundaries.push(i)
-              continue
-            }
-          }
-          // PPS 边界：到下一个边界的距离 < 68
-          if (b === 0x68 && nt === 8) {
-            let nextB = rbsp.length
-            for (let j = i + 3; j < Math.min(rbsp.length, i + 40); j++) {
-              const bb = rbsp[j]
-              const f = (bb >> 7) & 1
-              const n = bb & 0x1f
-              if (
-                f === 0 &&
-                ((bb === 0x67 && n === 7 && LEGAL_PROFILES.has(rbsp[j + 1] || 0)) ||
-                  (n === 5 && (bb & 0x60) >= 0x20))
-              ) {
-                nextB = j
-                break
-              }
-            }
-            if (nextB - i < 68) {
-              boundaries.push(i)
-              continue
-            }
-          }
-          // IDR 边界：nal_ref_idc>=2 且剩余段 >= 128B
-          if (nt === 5 && (b & 0x60) >= 0x40) {
-            const segLen = rbsp.length - i
-            if (segLen >= 128) {
-              boundaries.push(i)
-              continue
-            }
-          }
-        }
-
-        if (boundaries.length > 1) {
-          nals.length = 0
-          for (let idx = 0; idx < boundaries.length; idx++) {
-            const bStart = boundaries[idx]
-            const bEnd = idx + 1 < boundaries.length ? boundaries[idx + 1] : rbsp.length
-            if (idx === 0) {
-              const out = new Uint8Array(1 + bEnd)
-              out[0] = headerByte
-              out.set(rbsp.slice(0, bEnd), 1)
-              nals.push(out)
-            } else {
-              const out = new Uint8Array(bEnd - bStart)
-              out.set(rbsp.slice(bStart, bEnd))
-              nals.push(out)
-            }
-          }
-        }
-      }
-    }
+  // [xiaoyu 对齐 L358-361] 无起始码的裸单 NAL 兜底（FU 重组后的裸 NAL 场景）
+  if (!nals.length && data.length > 1 && ((data[0] >> 7) & 1) === 0) {
+    nals.push(data)
   }
 
   return nals
@@ -281,8 +208,10 @@ export function validateSps(nal: Uint8Array): string | null {
   // body[0]=NAL头(0x67), body[1]=profile_idc, body[2]=compat, body[3]=level_idc
   const profile = body[1]
   const level = body[3]
-  if (!LEGAL_PROFILES.has(profile)) {
-    return `profile=0x${profile.toString(16)} not in whitelist`
+  // [P3修复] 放宽 profile 检查：仅拒绝 0（明显非法），允许非标准值
+  // 某些终端使用非标准 profile（如 0x17），过度严格的白名单会导致合法 SPS 被丢弃
+  if (profile === 0) {
+    return `profile=0 invalid`
   }
   if (level < 0 || level > 62) {
     return `level=${level} out of [0,62]`
@@ -302,13 +231,30 @@ export function validatePps(nal: Uint8Array): string | null {
 /**
  * 从 SPS 构建 MSE codec string（avc1.PPCCLL）。
  * @param sps 可含起始码的 SPS NALU；非法/缺失时返回默认 baseline 3.0
+ * [P3修复] 非标准 profile 映射到最近的标准 profile，避免 MSE addSourceBuffer 拒绝
  */
 export function buildCodecString(sps: Uint8Array | null): string {
   if (!sps) return 'avc1.42001E'
   const body = stripStartCode(sps)
   if (body.length < 4) return 'avc1.42001E'
   const hex = (n: number) => n.toString(16).toUpperCase().padStart(2, '0')
-  return `avc1.${hex(body[1])}${hex(body[2])}${hex(body[3])}`
+  let profile = body[1]
+  const compat = body[2]
+  const level = body[3]
+  // 非标准 profile 映射到标准 profile（MSE 只接受标准 codec string）
+  if (!LEGAL_PROFILES.has(profile)) {
+    // 根据约束集位推测最接近的标准 profile
+    if (profile <= 50) {
+      profile = 66 // Baseline
+    } else if (profile <= 80) {
+      profile = 77 // Main
+    } else if (profile <= 110) {
+      profile = 100 // High
+    } else {
+      profile = 100 // High (fallback)
+    }
+  }
+  return `avc1.${hex(profile)}${hex(compat)}${hex(level)}`
 }
 
 function concatU8(a: Uint8Array, b: Uint8Array): Uint8Array {

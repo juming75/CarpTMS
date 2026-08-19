@@ -114,6 +114,17 @@ pub enum WsMessage {
     /// 错误消息
     #[serde(rename = "error")]
     Error { message: String },
+    /// ★ [xiaoyu移植] 编码类型元数据（订阅时立即推送，告知前端真实编码+锁定状态）
+    #[serde(rename = "codec")]
+    Codec {
+        stream_id: String,
+        /// 真实编码（H264 / H265），来自逐NAL嗅探锁定结果
+        codec: String,
+        /// 是否已被强证据锁定（锁定后前端不再尝试自动切换）
+        codec_locked: bool,
+        /// 模式标识：fu_annexb
+        mode: String,
+    },
 }
 
 /// 视频帧类型（兼容旧枚举，用于WS序列化）
@@ -330,13 +341,49 @@ impl Actor for VideoWsHandler {
                 }
 
                 match subscribe_result {
-                    Ok((mut rx, gop_snapshot)) => {
+                    Ok((mut rx, gop_snapshot, sub_meta)) => {
                         info!(
-                            "[WS-v3] Auto-subscribe OK for {} on actual={} (GOP: {} frames)",
+                            "[WS-xiaoyu] Auto-subscribe OK for {} actual={} codec={:?} locked={} (GOP: {} frames)",
                             client_id,
                             actual_stream_id,
+                            sub_meta.detected_codec,
+                            sub_meta.codec_locked,
                             gop_snapshot.as_ref().map_or(0, |g| g.len())
                         );
+
+                        // [xiaoyu 1:1 对齐] 订阅时发送 codec_meta + param_prefix
+                        // 1. 发送 codec_meta（如果已锁定）
+                        if sub_meta.codec_locked {
+                            let codec_name = match sub_meta.detected_codec {
+                                crate::video::VideoCodec::H264 => "H264",
+                                crate::video::VideoCodec::H265 => "H265",
+                                _ => "H264",
+                            }.to_string();
+                            let codec_meta = WsMessage::Codec {
+                                stream_id: actual_stream_id.clone(),
+                                codec: codec_name,
+                                codec_locked: true,
+                                mode: "fu_annexb".to_string(),
+                            };
+                            if let Ok(json) = serde_json::to_string(&codec_meta) {
+                                addr.do_send(WsTextMessage(json));
+                            }
+                        }
+
+                        // 2. ★ [xiaoyu 1:1 对齐] 发送 param_prefix（订阅立即可解码）
+                        //    完全对齐 xiaoyu stream.rs subscribe L364-367：
+                        //      if has_sps_pps { tx.send(Message::Binary(prefix.into())) }
+                        //    prefix() = Annex-B(SPS) + Annex-B(PPS) + 可选 Annex-B(VPS)
+                        //    整段作为 1 条 WS Binary。前端 splitAnnexB 会自动按起始码拆多段。
+                        //    「拆成 2 条独立 WS 发送 param」自创逻辑永久删除。
+                        if sub_meta.param_prefix_ready && !sub_meta.param_prefix.is_empty() {
+                            info!(
+                                "[WS-xiaoyu] Sending param_prefix({}B, merged) → new subscriber {}",
+                                sub_meta.param_prefix.len(), actual_stream_id
+                            );
+                            let pkt = Bytes::copy_from_slice(sub_meta.param_prefix.as_ref());
+                            addr.do_send(WsBinaryMessage(pkt));
+                        }
 
                         // 记录指标
                         if gop_snapshot.is_some() {
@@ -348,7 +395,7 @@ impl Actor for VideoWsHandler {
                         // 推送 GOP 缓存（首屏加速）
                         // 关键修复：GOP 缓存中的帧是 TCP 服务器 parse_jt1078_frame 返回的裸 NALU（无起始码），
                         // 必须经过 sanitize_h264_payload 添加 Annex-B 起始码，否则前端无法解析 → 黑屏
-                        if let Some(gop_frames) = gop_snapshot {
+                        if let Some(ref gop_frames) = gop_snapshot {
                             for frame in gop_frames {
                                 match &frame.packet_type {
                                     super::media_hub::PacketType::Audio(codec) => {
@@ -376,23 +423,10 @@ impl Actor for VideoWsHandler {
                                         addr.do_send(WsBinaryMessage(Bytes::from(audio_data)));
                                     },
                                     super::media_hub::PacketType::Video(_) => {
-                                        let meta = WsMessage::VideoFrame {
-                                            stream_id: actual_stream_id.clone(),
-                                            frame_type: if frame.is_keyframe {
-                                                VideoFrameType::IFrame
-                                            } else {
-                                                VideoFrameType::PFrame
-                                            },
-                                            timestamp: frame.pts,
-                                            sequence: frame.sequence,
-                                        };
-                                        if let Ok(json) = serde_json::to_string(&meta) {
-                                            addr.do_send(WsTextMessage(json));
-                                        }
-                                        // 关键修复：GOP 帧是裸 NALU，必须 sanitize 添加起始码
-                                        let sanitized = sanitize_h264_payload(frame.data.clone());
-                                        if !sanitized.is_empty() {
-                                            addr.do_send(WsBinaryMessage(sanitized));
+                                        // [xiaoyu 1:1 对齐] GOP快照视频帧直接透传
+                                        // media_hub 已完成：单NAL拆分 + Annex-B格式
+                                        if !frame.data.is_empty() {
+                                            addr.do_send(WsBinaryMessage(frame.data.clone()));
                                         }
                                     },
                                 }
@@ -401,6 +435,14 @@ impl Actor for VideoWsHandler {
 
                         // 持续接收实时帧（带broadcast滞后检测）
                         let mut lagged_count = 0u64;
+                        // ★ P0修复: 等待首个视频关键帧后才放行 live 流 P 帧
+                        //   gop_snapshot 已在前面推（含完整三合并 IDR），但如果 gop_snapshot 为空
+                        //   或 broadcast 刚好在订阅后立刻塞下一批 P 帧进来，waiting_key 兜底跳过直到下一个 IDR。
+                        let mut waiting_video_key = gop_snapshot.as_ref().map_or(true, |g| {
+                            !g.iter().any(|f| f.is_keyframe
+                                && matches!(f.packet_type, super::media_hub::PacketType::Video(_)))
+                        });
+                        let mut skipped_pre_key_p = 0u64;
                         loop {
                             match rx.recv().await {
                                 Ok(frame) => {
@@ -431,23 +473,22 @@ impl Actor for VideoWsHandler {
                                             addr.do_send(WsBinaryMessage(Bytes::from(audio_data)));
                                         },
                                         super::media_hub::PacketType::Video(_) => {
-                                            let meta = WsMessage::VideoFrame {
-                                                stream_id: actual_stream_id.clone(),
-                                                frame_type: if frame.is_keyframe {
-                                                    VideoFrameType::IFrame
-                                                } else {
-                                                    VideoFrameType::PFrame
-                                                },
-                                                timestamp: frame.pts,
-                                                sequence: frame.sequence,
-                                            };
-                                            if let Ok(json) = serde_json::to_string(&meta) {
-                                                addr.do_send(WsTextMessage(json));
+                                            if waiting_video_key && !frame.is_keyframe {
+                                                skipped_pre_key_p += 1;
+                                                continue;
                                             }
-                                            let sanitized =
-                                                sanitize_h264_payload(frame.data.clone());
-                                            if !sanitized.is_empty() {
-                                                addr.do_send(WsBinaryMessage(sanitized));
+                                            if frame.is_keyframe {
+                                                if waiting_video_key && skipped_pre_key_p > 0 {
+                                                    info!(
+                                                        "[WS-xiaoyu] {} pre-IDR P-frames SKIPPED for {} (waiting_key 兜底 OK)",
+                                                        skipped_pre_key_p, actual_stream_id
+                                                    );
+                                                }
+                                                waiting_video_key = false;
+                                            }
+                                            // [xiaoyu 1:1 对齐] 实时流视频帧直接透传
+                                            if !frame.data.is_empty() {
+                                                addr.do_send(WsBinaryMessage(frame.data.clone()));
                                             }
                                         },
                                     }
@@ -560,10 +601,40 @@ impl StreamHandler<Result<ws::Message, ws::ProtocolError>> for VideoWsHandler {
                                 };
 
                                 match subscribe_result {
-                                    Ok((mut rx, gop_snapshot)) => {
-                                        info!("[WS-v2] Async subscribe OK for {} on actual={} (GOP: {} frames)", 
-                                              client_id_sub, actual_stream_id, 
+                                    Ok((mut rx, gop_snapshot, sub_meta)) => {
+                                        info!("[WS-xiaoyu] Async subscribe OK for {} actual={} codec={:?} locked={} (GOP: {} frames)", 
+                                              client_id_sub, actual_stream_id,
+                                              sub_meta.detected_codec, sub_meta.codec_locked,
                                               gop_snapshot.as_ref().map_or(0, |g| g.len()));
+
+                                        // [xiaoyu 1:1 对齐] 订阅时发送 codec_meta + param_prefix
+                                        if sub_meta.codec_locked {
+                                            let codec_name = match sub_meta.detected_codec {
+                                                crate::video::VideoCodec::H264 => "H264",
+                                                crate::video::VideoCodec::H265 => "H265",
+                                                _ => "H264",
+                                            }.to_string();
+                                            let codec_meta = WsMessage::Codec {
+                                                stream_id: actual_stream_id.clone(),
+                                                codec: codec_name,
+                                                codec_locked: true,
+                                                mode: "fu_annexb".to_string(),
+                                            };
+                                            if let Ok(json) = serde_json::to_string(&codec_meta) {
+                                                addr.do_send(WsTextMessage(json));
+                                            }
+                                        }
+
+                                        // ★ [xiaoyu 1:1 对齐] 订阅时 param_prefix 合并 1 条 WS 发送
+                                        // （同 started() 同步分支）：完全对齐 xiaoyu stream.rs subscribe L364-367
+                                        if sub_meta.param_prefix_ready && !sub_meta.param_prefix.is_empty() {
+                                            info!(
+                                                "[WS-xiaoyu] Sending param_prefix({}B, merged) → {}",
+                                                sub_meta.param_prefix.len(), actual_stream_id
+                                            );
+                                            let pkt = Bytes::copy_from_slice(sub_meta.param_prefix.as_ref());
+                                            addr.do_send(WsBinaryMessage(pkt));
+                                        }
 
                                         // 记录指标
                                         if gop_snapshot.is_some() {
@@ -573,7 +644,7 @@ impl StreamHandler<Result<ws::Message, ws::ProtocolError>> for VideoWsHandler {
                                         }
 
                                         // 推送 GOP 缓存（首屏加速）
-                                        if let Some(gop_frames) = gop_snapshot {
+                                        if let Some(ref gop_frames) = gop_snapshot {
                                             for frame in gop_frames {
                                                 match &frame.packet_type {
                                                     super::media_hub::PacketType::Audio(codec) => {
@@ -604,26 +675,10 @@ impl StreamHandler<Result<ws::Message, ws::ProtocolError>> for VideoWsHandler {
                                                         )));
                                                     },
                                                     super::media_hub::PacketType::Video(_) => {
-                                                        let meta = WsMessage::VideoFrame {
-                                                            stream_id: actual_stream_id.clone(),
-                                                            frame_type: if frame.is_keyframe {
-                                                                VideoFrameType::IFrame
-                                                            } else {
-                                                                VideoFrameType::PFrame
-                                                            },
-                                                            timestamp: frame.pts,
-                                                            sequence: frame.sequence,
-                                                        };
-
-                                                        if let Ok(json) =
-                                                            serde_json::to_string(&meta)
-                                                        {
-                                                            addr.do_send(WsTextMessage(json));
+                                                        // [xiaoyu 1:1 对齐] GOP快照视频帧直接透传
+                                                        if !frame.data.is_empty() {
+                                                            addr.do_send(WsBinaryMessage(frame.data.clone()));
                                                         }
-                                                        // sanitize 添加 Annex-B 起始码
-                                                        addr.do_send(WsBinaryMessage(
-                                                            sanitize_h264_payload(frame.data),
-                                                        ));
                                                     },
                                                 }
 
@@ -634,6 +689,13 @@ impl StreamHandler<Result<ws::Message, ws::ProtocolError>> for VideoWsHandler {
 
                                         // 实时帧接收循环（带broadcast滞后检测）
                                         let mut lagged_count = 0u64;
+                                        // ★ P0修复（started() 同步分支同款）: gop_snapshot 之后等待第一个视频 IDR
+                                        //   之前所有 live 流 Video P 帧直接跳过，防止前端参考链断裂。
+                                        let mut waiting_video_key = gop_snapshot.as_ref().map_or(true, |g| {
+                                            !g.iter().any(|f| f.is_keyframe
+                                                && matches!(f.packet_type, super::media_hub::PacketType::Video(_)))
+                                        });
+                                        let mut skipped_pre_key_p = 0u64;
                                         loop {
                                             match rx.recv().await {
                                                 Ok(packet) => {
@@ -660,16 +722,23 @@ impl StreamHandler<Result<ws::Message, ws::ProtocolError>> for VideoWsHandler {
                                                             metrics_sub.ws_frames_pushed.inc();
                                                         }
                                                         super::media_hub::PacketType::Video(_) => {
-                                                            let ws_meta = WsMessage::VideoFrame {
-                                                                stream_id: actual_stream_id.clone(),
-                                                                frame_type: if packet.is_keyframe { VideoFrameType::IFrame } else { VideoFrameType::PFrame },
-                                                                timestamp: packet.pts,
-                                                                sequence: packet.sequence,
-                                                            };
-                                                            if let Ok(json) = serde_json::to_string(&ws_meta) {
-                                                                addr.do_send(WsTextMessage(json));
+                                                            if waiting_video_key && !packet.is_keyframe {
+                                                                skipped_pre_key_p += 1;
+                                                                continue;
                                                             }
-                                                            addr.do_send(WsBinaryMessage(sanitize_h264_payload(packet.data)));
+                                                            if packet.is_keyframe {
+                                                                if waiting_video_key && skipped_pre_key_p > 0 {
+                                                                    info!(
+                                                                        "[WS-xiaoyu] {} pre-IDR P-frames SKIPPED for {} (async waiting_key OK)",
+                                                                        skipped_pre_key_p, actual_stream_id
+                                                                    );
+                                                                }
+                                                                waiting_video_key = false;
+                                                            }
+                                                            // [xiaoyu 1:1 对齐] 实时流视频帧直接透传
+                                                            if !packet.data.is_empty() {
+                                                                addr.do_send(WsBinaryMessage(packet.data.clone()));
+                                                            }
                                                             metrics_sub.ws_frames_pushed.inc();
                                                             metrics_sub.frame_e2e_latency_ms.observe(
                                                                 packet.received_at.elapsed().as_millis() as f64
@@ -864,157 +933,6 @@ impl Default for VideoFrameDistributor {
 
 /// WebSocket文本消息
 pub struct WsTextMessage(pub String);
-
-/// [防御性净化] 视频帧二进制载荷预处理
-///
-/// 核心策略：后端只做 Annex-B 格式转换，不做 FU-A 重组（交给前端处理）。
-/// 1. 剥离前导 0x7E 字节（JT808 帧界残留）
-/// 2. 裸 NALU（类型1-23/24/28-29）：添加 Annex-B 起始码 `00 00 00 01`
-/// 3. STAP-A (24)：展开为多个独立 NALU，每个带起始码
-/// 4. 已有 Annex-B 起始码的数据：原样透传
-fn sanitize_h264_payload(data: Bytes) -> Bytes {
-    if data.is_empty() {
-        return data;
-    }
-
-    // 1. 剥离前导 0x7E（可能连续多个）
-    let mut start = 0;
-    while start < data.len() && data[start] == 0x7E {
-        start += 1;
-    }
-    let stripped = if start > 0 {
-        if start >= data.len() {
-            tracing::warn!(
-                "[WS-SANITIZE] payload is all 0x7E ({}B), dropping",
-                data.len()
-            );
-            return Bytes::new();
-        }
-        tracing::warn!(
-            "[WS-SANITIZE] stripped {} leading 0x7E bytes (len {} -> {}), new head: {:02X?}",
-            start,
-            data.len(),
-            data.len() - start,
-            &data[start..std::cmp::min(start + 8, data.len())]
-        );
-        data.slice(start..)
-    } else {
-        data
-    };
-
-    // 2. 已有 Annex-B 起始码 → 仍需检测多 NALU 裸拼接
-    //    v12 修复：原代码直接 return stripped 绕过 parse_h264_nalu_units，
-    //    导致 [00 00 00 01][SPS][PPS][IDR] 裸拼接只有一个起始码时，
-    //    后端不拆分多 NALU，前端 splitNalUnits 也只找到 1 个巨型 NALU，
-    //    PPS 数据丢失 → MSE init segment 建不起来 → 视频全黑。
-    //    修复：即使有起始码也调用 parse_h264_nalu_units 检测多 NALU 拼接，
-    //    当检测到多个 NALU 时逐个添加起始码。
-    if stripped.len() >= 4
-        && stripped[0] == 0x00
-        && stripped[1] == 0x00
-        && ((stripped[2] == 0x00 && stripped[3] == 0x01) || stripped[2] == 0x01)
-    {
-        // 先解析 NALU（标准 + v11/v12 裸拼接检测）
-        let nalus = super::h264_nalu::parse_h264_nalu_units(&stripped);
-        if nalus.len() > 1 {
-            // v12: 虽然是标准 Annex-B 格式但内部有裸拼接的多个 NALU，
-            // 逐个添加起始码确保前端能正确拆分为独立 NALU
-            tracing::debug!(
-                "[WS-SANITIZE] v12: start-code payload contains {} NALUs (bare-concatenated), splitting with individual start codes",
-                nalus.len()
-            );
-            let mut out = Vec::with_capacity(stripped.len() + nalus.len() * 4);
-            for nalu in &nalus {
-                out.extend_from_slice(&[0x00, 0x00, 0x00, 0x01]);
-                out.extend_from_slice(&nalu.data);
-            }
-            return Bytes::from(out);
-        }
-        // 单 NALU（正常情况）：原样透传
-        return stripped;
-    }
-
-    // 3. 裸 NALU（首字节为合法 NALU 头）— 支持多NAL payload（SPS+PPS+IDR 等组合）
-    if !stripped.is_empty() {
-        let nal_header = stripped[0];
-        let forbidden = (nal_header >> 7) & 0x01;
-        let nal_type = nal_header & 0x1F;
-
-        if forbidden == 0 {
-            // 先尝试解析为多NAL payload（SPS+PPS+IDR 组合等）
-            let nalus = super::h264_nalu::parse_h264_nalu_units(&stripped);
-            if nalus.len() > 1 {
-                // 多NAL payload：每个NAL都加起始码
-                let mut out = Vec::with_capacity(stripped.len() + nalus.len() * 4);
-                for nalu in &nalus {
-                    out.extend_from_slice(&[0x00, 0x00, 0x00, 0x01]);
-                    out.extend_from_slice(&nalu.data);
-                }
-                return Bytes::from(out);
-            }
-
-            match nal_type {
-                // 标准 NALU 类型 (1-23)：添加起始码（含 SPS=7, PPS=8）
-                1..=23 => {
-                    let mut out = Vec::with_capacity(4 + stripped.len());
-                    out.extend_from_slice(&[0x00, 0x00, 0x00, 0x01]);
-                    out.extend_from_slice(&stripped);
-                    return Bytes::from(out);
-                },
-                // FU-A/FU-B 分片 (28-29)：添加起始码，交给前端 reassembler 处理
-                28 | 29 => {
-                    let mut out = Vec::with_capacity(4 + stripped.len());
-                    out.extend_from_slice(&[0x00, 0x00, 0x00, 0x01]);
-                    out.extend_from_slice(&stripped);
-                    return Bytes::from(out);
-                },
-                // STAP-A (24)：展开为多个独立 NALU，每个带起始码
-                24 => {
-                    if let Some(expanded) = expand_stap_a_bare(&stripped) {
-                        return Bytes::from(expanded);
-                    }
-                },
-                _ => {
-                    tracing::debug!(
-                        "[WS-SANITIZE] Unknown NALU type {} (len={}), passing through",
-                        nal_type,
-                        stripped.len()
-                    );
-                },
-            }
-        }
-    }
-
-    // 4. 其他情况原样透传
-    stripped
-}
-
-/// 展开裸 STAP-A 数据（无起始码的 STAP-A）
-fn expand_stap_a_bare(data: &[u8]) -> Option<Vec<u8>> {
-    if data.is_empty() {
-        return None;
-    }
-
-    // 构造带起始码的 STAP-A 数据以便解析
-    let mut with_sc = Vec::with_capacity(4 + data.len());
-    with_sc.extend_from_slice(&[0x00, 0x00, 0x00, 0x01]);
-    with_sc.extend_from_slice(data);
-
-    let nalus = super::h264_nalu::parse_h264_nalu_units(&with_sc);
-    if nalus.len() != 1 || nalus[0].nalu_type != super::h264_nalu::NaluType::StapA {
-        return None;
-    }
-
-    let sub_nalus = super::h264_nalu::parse_stap_a(&nalus[0]);
-    let mut result = Vec::new();
-    for sub in sub_nalus {
-        // 每个子 NALU 前添加 Annex-B 起始码，确保前端 splitNalUnits 能正确分割
-        result.extend_from_slice(&[0x00, 0x00, 0x00, 0x01]);
-        result.extend_from_slice(&sub.data);
-    }
-
-    Some(result)
-}
 
 impl actix::Message for WsTextMessage {
     type Result = ();

@@ -239,187 +239,28 @@ pub fn parse_h264_nalu_units(data: &[u8]) -> Vec<H264NaluUnit> {
         offset = next_offset;
     }
 
-    // [博实结终端兼容] 无起始码的裸NALU数据处理
-    // 博实结终端发送的H.264分包帧payload直接为NALU裸数据（如0x67 SPS、0x65 IDR），
-    // 不包含0x000001/0x00000001起始码，导致标准解析返回空。
+    // ★ [xiaoyu 1:1 对齐] 无起始码或单起始码时，保持最小假设：
     //
-    // [v11 修复] 进一步支持"多个裸 NALU 拼接"场景：
-    // 部分设备（特别是某些车载终端）会把 SPS + PPS + IDR slice 三个 NALU 直接拼在
-    // 一个 JT1078 帧 payload 里，且彼此之间没有分隔符。原实现把整段当作一个 NALU，
-    // 导致 Annex-B 起始码只加在最前面，前端解码器把 SPS+PPS+IDR 误读成一个超大 NALU
-    // → SPS 解析时消耗掉后续所有字节 → 视频流花屏/色块错乱。
+    //   * 如果标准 Annex-B 切分没有命中任何起始码 → 整段 data 就是一个裸 NALU
+    //     （完全对齐 xiaoyu h264.rs split_annex_b L230-232 `return vec![data.to_vec()]`）。
     //
-    // 修复策略：当首字节是合法 NALU 头且后面还存在其他合法 NALU 头时，按字节模式
-    // 在每个潜在边界点插入分隔（重点识别 SPS=0x67 / PPS=0x68 / IDR=0x65/0x45，
-    // 这三种字节在 slice 数据内部出现的概率极低，可靠性高）。
+    //   * 如果只命中 1 个起始码 → 把最后一段（起始码之后到数据末尾）作为唯一 NALU
+    //     （上面循环已处理，无需再次扫描内部字节）。
+    //
+    // 「v11/v12 边界扫描」永久删除：之前按 SPS/PPS 头字节(0x67/0x68)当锚点扫普通 slice
+    // 内部字节，大量误切出 1B/2B 垃圾 NALU（type=5 len=1B 等），过滤后无关键帧 =
+    // 前端 waitingKey 永久死锁 = 全程花屏。xiaoyu 从未有此逻辑，直接删除。
     if nalus.is_empty() && !data.is_empty() {
         let header_byte = data[0];
         let nal_type = header_byte & 0x1F;
         let forbidden_zero = (header_byte >> 7) & 0x01;
-
-        // 有效的H.264 NALU头: forbidden_zero=0, nal_type在1-15或24-31之间（排除16-23保留类型）
-        // 常见类型: 1=非IDR, 5=IDR, 6=SEI, 7=SPS, 8=PPS, 24=STAP-A, 28=FU-A
         if forbidden_zero == 0 && matches!(nal_type, 1..=15 | 24..=31) {
-            // 扫描潜在的 NALU 边界点（最小偏移 4 字节，避免误命中）
-            let mut boundaries: Vec<usize> = Vec::new();
-            boundaries.push(0);
-
-            let mut i = 4usize;
-            while i < data.len() {
-                let byte = data[i];
-                let fz = (byte >> 7) & 0x01;
-                let nt = byte & 0x1F;
-                if fz == 0 {
-                    // 高可靠边界模式：SPS=0x67、PPS=0x68 (nal_ref_idc=3, 高优先级)
-                    if (byte == 0x67 && nt == 7) || (byte == 0x68 && nt == 8) {
-                        boundaries.push(i);
-                        i += 1;
-                        continue;
-                    }
-                    // 中可靠边界模式：IDR slice (nal_type=5, nal_ref_idc>=1)
-                    if nt == 5 && (byte & 0x60) >= 0x20 {
-                        // 0x65 (nal_ref_idc=3), 0x45 (nal_ref_idc=2) 等
-                        boundaries.push(i);
-                        i += 1;
-                        continue;
-                    }
-                    // SEI/aud 等参数包边界（nal_type=6/9, nal_ref_idc>=1）
-                    if (nt == 6 || nt == 9) && (byte & 0x60) >= 0x20 {
-                        boundaries.push(i);
-                        i += 1;
-                        continue;
-                    }
-                }
-                i += 1;
-            }
-
-            if boundaries.len() > 1 {
-                debug!(
-                    "[H264-NALU] 检测到多个裸 NALU 拼接: 边界数={} 总长={}B 首字节=0x{:02X}(type={})",
-                    boundaries.len(), data.len(), header_byte, nal_type
-                );
-                for (idx, &start) in boundaries.iter().enumerate() {
-                    let end = if idx + 1 < boundaries.len() {
-                        boundaries[idx + 1]
-                    } else {
-                        data.len()
-                    };
-                    let nalu_data = data[start..end].to_vec();
-                    let nalu_header = data[start];
-                    let nalu_type_new = nalu_header & 0x1F;
-                    debug!(
-                        "[H264-NALU]   NALU[{}] start={} end={} len={}B header=0x{:02X}(type={})",
-                        idx,
-                        start,
-                        end,
-                        nalu_data.len(),
-                        nalu_header,
-                        nalu_type_new
-                    );
-                    nalus.push(H264NaluUnit::new(0, nalu_header, nalu_data));
-                }
-            } else {
-                debug!(
-                    "[H264-NALU] 检测到无起始码裸NALU数据: type={} len={}",
-                    nal_type,
-                    data.len()
-                );
-                nalus.push(H264NaluUnit::new(0, header_byte, data.to_vec()));
-            }
-        }
-    }
-
-    // [v12 修复] 标准起始码解析返回恰好 1 个 NALU，但该 NALU 的 RBSP 中可能
-    // 包含多个裸拼接的 NALU（SPS+PPS+IDR 仅一个起始码前缀）。
-    // v11 修复只覆盖了 nalus.is_empty() 场景，未覆盖此情况。
-    // 例如: [00 00 00 01][0x67 SPS data][0x68 PPS data][0x65 IDR data]
-    // 标准解析只看到 1 个起始码 → 1 个巨型 NALU → SPS 提取后 PPS/IDR 丢失
-    //
-    // 注意：先扫描计算边界，再提取数据，最后替换 nalus，避免同时持有
-    // &nalus[0] 不可变引用和 nalus.push() 可变引用的借用冲突。
-    //
-    // [Phase 5.2 修复] 跳过 RTP 容器类型 (STAP-A/FU-A 等)，因为它们的 RBSP 是
-    // 长度前缀格式而非裸 NALU 拼接，边界扫描器会把 STAP-A 内部的 0x67/0x68
-    // 数据字节误判为 NALU 边界，导致 STAP-A 包被错误拆分。
-    if nalus.len() == 1 && !nalus[0].nalu_type.is_rtp_container() {
-        let single = &nalus[0];
-        let body_start = single.start_code_len as usize + 1; // +1 for NAL header byte
-        if body_start + 4 < single.data.len() {
-            let rbsp_data = single.data[body_start..].to_vec(); // clone to avoid borrow conflict
-
-            // 扫描 RBSP 中潜在的裸 NALU 边界字节
-            let mut boundaries: Vec<usize> = vec![0];
-            let mut i = 4usize;
-            while i < rbsp_data.len() {
-                let byte = rbsp_data[i];
-                let fz = (byte >> 7) & 0x01;
-                let nt = byte & 0x1F;
-                if fz == 0 {
-                    if (byte == 0x67 && nt == 7) || (byte == 0x68 && nt == 8) {
-                        boundaries.push(i);
-                        i += 1;
-                        continue;
-                    }
-                    if nt == 5 && (byte & 0x60) >= 0x20 {
-                        boundaries.push(i);
-                        i += 1;
-                        continue;
-                    }
-                    if (nt == 6 || nt == 9) && (byte & 0x60) >= 0x20 {
-                        boundaries.push(i);
-                        i += 1;
-                        continue;
-                    }
-                }
-                i += 1;
-            }
-
-            if boundaries.len() > 1 {
-                let orig_header = single.header_byte; // extract before clearing nalus
-                debug!(
-                    "[H264-NALU] v12: 从1个起始码NAL中检测到 {} 个裸NALU边界 (总共{}B, body={}B)",
-                    boundaries.len(),
-                    single.data.len(),
-                    rbsp_data.len()
-                );
-
-                // 构建新的 NALU 列表，替换旧 nalus
-                let mut new_nalus: Vec<H264NaluUnit> = Vec::with_capacity(boundaries.len());
-                for (idx, &start) in boundaries.iter().enumerate() {
-                    let end = if idx + 1 < boundaries.len() {
-                        boundaries[idx + 1]
-                    } else {
-                        rbsp_data.len()
-                    };
-                    if idx == 0 {
-                        // 第一个 NALU: [orig_header][rbsp[0..end]]
-                        let mut data = Vec::with_capacity(1 + end);
-                        data.push(orig_header);
-                        data.extend_from_slice(&rbsp_data[..end]);
-                        let nt = orig_header & 0x1F;
-                        debug!(
-                            "[H264-NALU] v12   NALU[0] orig_header=0x{:02X}(type={}) start=0 end={} len={}B",
-                            orig_header, nt, end, data.len()
-                        );
-                        new_nalus.push(H264NaluUnit::new(0, orig_header, data));
-                    } else {
-                        // 后续 NALU: [rbsp[start] as header][rbsp[start+1..end]]
-                        let hdr = rbsp_data[start];
-                        let mut data = Vec::with_capacity(end - start);
-                        data.push(hdr);
-                        if start + 1 < end {
-                            data.extend_from_slice(&rbsp_data[start + 1..end]);
-                        }
-                        let nt = hdr & 0x1F;
-                        debug!(
-                            "[H264-NALU] v12   NALU[{}] header=0x{:02X}(type={}) start={} end={} len={}B",
-                            idx, hdr, nt, start, end, data.len()
-                        );
-                        new_nalus.push(H264NaluUnit::new(0, hdr, data));
-                    }
-                }
-                nalus = new_nalus; // 替换
-            }
+            trace!(
+                "[H264-NALU-xiaoyu] bare raw NAL (no start codes): type={} len={}",
+                nal_type,
+                data.len()
+            );
+            nalus.push(H264NaluUnit::new(0, header_byte, data.to_vec()));
         }
     }
 
@@ -485,16 +326,45 @@ pub fn parse_h264_nalu_units(data: &[u8]) -> Vec<H264NaluUnit> {
 }
 
 /// 检测有效载荷中是否包含 H.264 NALU (检查起始码)
+///
+/// 关键：H.264 和 H.265 使用相同的 Annex-B 起始码 (00 00 00 01 / 00 00 01)，
+/// 必须在起始码后检查 NALU 头来区分编码格式：
+/// - H.264: 1字节头，nal_type = byte & 0x1F，范围 0-31
+/// - H.265: 2字节头，nal_type = (header>>9) & 0x3F，范围 0-40
+/// H.265 特有 NALU type: VPS=32, SPS=33, PPS=34, IDR=19/20 — 这些在 H.264 中不存在
 pub fn is_h264_bitstream(data: &[u8]) -> bool {
     if data.len() < 4 {
         return false;
     }
     // 检查标准起始码（Annex B格式）
-    if &data[0..4] == NALU_START_CODE_4 || &data[0..3] == NALU_START_CODE_3 {
+    let has_sc4 = data.len() >= 5 && &data[0..4] == NALU_START_CODE_4;
+    let has_sc3 = data.len() >= 4 && &data[0..3] == NALU_START_CODE_3;
+
+    if has_sc4 || has_sc3 {
+        // 起始码后检查 NALU 头，排除 H.265 数据
+        let hdr_offset = if has_sc4 { 4 } else { 3 };
+        if hdr_offset + 2 <= data.len() {
+            let b0 = data[hdr_offset];
+            let b1 = data[hdr_offset + 1];
+            // H.265 NALU 头: forbidden_zero_bit(bit7)=0, nal_type=(header>>9)&0x3F
+            // 先检查 forbidden_zero_bit
+            if (b0 & 0x80) == 0 {
+                let header = ((b0 as u16) << 8) | (b1 as u16);
+                let h265_nut = ((header >> 9) & 0x3F) as u8;
+                // H.265 特有类型：VPS=32, SPS=33, PPS=34, IDR_W_RADL=19, IDR_N_LP=20
+                if h265_nut == 32 || h265_nut == 33 || h265_nut == 34
+                    || h265_nut == 19 || h265_nut == 20
+                {
+                    // 这是 H.265 流，不是 H.264
+                    return false;
+                }
+            }
+        }
+        // 不是 H.265 特有类型 → 按起始码存在判定为 H.264
         return true;
     }
-    // [博实结终端兼容] 无起始码的裸NALU数据检测
-    // 博实结终端发送的H.264分包帧payload直接为NALU裸数据（如0x67 SPS、0x65 IDR），
+    // [非标终端兼容] 无起始码的裸NALU数据检测
+    // 部分厂商终端发送的H.264分包帧payload直接为NALU裸数据（如0x67 SPS、0x65 IDR），
     // 不包含起始码，需要通过NALU头有效性判断。
     let nal_header = data[0];
     let nal_type = nal_header & 0x1F;

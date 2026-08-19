@@ -1,0 +1,1159 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>xiaoyu — CarpTMS Stream Demo</title>
+  <script src="https://cdn.jsdelivr.net/npm/flv.js@1.6.2/dist/flv.min.js"></script>
+  <style>
+    :root {
+      --bg: #12151a;
+      --panel: #1a1f27;
+      --line: #2a3340;
+      --text: #e8edf4;
+      --muted: #8b96a8;
+      --accent: #3d8bfd;
+      --ok: #3dd68c;
+      --bad: #f07178;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    .wrap { max-width: 1100px; margin: 0 auto; padding: 24px 16px 48px; }
+    h1 { margin: 0 0 6px; font-size: 1.35rem; font-weight: 650; }
+    .sub { margin: 0 0 20px; color: var(--muted); font-size: 0.9rem; }
+    .grid { display: grid; grid-template-columns: 360px 1fr; gap: 16px; }
+    @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 14px;
+    }
+    label {
+      display: block;
+      font-size: 0.75rem;
+      color: var(--muted);
+      margin: 10px 0 4px;
+    }
+    input {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--line);
+      background: #0f1318;
+      color: var(--text);
+      font-size: 0.85rem;
+    }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+    button {
+      border: 0;
+      border-radius: 6px;
+      padding: 8px 12px;
+      font-size: 0.85rem;
+      cursor: pointer;
+      background: var(--accent);
+      color: #fff;
+    }
+    button.secondary { background: #2a3340; color: var(--text); }
+    button.danger { background: #8b3a3f; }
+    .stage {
+      position: relative;
+      width: 100%;
+      max-width: 400px;
+      aspect-ratio: 16 / 9;
+      background: #000;
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .stage video, .stage canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      background: #000;
+    }
+    .stage.mode-ws video { display: none; }
+    .stage.mode-flv canvas { display: none; }
+    .meta {
+      margin-top: 10px;
+      font-size: 0.8rem;
+      color: var(--muted);
+      word-break: break-all;
+    }
+    .meta strong { color: var(--text); }
+    #log {
+      margin-top: 12px;
+      height: 220px;
+      overflow: auto;
+      font-family: ui-monospace, Consolas, monospace;
+      font-size: 0.75rem;
+      line-height: 1.45;
+      background: #0b0e12;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 10px;
+      white-space: pre-wrap;
+    }
+    .tag {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      margin-right: 6px;
+    }
+    .tag.ok { background: rgba(61, 214, 140, 0.15); color: var(--ok); }
+    .tag.bad { background: rgba(240, 113, 120, 0.15); color: var(--bad); }
+    .tag.info { background: rgba(61, 139, 253, 0.15); color: var(--accent); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>xiaoyu stream demo</h1>
+    <p class="sub">
+      Open via <code>http://127.0.0.1:8082/</code> (not file://).
+      Use <strong>two Chrome windows</strong>: set Stream ID to
+      <code>78044090363_ch1</code> in one and <code>78044090363_ch2</code> in the other, then Play.
+    </p>
+
+    <div class="grid">
+      <div class="panel">
+        <label>API base (login / stats / FLV)</label>
+        <input id="apiBase" value="http://127.0.0.1:8082" />
+
+        <label>WebSocket URL (default play)</label>
+        <input id="wsUrl" value="ws://127.0.0.1:8082/ws/video?stream_id=78044090363_ch1" />
+
+        <label>Stream ID</label>
+        <input id="streamId" value="78044090363_ch1" />
+
+        <label>Username</label>
+        <input id="username" value="admin" autocomplete="username" />
+
+        <label>Password</label>
+        <input id="password" type="password" value="admin123" autocomplete="current-password" />
+
+        <label>Optional token (appended as ?token= if WS URL has none)</label>
+        <input id="wsToken" placeholder="tk_... from /play response" />
+
+        <label>Paste flv_url (optional)</label>
+        <input id="flvUrlManual" placeholder="http://115.231.221.70:8082/live/xxx.flv?key=..." />
+
+        <div class="row">
+          <button id="btnPlayWs">Play WebSocket</button>
+          <button id="btnStats" class="secondary">Check /stats</button>
+          <button id="btnStop" class="danger">Stop</button>
+        </div>
+
+        <div class="meta" id="statusLine">
+          <span class="tag info">idle</span> Ready
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="stage mode-ws" id="stage">
+          <canvas id="canvas" width="640" height="360"></canvas>
+          <video id="video" controls muted autoplay playsinline></video>
+        </div>
+        <div class="meta" id="playInfo">ws: —</div>
+        <div id="log"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id)
+    const logEl = $('log')
+    const canvas = $('canvas')
+    const ctx = canvas.getContext('2d')
+
+    let flvPlayer = null
+    let accessToken = ''
+    let ws = null
+    let playGeneration = 0
+    let decoder = null
+    let sps = null
+    let pps = null
+    let configured = false
+    let needKey = true
+    let framesIn = 0
+    let framesOut = 0
+    let decodeTs = 0
+    let metaTimestamp = 0
+    let droppedFrames = 0
+    let pendingPaint = null
+    let metaCount = 0
+    let binaryCount = 0
+    let lastFlvUrl = ''
+    let fuA = { buf: null, active: false, hevc: false }
+    let pendingPlayInfo = null
+
+    function log(msg, level = 'info') {
+      const t = new Date().toLocaleTimeString()
+      logEl.textContent += `[${t}] ${msg}\n`
+      logEl.scrollTop = logEl.scrollHeight
+      console[level === 'error' ? 'error' : 'log'](msg)
+    }
+
+    function setStatus(text, kind = 'info') {
+      $('statusLine').innerHTML = `<span class="tag ${kind}">${kind}</span> ${text}`
+    }
+
+    function setMode(mode) {
+      $('stage').className = 'stage mode-' + mode
+    }
+
+    function unwrapApi(json) {
+      if (json && typeof json === 'object' && 'data' in json && ('code' in json || 'message' in json)) {
+        return json.data
+      }
+      return json
+    }
+
+    function streamIdFromWsUrl(url) {
+      try {
+        const u = new URL(url.replace(/^ws/, 'http'))
+        return u.searchParams.get('stream_id') || ''
+      } catch (_) {
+        return ''
+      }
+    }
+
+    /** Prefer Stream ID input; keep wsUrl.query stream_id in sync. */
+    function preferredStreamId() {
+      return $('streamId').value.trim() || streamIdFromWsUrl($('wsUrl').value.trim()) || '78044090363_ch1'
+    }
+
+    function setStreamIdEverywhere(sid) {
+      $('streamId').value = sid
+      try {
+        let raw = $('wsUrl').value.trim() || ('ws://127.0.0.1:8082/ws/video?stream_id=' + encodeURIComponent(sid))
+        const u = new URL(raw.replace(/^ws/, 'http'))
+        u.searchParams.set('stream_id', sid)
+        $('wsUrl').value = u.toString().replace(/^http/, 'ws')
+      } catch (_) {}
+    }
+
+    function buildWsUrl() {
+      let url = $('wsUrl').value.trim()
+      const token = $('wsToken').value.trim() || accessToken
+      if (!url) throw new Error('WebSocket URL is empty')
+      if (token && !/[?&]token=/.test(url)) {
+        url += (url.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(token)
+      }
+      const sid = preferredStreamId()
+      try {
+        const u = new URL(url.replace(/^ws/, 'http'))
+        u.searchParams.set('stream_id', sid)
+        url = u.toString().replace(/^http/, 'ws')
+      } catch (_) {
+        if (sid && !/[?&]stream_id=/.test(url)) {
+          url += (url.includes('?') ? '&' : '?') + 'stream_id=' + encodeURIComponent(sid)
+        }
+      }
+      return url
+    }
+
+    let paramsLocked = false
+
+    function stopWs() {
+      if (ws) {
+        try { ws.close() } catch (_) {}
+        ws = null
+      }
+      if (decoder) {
+        try { if (decoder.state !== 'closed') decoder.close() } catch (_) {}
+        decoder = null
+      }
+      sps = null
+      pps = null
+      vps = null
+      configured = false
+      paramsLocked = false
+      streamCodec = 'auto'
+      needKey = true
+      fuA = { buf: null, active: false, hevc: false }
+      decodeTs = 0
+      droppedFrames = 0
+      if (pendingPaint) {
+        try { pendingPaint.close() } catch (_) {}
+        pendingPaint = null
+      }
+      paintScheduled = false
+    }
+
+    function isPlausibleSps(nal) {
+      return nal && nal.length >= 8 && nal.length <= 128 && (nal[0] & 0x1f) === 7
+    }
+
+    function isPlausiblePps(nal) {
+      return nal && nal.length >= 2 && nal.length <= 64 && (nal[0] & 0x1f) === 8
+    }
+
+    function stopFlv() {
+      if (flvPlayer) {
+        try { flvPlayer.pause() } catch (_) {}
+        try { flvPlayer.unload() } catch (_) {}
+        try { flvPlayer.detachMediaElement() } catch (_) {}
+        try { flvPlayer.destroy() } catch (_) {}
+        flvPlayer = null
+      }
+      const v = $('video')
+      try { v.pause() } catch (_) {}
+      v.removeAttribute('src')
+    }
+
+    function stopAll() {
+      playGeneration += 1
+      stopWs()
+      stopFlv()
+      setStatus('stopped', 'info')
+      log('Stopped')
+    }
+
+    function concatU8(a, b) {
+      const o = new Uint8Array(a.length + b.length)
+      o.set(a, 0)
+      o.set(b, a.length)
+      return o
+    }
+
+    function nalType(nal) {
+      return nal && nal.length ? nal[0] & 0x1f : 0
+    }
+
+    function splitAnnexB(buf) {
+      const u8 = buf instanceof Uint8Array ? buf : new Uint8Array(buf)
+      const nals = []
+      let i = 0
+      while (i + 3 < u8.length) {
+        let sc = -1
+        let scLen = 0
+        for (let j = i; j + 3 < u8.length; j++) {
+          if (u8[j] === 0 && u8[j + 1] === 0) {
+            if (u8[j + 2] === 1) { sc = j; scLen = 3; break }
+            if (j + 3 < u8.length && u8[j + 2] === 0 && u8[j + 3] === 1) { sc = j; scLen = 4; break }
+          }
+        }
+        if (sc < 0) break
+        let next = -1
+        for (let j = sc + scLen; j + 3 < u8.length; j++) {
+          if (u8[j] === 0 && u8[j + 1] === 0) {
+            if (u8[j + 2] === 1) { next = j; break }
+            if (j + 3 < u8.length && u8[j + 2] === 0 && u8[j + 3] === 1) { next = j; break }
+          }
+        }
+        const end = next < 0 ? u8.length : next
+        const nal = u8.subarray(sc + scLen, end)
+        if (nal.length) nals.push(nal)
+        i = end
+      }
+      // Bare single NAL (no start code)
+      if (!nals.length && u8.length > 1 && ((u8[0] >> 7) & 1) === 0) {
+        nals.push(u8)
+      }
+      return nals
+    }
+
+    /** Expand FU-A(28)/FU-B(29)/STAP-A(24) and HEVC FU(49). Server passthrough leaves this to the client. */
+    function expandRtp(nal) {
+      if (!nal.length) return []
+      // HEVC FU (type 49)
+      const hevcType = (nal[0] >> 1) & 0x3f
+      if (hevcType === 49) {
+        if (nal.length < 3) return []
+        const fuHdr = nal[2]
+        const startBit = (fuHdr >> 7) & 1
+        const endBit = (fuHdr >> 6) & 1
+        const fuType = fuHdr & 0x3f
+        if (startBit) {
+          fuA.active = true
+          fuA.hevc = true
+          const b0 = (nal[0] & 0x81) | (fuType << 1)
+          fuA.buf = new Uint8Array([b0, nal[1]])
+          fuA.buf = concatU8(fuA.buf, nal.subarray(3))
+        } else if (fuA.active && fuA.hevc && fuA.buf) {
+          fuA.buf = concatU8(fuA.buf, nal.subarray(3))
+        } else {
+          fuA = { buf: null, active: false, hevc: false }
+          return []
+        }
+        if (endBit && fuA.buf) {
+          const done = fuA.buf
+          fuA = { buf: null, active: false, hevc: false }
+          return [done]
+        }
+        return []
+      }
+      const t = nal[0] & 0x1f
+      if (t === 28 || t === 29) {
+        if (nal.length < 3) return []
+        const fuInd = nal[0]
+        const fuHdr = nal[1]
+        const startBit = (fuHdr >> 7) & 1
+        const endBit = (fuHdr >> 6) & 1
+        const origType = fuHdr & 0x1f
+        if (startBit) {
+          fuA.active = true
+          fuA.hevc = false
+          fuA.buf = new Uint8Array([(fuInd & 0xe0) | origType])
+          fuA.buf = concatU8(fuA.buf, nal.subarray(2))
+        } else if (fuA.active && !fuA.hevc && fuA.buf) {
+          fuA.buf = concatU8(fuA.buf, nal.subarray(2))
+        } else {
+          fuA = { buf: null, active: false, hevc: false }
+          return []
+        }
+        if (endBit && fuA.buf) {
+          const done = fuA.buf
+          fuA = { buf: null, active: false, hevc: false }
+          return [done]
+        }
+        return []
+      }
+      if (t === 24) {
+        const out = []
+        let o = 1
+        while (o + 2 <= nal.length) {
+          const len = (nal[o] << 8) | nal[o + 1]
+          o += 2
+          if (len <= 0 || o + len > nal.length) break
+          out.push(nal.subarray(o, o + len))
+          o += len
+        }
+        return out
+      }
+      return [nal]
+    }
+
+    function toLengthPrefixed(nal) {
+      const out = new Uint8Array(4 + nal.length)
+      out[0] = (nal.length >>> 24) & 0xff
+      out[1] = (nal.length >>> 16) & 0xff
+      out[2] = (nal.length >>> 8) & 0xff
+      out[3] = nal.length & 0xff
+      out.set(nal, 4)
+      return out
+    }
+
+    function buildAvcC(spsNal, ppsNal) {
+      const out = new Uint8Array(11 + spsNal.length + ppsNal.length)
+      let o = 0
+      out[o++] = 1
+      out[o++] = spsNal[1]
+      out[o++] = spsNal[2]
+      out[o++] = spsNal[3]
+      out[o++] = 0xff
+      out[o++] = 0xe1
+      out[o++] = (spsNal.length >> 8) & 0xff
+      out[o++] = spsNal.length & 0xff
+      out.set(spsNal, o); o += spsNal.length
+      out[o++] = 1
+      out[o++] = (ppsNal.length >> 8) & 0xff
+      out[o++] = ppsNal.length & 0xff
+      out.set(ppsNal, o)
+      return out
+    }
+
+    function codecFromSps(spsNal) {
+      const hex = [...spsNal.subarray(1, 4)].map((b) => b.toString(16).padStart(2, '0')).join('')
+      return 'avc1.' + hex
+    }
+
+    function ensureDecoder() {
+      if (decoder && decoder.state !== 'closed') return
+      if (typeof VideoDecoder === 'undefined') {
+        throw new Error('WebCodecs VideoDecoder not supported — use Login+FLV or Chrome/Edge')
+      }
+      decoder = new VideoDecoder({
+        output: (frame) => {
+          framesOut++
+          if (pendingPaint) {
+            try { pendingPaint.close() } catch (_) {}
+          }
+          pendingPaint = frame
+          if (!paintScheduled) {
+            paintScheduled = true
+            requestAnimationFrame(paintLatest)
+          }
+        },
+        error: (e) => {
+          log('VideoDecoder error: ' + e, 'error')
+          needKey = true
+        },
+      })
+      configured = false
+    }
+
+    let paintScheduled = false
+    function paintLatest() {
+      paintScheduled = false
+      const frame = pendingPaint
+      pendingPaint = null
+      if (!frame) return
+      try {
+        const canvas = $('canvas')
+        const ctx = canvas.getContext('2d')
+        const w = frame.displayWidth || frame.codedWidth
+        const h = frame.displayHeight || frame.codedHeight
+        if (canvas.width !== w) canvas.width = w
+        if (canvas.height !== h) canvas.height = h
+        ctx.drawImage(frame, 0, 0, w, h)
+        if (framesOut === 1) log('First decoded frame painted on canvas ' + w + 'x' + h)
+        if (framesOut === 1 || framesOut % 60 === 0) {
+          setStatus(`WS playing · bin=${binaryCount} dec=${framesOut} drop=${droppedFrames}`, 'ok')
+        }
+      } finally {
+        try { frame.close() } catch (_) {}
+      }
+    }
+
+    let streamCodec = 'auto' // auto | h264 | h265
+    let vps = null
+    // [刀3修复后调整] 服务端已清洗双重 start code，800B 会误杀真实小 IDR slice
+    const MIN_IDR_BYTES = 80
+    const MIN_P_BYTES = 48
+
+    function h265NalType(nal) {
+      if (!nal || nal.length < 2) return -1
+      return (nal[0] >> 1) & 0x3f
+    }
+
+    function detectCodecFromNal(nal) {
+      if (!nal || !nal.length) return
+      const h264t = nal[0] & 0x1f
+      // Strong H.264 signal (this stream's SPS starts with 0x67)
+      if (h264t === 7 && isPlausibleSps(nal)) {
+        if (streamCodec !== 'h264') {
+          streamCodec = 'h264'
+          vps = null
+          log('Detected H.264 from SPS NAL (' + nal.length + 'B)')
+        }
+        return
+      }
+      if (h264t === 8 && isPlausiblePps(nal)) {
+        if (streamCodec !== 'h264') {
+          streamCodec = 'h264'
+          vps = null
+          log('Detected H.264 from PPS NAL (' + nal.length + 'B)')
+        }
+        return
+      }
+      if (streamCodec !== 'auto') return
+      const h265t = h265NalType(nal)
+      // Real HEVC VPS/SPS are small; multi-KB "type 32" is misread H.264
+      if ((h265t === 32 || h265t === 33 || h265t === 34) && nal.length >= 8 && nal.length <= 256) {
+        streamCodec = 'h265'
+        log('Detected H.265 from NAL type ' + h265t)
+      }
+    }
+
+    /** Minimal HEVCDecoderConfigurationRecord (hvcC) */
+    function buildHvcC(vpsN, spsN, ppsN) {
+      const arrays = []
+      const pushArr = (type, nal) => {
+        const a = new Uint8Array(5 + nal.length)
+        a[0] = 0xa0 | (type & 0x3f)
+        a[1] = 0
+        a[2] = 1
+        a[3] = (nal.length >> 8) & 0xff
+        a[4] = nal.length & 0xff
+        a.set(nal, 5)
+        arrays.push(a)
+      }
+      pushArr(32, vpsN)
+      pushArr(33, spsN)
+      pushArr(34, ppsN)
+      let arrLen = 0
+      for (const a of arrays) arrLen += a.length
+      const out = new Uint8Array(23 + arrLen)
+      let o = 0
+      out[o++] = 1 // configurationVersion
+      out[o++] = 1 // general_profile_space/tier/idc simplified
+      out[o++] = 0x60
+      out[o++] = 0
+      out[o++] = 0
+      out[o++] = 0
+      for (let i = 0; i < 6; i++) out[o++] = 0 // constraint flags
+      out[o++] = 93 // general_level_idc
+      out[o++] = 0xf0
+      out[o++] = 0
+      out[o++] = 0xfc
+      out[o++] = 0xfd
+      out[o++] = 0xf8
+      out[o++] = 0xf8
+      out[o++] = 0
+      out[o++] = arrays.length
+      for (const a of arrays) {
+        out.set(a, o)
+        o += a.length
+      }
+      return out.subarray(0, o)
+    }
+
+    function configureIfReady() {
+      if (configured) return false
+      ensureDecoder()
+      try {
+        if (streamCodec === 'h265') {
+          if (!vps || !sps || !pps) return false
+          const desc = buildHvcC(vps, sps, pps)
+          const codec = 'hvc1.1.6.L93.B0'
+          decoder.configure({ codec, description: desc, optimizeForLatency: true })
+          configured = true
+          paramsLocked = true
+          needKey = true
+          log(`VideoDecoder configured ${codec}, hvcC=${desc.length}B (H.265 locked)`)
+          return true
+        }
+        // H.264
+        if (!sps || !pps) return false
+        const desc = buildAvcC(sps, pps)
+        const codec = codecFromSps(sps)
+        decoder.configure({ codec, description: desc, optimizeForLatency: true })
+        configured = true
+        paramsLocked = true
+        needKey = true
+        log(`VideoDecoder configured ${codec}, avcC=${desc.length}B (H.264 locked)`)
+        return true
+      } catch (e) {
+        log('configure failed: ' + e + ' (codec=' + streamCodec + ')', 'error')
+        return false
+      }
+    }
+
+    function decodeAvccNals(nals, isKey) {
+      if (!configured || !decoder || decoder.state !== 'configured') return
+      if (needKey && !isKey) return
+      if (!nals.length) return
+      const largest = nals.reduce((m, n) => Math.max(m, n.length), 0)
+      if (isKey && largest < MIN_IDR_BYTES) return
+      if (!isKey && largest < MIN_P_BYTES) return
+
+      // [fix] 放宽丢帧阈值：原 >2 过于激进，丢弃 P帧会断裂参考链 → EncodingError 级联花屏
+      // 仅在队列严重积压(>8)时丢 delta帧，且不设 needKey 以保持参考链连续性
+      if (decoder.decodeQueueSize > 8 && !isKey) {
+        droppedFrames++
+        return
+      }
+      if (decoder.decodeQueueSize > 20) {
+        droppedFrames++
+        return
+      }
+
+      needKey = false
+      let total = 0
+      for (const n of nals) total += 4 + n.length
+      const chunk = new Uint8Array(total)
+      let o = 0
+      for (const n of nals) {
+        const lp = toLengthPrefixed(n)
+        chunk.set(lp, o)
+        o += lp.length
+      }
+      try {
+        // [fix] 使用服务端真实 timestamp；回绕/重置时单调递增，避免解码器 PTS 回退异常
+        if (metaTimestamp > 0 && metaTimestamp > decodeTs) {
+          decodeTs = metaTimestamp
+        } else {
+          decodeTs += 40000
+        }
+        decoder.decode(new EncodedVideoChunk({
+          type: isKey ? 'key' : 'delta',
+          timestamp: decodeTs,
+          data: chunk,
+        }))
+      } catch (e) {
+        log('decode() failed: ' + e, 'error')
+        needKey = true
+      }
+    }
+
+    function processExpandedNal(nal) {
+      detectCodecFromNal(nal)
+      if (streamCodec === 'h265') {
+        processH265Nal(nal)
+        return
+      }
+      // Default / H.264 path
+      const t = nalType(nal)
+      if (t === 7) {
+        if (paramsLocked) return
+        if (!isPlausibleSps(nal)) return
+        sps = new Uint8Array(nal)
+        log('Got H264 SPS ' + nal.length + 'B')
+        configureIfReady()
+        return
+      }
+      if (t === 8) {
+        if (paramsLocked) return
+        if (!isPlausiblePps(nal)) return
+        pps = new Uint8Array(nal)
+        log('Got H264 PPS ' + nal.length + 'B')
+        configureIfReady()
+        return
+      }
+      if (t === 6 || t === 9) return
+      const isKey = t === 5
+      if (t !== 5 && t !== 1) return
+      if (isKey && nal.length < MIN_IDR_BYTES) return
+      if (!isKey && nal.length < MIN_P_BYTES) return
+      configureIfReady()
+      if (!configured) return
+      if (needKey && !isKey) return
+      if (isKey && sps && pps) {
+        if (framesOut === 0) log('Decoding H264 IDR ' + nal.length + 'B')
+        decodeAvccNals([sps, pps, nal], true)
+      } else {
+        decodeAvccNals([nal], isKey)
+      }
+    }
+
+    function processH265Nal(nal) {
+      if (nal.length < 2) return
+      const t = h265NalType(nal)
+      if (t === 32) {
+        if (paramsLocked) return
+        if (nal.length > 256) {
+          // Mis-tagged H.264 slice; force H.264 path
+          streamCodec = 'h264'
+          vps = null
+          processExpandedNal(nal)
+          return
+        }
+        vps = new Uint8Array(nal)
+        log('Got H265 VPS ' + nal.length + 'B')
+        configureIfReady()
+        return
+      }
+      if (t === 33) {
+        if (paramsLocked) return
+        sps = new Uint8Array(nal)
+        log('Got H265 SPS ' + nal.length + 'B')
+        configureIfReady()
+        return
+      }
+      if (t === 34) {
+        if (paramsLocked) return
+        pps = new Uint8Array(nal)
+        log('Got H265 PPS ' + nal.length + 'B')
+        configureIfReady()
+        return
+      }
+      if (t === 39 || t === 40) return // SEI
+      const isKey = t === 19 || t === 20
+      const isSlice = isKey || t === 0 || t === 1 || t === 21
+      if (!isSlice) return
+      if (isKey && nal.length < MIN_IDR_BYTES) return
+      configureIfReady()
+      if (!configured) return
+      if (needKey && !isKey) return
+      if (isKey && vps && sps && pps) {
+        if (framesOut === 0) log('Decoding H265 IDR type=' + t + ' len=' + nal.length)
+        decodeAvccNals([vps, sps, pps, nal], true)
+      } else {
+        decodeAvccNals([nal], isKey)
+      }
+    }
+
+    function feedAnnexB(buf) {
+      framesIn++
+      let u8 = buf instanceof Uint8Array ? buf : new Uint8Array(buf)
+      while (
+        u8.length >= 8 &&
+        u8[0] === 0 && u8[1] === 0 && u8[2] === 0 && u8[3] === 1 &&
+        u8[4] === 0 && u8[5] === 0 && u8[6] === 0 && u8[7] === 1
+      ) {
+        u8 = u8.subarray(4)
+      }
+
+      // Passthrough mode: server forwards raw RTP payload (no 00 00 00 01). Treat whole buffer as one unit.
+      let units = splitAnnexB(u8)
+      if (!units.length && u8.length > 1) {
+        units = [u8]
+      }
+      if (!units.length) {
+        if (binaryCount <= 3) {
+          const head = [...u8.subarray(0, Math.min(16, u8.length))].map((b) => b.toString(16).padStart(2, '0')).join(' ')
+          log('Empty binary ' + u8.length + 'B head=' + head, 'error')
+        }
+        return
+      }
+      const expanded = []
+      for (const unit of units) {
+        // Always try RTP FU/STAP expand first (server passthrough); annex-B single NAL also OK
+        const rtpOut = expandRtp(unit)
+        if (rtpOut.length) {
+          for (const nal of rtpOut) expanded.push(nal)
+        } else if (streamCodec === 'h265' || (unit.length && ((unit[0] >> 1) & 0x3f) >= 32)) {
+          expanded.push(unit)
+        } else if (unit.length) {
+          expanded.push(unit)
+        }
+      }
+      // SPS/PPS/IDR before P so late-join packets like P+SPS+PPS still configure before decode
+      expanded.sort((a, b) => {
+        const rank = (nal) => {
+          const t = nal[0] & 0x1f
+          if (t === 7 || t === 8 || t === 6 || t === 9) return 0
+          const h = (nal[0] >> 1) & 0x3f
+          if ((h === 32 || h === 33 || h === 34) && nal.length <= 128) return 0
+          if (t === 5 || h === 19 || h === 20) return 1
+          return 2
+        }
+        return rank(a) - rank(b)
+      })
+      if (binaryCount <= 2) {
+        const desc = expanded
+          .map((nal) => {
+            const avc = nal[0] & 0x1f
+            // Prefer H.264 for large slices: 0x41 is AVC type1, not HEVC VPS(32)
+            if (avc >= 1 && avc <= 23 && (nal.length > 256 || avc === 1 || avc === 5 || avc === 7 || avc === 8)) {
+              return 'h264:' + avc + '(' + nal.length + 'B)'
+            }
+            if (streamCodec === 'h265' || ((nal[0] >> 1) & 0x3f) >= 32) {
+              return 'h265:' + h265NalType(nal) + '(' + nal.length + 'B)'
+            }
+            return 'h264:' + avc + '(' + nal.length + 'B)'
+          })
+          .join(', ')
+        log('NAL types in binary #' + binaryCount + ': ' + (desc || '(FU pending)'))
+      }
+      for (const nal of expanded) processExpandedNal(nal)
+    }
+
+    function maybeFallbackFlv(gen) {
+      setTimeout(() => {
+        if (gen !== playGeneration) return
+        if (framesOut > 0) return
+        log(
+          'No decoded canvas frames after 3s (meta=' +
+            metaCount +
+            ' bin=' +
+            binaryCount +
+            ' sps=' +
+            !!sps +
+            ' pps=' +
+            !!pps +
+            '). FLV auto-fallback disabled: stock flv.js rejects this stream (codec id 1 / Enhanced-RTMP). Stay on WebSocket path.',
+          'error',
+        )
+        setStatus('WS receive OK but decode pending — see binary/sps log', 'info')
+      }, 3000)
+    }
+
+    function connectWs(url, sid, gen) {
+      $('playInfo').innerHTML = `<strong>ws:</strong> ${url}`
+      log('Connecting WS: ' + url)
+      if (!/[?&]token=/.test(url)) {
+        log('WARNING: URL has no token=', 'error')
+      }
+      setStatus('WS connecting…', 'info')
+      metaCount = 0
+      binaryCount = 0
+      framesIn = 0
+      framesOut = 0
+
+      const socket = new WebSocket(url)
+      socket.binaryType = 'arraybuffer'
+      ws = socket
+
+      socket.onopen = () => {
+        if (gen !== playGeneration) return
+        log('WebSocket open')
+        const tagged = JSON.stringify({ type: 'subscribe', data: { stream_id: sid } })
+        const flat = JSON.stringify({ type: 'subscribe', stream_id: sid })
+        socket.send(tagged)
+        socket.send(flat)
+        log('Sent subscribe for ' + sid)
+        setStatus('WS subscribed · waiting frames…', 'info')
+        maybeFallbackFlv(gen)
+      }
+
+      socket.onmessage = (ev) => {
+        if (gen !== playGeneration) return
+        if (typeof ev.data === 'string') {
+          metaCount++
+          // Do not spam log with every PFrame meta
+          if (metaCount <= 2 || metaCount % 120 === 0) {
+            log('WS meta #' + metaCount + ': ' + ev.data.slice(0, 180))
+          }
+          try {
+            const msg = JSON.parse(ev.data)
+            if (msg.type === 'error') {
+              setStatus('WS error: ' + (msg.data && msg.data.message ? msg.data.message : ev.data), 'bad')
+            }
+            const codec = msg.data && msg.data.codec
+            const locked = !!(msg.data && msg.data.codec_locked)
+            if (codec) {
+              const c = String(codec).toLowerCase()
+              if (c === 'unknown' || c === 'auto') {
+                /* wait for NAL sniff or later codec meta */
+              } else if (c.includes('265') || c.includes('hevc')) {
+                if (locked || streamCodec === 'auto') {
+                  streamCodec = 'h265'
+                  log('Stream codec from server: H.265' + (locked ? ' (locked)' : ' (hint)'))
+                }
+              } else if (c.includes('264') || c.includes('avc')) {
+                streamCodec = 'h264'
+                log('Stream codec from server: H.264' + (locked ? ' (locked)' : ' (hint)'))
+              }
+            }
+          } catch (_) {}
+          return
+        }
+        binaryCount++
+        const u8 = new Uint8Array(ev.data)
+        if (binaryCount <= 3 || binaryCount % 120 === 0) {
+          const head = [...u8.subarray(0, Math.min(12, u8.length))].map((b) => b.toString(16).padStart(2, '0')).join(' ')
+          log('WS binary #' + binaryCount + ' len=' + u8.length + ' head=' + head)
+        }
+        if (u8.length && u8[0] === 0xaa) return
+        try {
+          feedAnnexB(u8)
+        } catch (e) {
+          log('frame feed error: ' + e, 'error')
+        }
+        if (binaryCount === 30 && framesOut === 0) {
+          setStatus('receiving binary but not decoding yet (sps=' + !!sps + ' pps=' + !!pps + ')', 'info')
+        }
+      }
+
+      socket.onerror = () => {
+        log('WebSocket error event', 'error')
+        setStatus('WS error', 'bad')
+      }
+      socket.onclose = (ev) => {
+        log(`WebSocket closed code=${ev.code} reason=${ev.reason || ''}`)
+        if (ev.code === 1006) {
+          log('Hint: 1006 = handshake failed / missing token / wrong host')
+        }
+        if (gen === playGeneration) setStatus(ev.code === 1006 ? 'WS failed (1006)' : 'WS closed', framesOut ? 'info' : 'bad')
+      }
+    }
+
+    /** Login → /play → use returned ws_url (has token), keep preferred stream_id */
+    async function playWebSocket() {
+      stopAll()
+      const gen = playGeneration
+      setMode('ws')
+      framesIn = 0
+      framesOut = 0
+
+      // Stream ID input is the source of truth (do not overwrite from stale wsUrl)
+      const sidPreferred = preferredStreamId()
+      setStreamIdEverywhere(sidPreferred)
+
+      try {
+        setStatus('login + play for WS token…', 'info')
+        await login()
+        const path = `/api/video/streams/${encodeURIComponent(sidPreferred)}/play`
+        log('GET ' + path + ' (to obtain ws token)')
+        const info = await apiFetch(path)
+        log('play response: ' + JSON.stringify(info))
+        // Keep user-selected channel; only take phone-normalized id if same channel
+        const sid = sidPreferred
+        setStreamIdEverywhere(sid)
+        if (info.flv_url) {
+          lastFlvUrl = rewriteHost(info.flv_url, $('apiBase').value)
+          log('Cached flv_url for fallback: ' + lastFlvUrl)
+        }
+        let url = info.ws_url || info.play_url || info.wss_url
+        if (!url) {
+          const keyMatch = String(info.flv_url || '').match(/[?&]key=([^&]+)/)
+          if (keyMatch) $('wsToken').value = decodeURIComponent(keyMatch[1])
+          else $('wsToken').value = accessToken
+          url = buildWsUrl()
+        } else {
+          try {
+            const base = new URL($('apiBase').value)
+            const got = new URL(url.replace(/^ws/, 'http'))
+            got.protocol = base.protocol === 'https:' ? 'https:' : 'http:'
+            got.hostname = base.hostname
+            got.port = base.port
+            got.searchParams.set('stream_id', sid)
+            url = got.toString().replace(/^http/, 'ws')
+            const tk = got.searchParams.get('token')
+            if (tk) $('wsToken').value = tk
+          } catch (_) {}
+          $('wsUrl').value = url
+        }
+        connectWs(url, sid, gen)
+        setTimeout(() => checkStats(), 1500)
+      } catch (e) {
+        log(String(e.message || e), 'error')
+        log('Falling back to raw WS URL (may fail without token)…')
+        try {
+          const url = buildWsUrl()
+          connectWs(url, sidPreferred, gen)
+        } catch (e2) {
+          setStatus(String(e2.message || e2), 'bad')
+          log(String(e2.message || e2), 'error')
+        }
+      }
+    }
+
+    function playFlv(url) {
+      if (!window.flvjs || !flvjs.isSupported()) {
+        setStatus('flv.js not supported', 'bad')
+        return
+      }
+      stopAll()
+      const gen = playGeneration
+      setMode('flv')
+      $('playInfo').innerHTML = `<strong>flv_url:</strong> ${url}`
+      flvPlayer = flvjs.createPlayer(
+        { type: 'flv', url, isLive: true, hasAudio: true, hasVideo: true },
+        { enableStashBuffer: false, stashInitialSize: 128, lazyLoad: false },
+      )
+      const video = $('video')
+      flvPlayer.attachMediaElement(video)
+      let flvErrCount = 0
+      flvPlayer.on(flvjs.Events.ERROR, (t, d, info) => {
+        flvErrCount++
+        if (flvErrCount <= 3) {
+          log(`FLV error: ${t} ${d} ${JSON.stringify(info || {})}`, 'error')
+        }
+        if (flvErrCount === 1) {
+          const msg = String((info && info.msg) || d || '')
+          if (msg.includes('Unsupported codec') && msg.includes(': 1')) {
+            log(
+              'FLV codec id=1 means Enhanced-RTMP PacketType (often H265 path), not AVC(7). Stock flv.js cannot play it — use Play WebSocket instead.',
+              'error',
+            )
+          }
+          setStatus('FLV unsupported — use WebSocket', 'bad')
+        }
+      })
+      flvPlayer.on(flvjs.Events.STATISTICS_INFO, (info) => {
+        if (info && info.speed != null) {
+          setStatus(`FLV · ${Math.round(info.speed)} KB/s · dec ${info.decodedFrames || 0}`, 'ok')
+        }
+      })
+      flvPlayer.load()
+      const tryPlay = () => {
+        if (gen !== playGeneration || !flvPlayer) return
+        const p = flvPlayer.play()
+        if (p && p.catch) {
+          p.catch((e) => {
+            if (String(e).includes('AbortError')) return
+            log('video.play() rejected: ' + e, 'error')
+          })
+        }
+      }
+      video.addEventListener('loadedmetadata', tryPlay, { once: true })
+      setTimeout(tryPlay, 300)
+      setStatus('FLV loading…', 'info')
+      log('Playing FLV: ' + url)
+    }
+
+    async function apiFetch(path, options = {}) {
+      const base = $('apiBase').value.replace(/\/$/, '')
+      const headers = Object.assign({ 'Content-Type': 'application/json' }, options.headers || {})
+      if (accessToken) headers.Authorization = `Bearer ${accessToken}`
+      // Use omit: demo has no cookies. credentials:'include' + CORS * breaks Chrome when page is file://
+      const res = await fetch(base + path, { ...options, headers, credentials: 'omit' })
+      const text = await res.text()
+      let json = null
+      try { json = text ? JSON.parse(text) : null } catch (_) { json = { raw: text } }
+      if (!res.ok) {
+        const msg = (json && (json.message || json.error)) || text || res.statusText
+        throw new Error(`HTTP ${res.status}: ${msg}`)
+      }
+      return unwrapApi(json)
+    }
+
+    async function login() {
+      const username = $('username').value.trim()
+      const password = $('password').value
+      log('POST /api/auth/login as ' + username)
+      const data = await apiFetch('/api/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ username, password }),
+      })
+      const token = data.access_token || data.token || (data.data && data.data.access_token)
+      if (!token) throw new Error('No access_token in login response')
+      accessToken = token
+      log('Login OK')
+      return token
+    }
+
+    function rewriteHost(url, apiBase) {
+      try {
+        const u = new URL(url)
+        const b = new URL(apiBase)
+        u.protocol = b.protocol
+        u.hostname = b.hostname
+        u.port = b.port
+        return u.toString()
+      } catch (_) {
+        return url
+      }
+    }
+
+    async function loginAndPlayFlv() {
+      try {
+        await login()
+        const sid = preferredStreamId()
+        setStreamIdEverywhere(sid)
+        const path = `/api/video/streams/${encodeURIComponent(sid)}/play`
+        log('GET ' + path)
+        const info = await apiFetch(path)
+        log('play response: ' + JSON.stringify(info))
+        // Do not overwrite user channel from play response
+        if (info.ws_url || info.play_url) {
+          try {
+            const u = new URL((info.ws_url || info.play_url).replace(/^ws/, 'http'))
+            const tk = u.searchParams.get('token')
+            if (tk) $('wsToken').value = tk
+            u.searchParams.set('stream_id', sid)
+            $('wsUrl').value = u.toString().replace(/^http/, 'ws')
+          } catch (_) {}
+        }
+        const flv = info.flv_url
+        if (!flv) throw new Error('No flv_url')
+        playFlv(rewriteHost(flv, $('apiBase').value))
+        setTimeout(() => checkStats(), 1500)
+      } catch (e) {
+        setStatus(String(e.message || e), 'bad')
+        log(String(e.message || e), 'error')
+      }
+    }
+
+    async function checkStats() {
+      try {
+        const streamId = $('streamId').value.trim() || '78044090363_ch1'
+        const data = await apiFetch(`/api/video/streams/${encodeURIComponent(streamId)}/stats`)
+        log('/stats: ' + JSON.stringify(data))
+        const sub = data.hub && data.hub.subscriber_count
+        setStatus(
+          `stats · fps=${Number(data.fps || 0).toFixed(1)} · sub=${sub ?? '?'} · ${data.diagnosis || ''}`,
+          data.diagnosis === 'ok' ? 'ok' : 'info',
+        )
+      } catch (e) {
+        setStatus(String(e.message || e), 'bad')
+        log(String(e.message || e), 'error')
+      }
+    }
+
+    $('btnPlayWs').addEventListener('click', () => {
+      playWebSocket().catch((e) => {
+        setStatus(String(e.message || e), 'bad')
+        log(String(e.message || e), 'error')
+      })
+    })
+    $('btnStats').addEventListener('click', checkStats)
+    $('btnStop').addEventListener('click', stopAll)
+
+    log('Open TWO Chrome windows on http://127.0.0.1:8082/')
+    log('Window A: Stream ID = 78044090363_ch1 → Play')
+    log('Window B: Stream ID = 78044090363_ch2 → Play')
+  </script>
+</body>
+</html>
