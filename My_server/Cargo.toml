@@ -190,7 +190,7 @@ webpki = "0.22"
 # Phase 0.3: TLS 全链路（tokio-rustls 0.25 对应 rustls 0.22）
 tokio-rustls = "0.25"
 # Phase 0.3: 自签名证书生成（纯 Rust，基于已有 ring 0.17，供测试/本地开发）
-rcgen = "0.12"
+rcgen = "0.14"
 sha2 = "0.10"
 aes-gcm = "0.10"
 aes = "0.8"
