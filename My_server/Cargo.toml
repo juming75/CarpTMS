@@ -140,7 +140,7 @@ thiserror = "1"
 anyhow = "1"
 
 # 工具函数
-itertools = "0.12"
+itertools = "0.15"
 uuid = { version = "1", features = ["v4", "serde"] }
 rand = "0.8"
 hex = "0.4"
