@@ -176,7 +176,7 @@ metrics = "0.21"
 opentelemetry = "0.21"
 opentelemetry_sdk = { version = "0.21", features = ["rt-tokio"] }
 opentelemetry-otlp = "0.14"
-sysinfo = "0.30"
+sysinfo = "0.39"
 
 # 限流
 quanta = "0.11"
