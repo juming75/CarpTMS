@@ -151,7 +151,7 @@ socket2 = "0.5"
 dashmap = "5"
 
 # 消息中间件 (NATS — 为微服务拆分做准备)
-async-nats = "0.38"
+async-nats = "0.50"
 
 # 服务间共享类型 (微服务拆分)
 carptms-shared = { path = "crates/carptms-shared" }
