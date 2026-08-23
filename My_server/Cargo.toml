@@ -142,7 +142,7 @@ anyhow = "1"
 # 工具函数
 itertools = "0.12"
 uuid = { version = "1", features = ["v4", "serde"] }
-rand = "0.8"
+rand = "0.10"
 hex = "0.4"
 base64 = "0.22"
 bytes = "1"
