@@ -1,0 +1,7 @@
+src/
+tsconfig.json
+*.log
+node_modules/
+.npmrc
+.gitignore
+README.md

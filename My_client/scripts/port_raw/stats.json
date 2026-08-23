@@ -1,0 +1,42 @@
+{
+  "duration_sec": 15,
+  "connections": 1,
+  "total_bytes": 60,
+  "total_frames": 0,
+  "jt1078_frames": 0,
+  "jt808_frames": 1,
+  "unknown_chunks": 0,
+  "unknown_bytes": 0,
+  "by_conn": {
+    "conn0": {
+      "remote": "192.168.0.106:49032",
+      "bytes": 60,
+      "frames": 1,
+      "jt1078": 0,
+      "jt808": 1,
+      "unknown": 0
+    }
+  },
+  "by_type": {
+    "0": 0,
+    "1": 0,
+    "2": 0,
+    "3": 0,
+    "4": 0,
+    "other": 0
+  },
+  "by_header_len": {},
+  "by_sim": {},
+  "by_channel": {},
+  "body_format": {
+    "h264": 0,
+    "h265": 0,
+    "g711a": 0,
+    "g711u": 0,
+    "aac": 0,
+    "unknown": 0,
+    "empty": 0
+  },
+  "first_nal_types": {},
+  "samples": []
+}

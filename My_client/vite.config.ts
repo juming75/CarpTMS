@@ -20,7 +20,7 @@ export default defineConfig(({ mode }) => {
             : 'dist'
 
   return {
-    base: './',
+    base: '/',
     plugins: [vue()],
     resolve: {
       alias: {

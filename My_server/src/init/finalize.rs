@@ -174,6 +174,20 @@ pub async fn finalize_infrastructure(
     crate::services::connection_snapshot::load_snapshot().await;
     info!("[FINALIZE] Connection snapshot loaded");
 
+    // ── P0修复: 服务器重启时重置所有车辆在线状态为offline ──
+    // 终端连接随服务器重启断开，数据库中残留的 online 状态需清理
+    info!("[FINALIZE] Resetting stale online status (server restart)...");
+    match sqlx::query("UPDATE vehicles SET online_status = 'offline' WHERE online_status = 'online'")
+        .execute(&pool)
+        .await
+    {
+        Ok(result) => info!(
+            "[FINALIZE] Reset {} vehicles from online→offline (server restart cleanup)",
+            result.rows_affected()
+        ),
+        Err(e) => warn!("[FINALIZE] Failed to reset online status: {}", e),
+    }
+
     // ── JT808 + MQTT 网关（最后启动，作为主入口）──
     info!("[FINALIZE] Starting JT808 gateway on 0.0.0.0:8988...");
     let jt808_sm =

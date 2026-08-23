@@ -122,6 +122,12 @@ pub struct Vehicle {
     pub insurance_fee: Option<f64>,
     /// 服务费
     pub service_fee: Option<f64>,
+    /// 视频通道总数（默认8通道，与三一平台一致）
+    pub video_channel_count: i32,
+    /// 启用的视频通道列表，逗号分隔，如 "1,2,3,4,5,6,7,8"
+    pub enabled_channels: Option<String>,
+    /// 中控安装配置信息：格式「空车重(kg),传感器编号1,传感器编号2,...」，例 12000,3637,3755,3575,3624,3745,3608
+    pub installation_info: Option<String>,
 
     /// 备注
     pub remark: Option<String>,
@@ -273,6 +279,12 @@ pub struct VehicleCreate {
     pub insurance_fee: Option<f64>,
     /// 服务费
     pub service_fee: Option<f64>,
+    /// 视频通道总数（默认8通道）
+    pub video_channel_count: Option<i32>,
+    /// 启用的视频通道列表
+    pub enabled_channels: Option<String>,
+    /// 中控安装配置信息
+    pub installation_info: Option<String>,
 
     /// 备注
     pub remark: Option<String>,
@@ -398,6 +410,12 @@ pub struct VehicleUpdate {
     pub insurance_fee: Option<f64>,
     /// 服务费
     pub service_fee: Option<f64>,
+    /// 视频通道总数
+    pub video_channel_count: Option<i32>,
+    /// 启用的视频通道列表
+    pub enabled_channels: Option<String>,
+    /// 中控安装配置信息
+    pub installation_info: Option<String>,
 
     /// 备注
     pub remark: Option<String>,

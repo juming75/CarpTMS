@@ -187,6 +187,12 @@ BEGIN
     IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='vehicles' AND column_name='last_gps_time') THEN
         ALTER TABLE vehicles ADD COLUMN last_gps_time TIMESTAMP;
     END IF;
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='vehicles' AND column_name='video_channel_count') THEN
+        ALTER TABLE vehicles ADD COLUMN video_channel_count INTEGER NOT NULL DEFAULT 8;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='vehicles' AND column_name='enabled_channels') THEN
+        ALTER TABLE vehicles ADD COLUMN enabled_channels VARCHAR(255);
+    END IF;
 EXCEPTION WHEN undefined_table THEN NULL;
 END $$;
 
@@ -213,22 +219,61 @@ CREATE TABLE IF NOT EXISTS drivers (
     update_time TIMESTAMP,
     CONSTRAINT uq_drivers_license UNIQUE (license_number)
 );
--- 兼容旧表结构：如果存在旧列名则重命名
+-- 兼容旧表结构：如果存在旧列名则重命名（幂等安全版）
 DO $$
 BEGIN
-    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='drivers' AND column_name='name') THEN
-        ALTER TABLE drivers RENAME COLUMN name TO driver_name;
+    -- 确保 drivers 表存在
+    IF NOT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'drivers') THEN
+        CREATE TABLE drivers (
+            driver_id SERIAL PRIMARY KEY,
+            driver_name VARCHAR(100) NOT NULL DEFAULT '',
+            phone_number VARCHAR(20),
+            email VARCHAR(255),
+            license_number VARCHAR(50) NOT NULL DEFAULT '',
+            license_no VARCHAR(50),
+            license_type VARCHAR(50),
+            license_expiry DATE,
+            id_card VARCHAR(50),
+            address TEXT,
+            emergency_contact VARCHAR(100),
+            emergency_phone VARCHAR(20),
+            hire_date DATE,
+            status INTEGER NOT NULL DEFAULT 1,
+            organization_id INTEGER,
+            create_time TIMESTAMP NOT NULL DEFAULT NOW(),
+            update_time TIMESTAMP,
+            CONSTRAINT uq_drivers_license UNIQUE (license_number)
+        );
     END IF;
-    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='drivers' AND column_name='phone') THEN
-        ALTER TABLE drivers RENAME COLUMN phone TO phone_number;
+    
+    -- 补充缺失的列（如果表已存在但缺少某些列）
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='drivers' AND column_name='driver_name') THEN
+        ALTER TABLE drivers ADD COLUMN driver_name VARCHAR(100) NOT NULL DEFAULT '';
     END IF;
-    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='drivers' AND column_name='created_at')
-       AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='drivers' AND column_name='create_time') THEN
-        ALTER TABLE drivers RENAME COLUMN created_at TO create_time;
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='drivers' AND column_name='phone_number') THEN
+        ALTER TABLE drivers ADD COLUMN phone_number VARCHAR(20);
     END IF;
-    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='drivers' AND column_name='updated_at')
-       AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='drivers' AND column_name='update_time') THEN
-        ALTER TABLE drivers RENAME COLUMN updated_at TO update_time;
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='drivers' AND column_name='email') THEN
+        ALTER TABLE drivers ADD COLUMN email VARCHAR(255);
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='drivers' AND column_name='license_number') THEN
+        ALTER TABLE drivers ADD COLUMN license_number VARCHAR(50) NOT NULL DEFAULT '';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='drivers' AND column_name='create_time') THEN
+        ALTER TABLE drivers ADD COLUMN create_time TIMESTAMP NOT NULL DEFAULT NOW();
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='drivers' AND column_name='update_time') THEN
+        ALTER TABLE drivers ADD COLUMN update_time TIMESTAMP;
+    END IF;
+    
+    -- 兼容旧列名：如果存在旧列名则迁移数据（幂等安全）
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='drivers' AND column_name='name')
+       AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='drivers' AND column_name='driver_name') THEN
+        UPDATE drivers SET driver_name = name WHERE driver_name = '' OR driver_name IS NULL;
+    END IF;
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='drivers' AND column_name='phone')
+       AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='drivers' AND column_name='phone_number') THEN
+        UPDATE drivers SET phone_number = phone WHERE phone_number IS NULL;
     END IF;
 EXCEPTION WHEN undefined_table OR undefined_column THEN NULL;
 END $$;

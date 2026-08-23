@@ -117,7 +117,7 @@
   <div class="wrap">
     <h1>xiaoyu stream demo</h1>
     <p class="sub">
-      Open via <code>http://127.0.0.1:8082/</code> (not file://).
+      Embedded in CarpTMS (same origin, not file://).
       Use <strong>two Chrome windows</strong>: set Stream ID to
       <code>78044090363_ch1</code> in one and <code>78044090363_ch2</code> in the other, then Play.
     </p>
@@ -125,10 +125,10 @@
     <div class="grid">
       <div class="panel">
         <label>API base (login / stats / FLV)</label>
-        <input id="apiBase" value="http://127.0.0.1:8082" />
+        <input id="apiBase" value="" placeholder="auto: same origin (current page host)" />
 
         <label>WebSocket URL (default play)</label>
-        <input id="wsUrl" value="ws://127.0.0.1:8082/ws/video?stream_id=78044090363_ch1" />
+        <input id="wsUrl" value="" placeholder="auto: ws(s)://current-host/ws/video?stream_id=..." />
 
         <label>Stream ID</label>
         <input id="streamId" value="78044090363_ch1" />
@@ -173,6 +173,18 @@
     const canvas = $('canvas')
     const ctx = canvas.getContext('2d')
 
+    // [CarpTMS 集成] 同源动态地址：iframe 由 CarpTMS 前端同源加载时，
+    // location.origin 即后端地址（如 http://127.0.0.1:8082 或远程 8082），
+    // 替代原硬编码 http://127.0.0.1:8090（xiaoyu 独立 server 端口）。
+    const ORIGIN = location.origin
+    const WS_ORIGIN = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host
+    ;(function initDefaults() {
+      if (!$('apiBase').value.trim()) $('apiBase').value = ORIGIN
+      if (!$('wsUrl').value.trim()) {
+        $('wsUrl').value = WS_ORIGIN + '/ws/video?stream_id=' + encodeURIComponent($('streamId').value || '78044090363_ch1')
+      }
+    })()
+
     let flvPlayer = null
     let accessToken = ''
     let ws = null
@@ -185,7 +197,6 @@
     let framesIn = 0
     let framesOut = 0
     let decodeTs = 0
-    let metaTimestamp = 0
     let droppedFrames = 0
     let pendingPaint = null
     let metaCount = 0
@@ -193,6 +204,19 @@
     let lastFlvUrl = ''
     let fuA = { buf: null, active: false, hevc: false }
     let pendingPlayInfo = null
+    // [MSE 降级] 当 WebCodecs 不可用时使用
+    let useMse = false
+    let mseMediaSource = null
+    let mseSourceBuffer = null
+    let mseInitSegment = null
+    let mseNeedInit = true
+    let mseStarted = false
+    let mseBaseTimestamp = 0
+    // [MSE 状态锁定] SPS/PPS 确认一次后不再重新赋值，避免每次 IDR 都打印日志
+    let mseParamsLocked = false
+    // [fMP4 counters]
+    let _mfhdSeq = 1
+    let _mseDecodeTime = 0
 
     function log(msg, level = 'info') {
       const t = new Date().toLocaleTimeString()
@@ -233,7 +257,7 @@
     function setStreamIdEverywhere(sid) {
       $('streamId').value = sid
       try {
-        let raw = $('wsUrl').value.trim() || ('ws://127.0.0.1:8082/ws/video?stream_id=' + encodeURIComponent(sid))
+        let raw = $('wsUrl').value.trim() || (WS_ORIGIN + '/ws/video?stream_id=' + encodeURIComponent(sid))
         const u = new URL(raw.replace(/^ws/, 'http'))
         u.searchParams.set('stream_id', sid)
         $('wsUrl').value = u.toString().replace(/^http/, 'ws')
@@ -271,6 +295,20 @@
         try { if (decoder.state !== 'closed') decoder.close() } catch (_) {}
         decoder = null
       }
+      // [MSE 降级] 清理 MSE 状态
+      if (useMse && mseSourceBuffer) {
+        try { mseSourceBuffer.abort() } catch (_) {}
+        mseSourceBuffer = null
+      }
+      useMse = false
+      mseMediaSource = null
+      mseInitSegment = null
+      mseNeedInit = true
+      mseStarted = false
+      mseBaseTimestamp = 0
+      mseParamsLocked = false
+      _mfhdSeq = 1
+      _mseDecodeTime = 0
       sps = null
       pps = null
       vps = null
@@ -289,11 +327,23 @@
     }
 
     function isPlausibleSps(nal) {
-      return nal && nal.length >= 8 && nal.length <= 128 && (nal[0] & 0x1f) === 7
+      if (!nal || nal.length < 8 || nal.length > 128) return false
+      // 精确匹配 SPS NAL 头: 0x67 (forbidden=0, nal_ref_idc=3, type=7)
+      // 这排除了 P 帧数据中偶然出现的 (byte & 0x1f)===7 伪匹配
+      if (nal[0] !== 0x67) return false
+      // 额外验证: SPS 第 2 字节应为 profile_idc (常见: 66=Baseline, 77=Main, 100=High)
+      const profile = nal[1]
+      if (profile !== 66 && profile !== 77 && profile !== 100 && profile !== 110 && profile !== 122 && profile !== 244) return false
+      // 第 3 字节为 constraint flags, 应是合理的范围
+      if (nal[2] > 0xff) return false
+      return true
     }
 
     function isPlausiblePps(nal) {
-      return nal && nal.length >= 2 && nal.length <= 64 && (nal[0] & 0x1f) === 8
+      if (!nal || nal.length < 2 || nal.length > 64) return false
+      // 精确匹配 PPS NAL 头: 0x68 (forbidden=0, nal_ref_idc=3, type=8)
+      if (nal[0] !== 0x68) return false
+      return true
     }
 
     function stopFlv() {
@@ -467,10 +517,13 @@
     }
 
     function ensureDecoder() {
-      if (decoder && decoder.state !== 'closed') return
+      // [MSE 降级] 如果 WebCodecs 不可用，使用 MSE
       if (typeof VideoDecoder === 'undefined') {
-        throw new Error('WebCodecs VideoDecoder not supported — use Login+FLV or Chrome/Edge')
+        log('WebCodecs not available (non-secure context), using MSE fallback', 'warn')
+        initMse()
+        return
       }
+      if (decoder && decoder.state !== 'closed') return
       decoder = new VideoDecoder({
         output: (frame) => {
           framesOut++
@@ -489,6 +542,426 @@
         },
       })
       configured = false
+    }
+
+    // ============================================================================
+    // [MSE 降级方案] 当 WebCodecs 不可用时使用 MSE + video 元素播放
+    // ============================================================================
+    
+    function initMse() {
+      const video = $('video')
+      if (!window.MediaSource) {
+        log('MediaSource not supported either, cannot play', 'error')
+        setStatus('No decoder available (neither WebCodecs nor MSE)', 'bad')
+        return
+      }
+      
+      useMse = true
+      setMode('flv') // 使用 video 元素
+      log('Initializing MSE player...')
+      
+      mseMediaSource = new MediaSource()
+      video.src = URL.createObjectURL(mseMediaSource)
+      
+      mseMediaSource.addEventListener('sourceopen', () => {
+        log('MSE MediaSource opened, waiting for SPS/PPS and keyframe to build init segment')
+      })
+      
+      video.addEventListener('error', () => {
+        log('MSE video error: ' + (video.error ? video.error.code : 'unknown'), 'error')
+      })
+      
+      video.addEventListener('loadedmetadata', () => {
+        log('MSE video loaded: ' + video.videoWidth + 'x' + video.videoHeight)
+      })
+      
+      setStatus('MSE player initialized (WebCodecs unavailable)', 'info')
+    }
+    
+    function buildMseInitSegment() {
+      if (!sps || !pps || !mseMediaSource) return
+      if (!window.MediaSource) return
+      
+      try {
+        // 根据 SPS 的 profile_idc 动态选择 codec
+        const profile = sps[1]
+        const hex = (n) => n.toString(16).toUpperCase().padStart(2, '0')
+        let codec = 'avc1.' + hex(sps[1]) + hex(sps[2]) + hex(sps[3])
+        
+        const canPlay = MediaSource.isTypeSupported('video/mp4; codecs="' + codec + '"')
+        
+        if (!canPlay) {
+          const fallbacks = ['avc1.4D4029', 'avc1.640028', 'avc1.42001E', 'avc3.640028']
+          let ok = false
+          for (const fb of fallbacks) {
+            if (MediaSource.isTypeSupported('video/mp4; codecs="' + fb + '"')) {
+              codec = fb; ok = true; break
+            }
+          }
+          if (!ok) { log('MSE cannot play any H.264 codec', 'error'); return }
+        }
+        
+        log('MSE using codec: ' + codec + ' (profile=' + profile + ')')
+        mseSourceBuffer = mseMediaSource.addSourceBuffer('video/mp4; codecs="' + codec + '"')
+        mseSourceBuffer.mode = 'sequence'
+        
+        // 构建 fMP4 初始化段
+        mseInitSegment = buildFmp4InitSegment(sps, pps)
+        mseNeedInit = false
+        mseStarted = false
+        mseBaseTimestamp = 0
+        
+        log('MSE init segment built (' + mseInitSegment.byteLength + 'B), waiting for keyframe')
+      } catch (e) {
+        log('MSE init error: ' + e.message, 'error')
+      }
+    }
+    
+    // ===== fMP4 Helpers (from H264MsePlayer, verified correct) =====
+    function _boxify(type, children) {
+      let total = 0
+      for (const c of children) total += c.length
+      const result = new Uint8Array(8 + total)
+      const view = new DataView(result.buffer)
+      view.setUint32(0, 8 + total)
+      result.set(new TextEncoder().encode(type), 4)
+      let off = 8
+      for (const c of children) { result.set(c, off); off += c.length }
+      return result
+    }
+    function _fullBox(type, version, flags, body) {
+      const size = 12 + body.length
+      const box = new Uint8Array(size)
+      const view = new DataView(box.buffer)
+      view.setUint32(0, size)
+      box.set(new TextEncoder().encode(type), 4)
+      view.setUint8(8, version)
+      box[9] = (flags >> 16) & 0xff
+      box[10] = (flags >> 8) & 0xff
+      box[11] = flags & 0xff
+      box.set(body, 12)
+      return box
+    }
+    function _stripStartCode(nal) {
+      if (nal.length >= 4 && nal[0] === 0 && nal[1] === 0 && nal[2] === 0 && nal[3] === 1) return nal.slice(4)
+      if (nal.length >= 3 && nal[0] === 0 && nal[1] === 0 && nal[2] === 1) return nal.slice(3)
+      return nal
+    }
+    function _parseSpsResolution(spsBody) {
+      const DEFAULT_W = 1920, DEFAULT_H = 1080
+      if (spsBody.length < 6) return [DEFAULT_W, DEFAULT_H]
+      try {
+        let bitPos = 0
+        const readBits = (n) => {
+          let val = 0
+          for (let i = 0; i < n; i++) {
+            const bi = Math.floor(bitPos / 8), bii = 7 - (bitPos % 8)
+            if (bi >= spsBody.length) return 0
+            val = (val << 1) | ((spsBody[bi] >> bii) & 1)
+            bitPos++
+          }
+          return val
+        }
+        const readUEG = () => {
+          let leadZ = 0
+          while (readBits(1) === 0) leadZ++
+          return leadZ === 0 ? 0 : (1 << leadZ) - 1 + readBits(leadZ)
+        }
+        const profile = spsBody[1]
+        bitPos = 32 // skip profile(8) + constraint(8) + level(8)
+        readUEG() // seq_parameter_set_id
+        if ([100,110,122,244,44,83,86,118,128,138,139,134].indexOf(profile) >= 0) {
+          const chroma = readUEG()
+          if (chroma === 3) readBits(1)
+          readUEG(); readUEG(); readBits(1)
+          if ([100,110,122,244].indexOf(profile) >= 0) {
+            if (readBits(1) === 1) readUEG() // delta seq scaling list
+          }
+        }
+        readUEG() // log2_max_frame_num
+        const picOrderCntType = readUEG()
+        if (picOrderCntType === 0) readUEG()
+        readUEG(); readBits(1)
+        const width = (readUEG() + 1) * 16
+        const picHeight = readUEG() + 1
+        readBits(1) // frame_mbs_only
+        let height = picHeight * 16
+        if (readBits(1) === 0) height = height * 2 // mb_adaptive
+        readBits(1)
+        if (readBits(1) === 1) {
+          readUEG(); readUEG(); readUEG(); readUEG()
+        }
+        if (width > 0 && height > 0) return [width, height]
+      } catch (_) {}
+      return [DEFAULT_W, DEFAULT_H]
+    }
+    
+    function buildFmp4InitSegment(spsNal, ppsNal) {
+      const spsBody = _stripStartCode(spsNal)
+      const ppsBody = _stripStartCode(ppsNal)
+      
+      // avcC box
+      const recordLen = 11 + spsBody.length + ppsBody.length
+      const avcC = new Uint8Array(8 + recordLen)
+      const avcView = new DataView(avcC.buffer)
+      avcView.setUint32(0, 8 + recordLen)
+      avcC.set([0x61, 0x76, 0x63, 0x43], 4) // 'avcC'
+      avcC[8] = 1
+      avcC[9] = spsBody[1]
+      avcC[10] = spsBody[2]
+      avcC[11] = spsBody[3]
+      avcC[12] = 0xff
+      avcC[13] = 0xe1
+      avcView.setUint16(14, spsBody.length)
+      avcC.set(spsBody, 16)
+      const ppsOff = 16 + spsBody.length
+      avcC[ppsOff] = 1
+      avcView.setUint16(ppsOff + 1, ppsBody.length)
+      avcC.set(ppsBody, ppsOff + 3)
+      
+      // colr box
+      const colr = new Uint8Array(19)
+      {
+        const v = new DataView(colr.buffer)
+        v.setUint32(0, 19)
+        colr.set([0x63, 0x6f, 0x6c, 0x72], 4)
+        colr.set([0x6e, 0x63, 0x6c, 0x78], 8)
+        v.setUint16(12, 6); v.setUint16(14, 6); v.setUint16(16, 6); colr[18] = 0x80
+      }
+      
+      const [vidW, vidH] = _parseSpsResolution(spsBody)
+      
+      // avc1 box
+      const avc1Body = new Uint8Array(70 + colr.length + avcC.length)
+      {
+        const v = new DataView(avc1Body.buffer)
+        v.setUint16(6, 1)
+        v.setUint32(12, vidW * 65536)
+        v.setUint32(16, vidH * 65536)
+        v.setUint32(20, 0x00480000)
+        v.setUint32(24, 0x00480000)
+        v.setUint16(32, 1)
+        v.setUint16(66, 0x0018)
+        v.setInt16(68, -1)
+        avc1Body.set(colr, 70)
+        avc1Body.set(avcC, 70 + colr.length)
+      }
+      const avc1 = _boxify('avc1', [avc1Body])
+      
+      // ftyp box (24 bytes)
+      const ftyp = new Uint8Array(24)
+      {
+        const v = new DataView(ftyp.buffer)
+        v.setUint32(0, 24)
+        ftyp.set([0x66, 0x74, 0x79, 0x70], 4)
+        ftyp.set([0x69, 0x73, 0x6f, 0x6d], 8)
+        v.setUint32(12, 0x200)
+        ftyp.set([0x69, 0x73, 0x6f, 0x6d], 16)
+        ftyp.set([0x61, 0x76, 0x63, 0x31], 20)
+      }
+      
+      // mvhd (96 bytes)
+      const mvhdBody = new Uint8Array(96)
+      {
+        const v = new DataView(mvhdBody.buffer)
+        v.setUint32(8, 1000)
+        v.setUint32(16, 0x00010000)
+        v.setUint16(20, 0x0100)
+        v.setUint32(32, 0x00010000)
+        v.setUint32(48, 0x00010000)
+        v.setUint32(64, 0x40000000)
+        v.setUint32(92, 2)
+      }
+      const mvhd = _fullBox('mvhd', 0, 0, mvhdBody)
+      
+      // tkhd (80 bytes)
+      const tkhdBody = new Uint8Array(80)
+      {
+        const v = new DataView(tkhdBody.buffer)
+        v.setUint32(8, 1)
+        v.setUint32(36, 0x00010000)
+        v.setUint32(52, 0x00010000)
+        v.setUint32(68, 0x40000000)
+        v.setUint32(72, vidW * 65536)
+        v.setUint32(76, vidH * 65536)
+      }
+      const tkhd = _fullBox('tkhd', 0, 0x000007, tkhdBody)
+      
+      // mdhd
+      const mdhdBody = new Uint8Array(20)
+      {
+        const v = new DataView(mdhdBody.buffer)
+        v.setUint32(8, 90000)
+        v.setUint16(16, 0x55c4)
+      }
+      const mdhd = _fullBox('mdhd', 0, 0, mdhdBody)
+      
+      // hdlr
+      const hdlrBody = new Uint8Array(4 + 4 + 12 + 13)
+      {
+        hdlrBody.set([0x76, 0x69, 0x64, 0x65], 4)
+        hdlrBody.set(new TextEncoder().encode('VideoHandler'), 20)
+      }
+      const hdlr = _fullBox('hdlr', 0, 0, hdlrBody)
+      
+      // vmhd
+      const vmhd = _fullBox('vmhd', 0, 0x000001, new Uint8Array(8))
+      
+      // dinf > dref
+      const urlBox = new Uint8Array(12)
+      {
+        const v = new DataView(urlBox.buffer)
+        v.setUint32(0, 12)
+        urlBox.set([0x75, 0x72, 0x6c, 0x20], 4)
+        urlBox[11] = 1
+      }
+      const drefBody = new Uint8Array(4 + urlBox.length)
+      new DataView(drefBody.buffer).setUint32(0, 1)
+      drefBody.set(urlBox, 4)
+      const dinf = _boxify('dinf', [_fullBox('dref', 0, 0, drefBody)])
+      
+      // stbl
+      const stsdBody = new Uint8Array(4 + avc1.length)
+      new DataView(stsdBody.buffer).setUint32(0, 1)
+      stsdBody.set(avc1, 4)
+      const stsd = _fullBox('stsd', 0, 0, stsdBody)
+      const stts = _fullBox('stts', 0, 0, new Uint8Array(4))
+      const stsc = _fullBox('stsc', 0, 0, new Uint8Array(4))
+      const stszBody = new Uint8Array(8)
+      new DataView(stszBody.buffer).setUint32(4, 0)
+      const stsz = _fullBox('stsz', 0, 0, stszBody)
+      const stco = _fullBox('stco', 0, 0, new Uint8Array(4))
+      const stbl = _boxify('stbl', [stsd, stts, stsc, stsz, stco])
+      
+      const minf = _boxify('minf', [vmhd, dinf, stbl])
+      const mdia = _boxify('mdia', [mdhd, hdlr, minf])
+      const trak = _boxify('trak', [tkhd, mdia])
+      
+      // mvex > trex
+      const trexBody = new Uint8Array(24)
+      {
+        const v = new DataView(trexBody.buffer)
+        v.setUint32(0, 1)
+        v.setUint32(4, 1)
+        v.setUint32(8, 3000)
+        v.setUint32(12, 0)
+        v.setUint32(16, 0)
+      }
+      const mvex = _boxify('mvex', [_fullBox('trex', 0, 0, trexBody)])
+      const moov = _boxify('moov', [mvhd, trak, mvex])
+      
+      const init = new Uint8Array(ftyp.length + moov.length)
+      init.set(ftyp, 0)
+      init.set(moov, ftyp.length)
+      return init.buffer
+    }
+    
+    function mseAppendFrame(nal, isKey) {
+      if (!useMse || !mseMediaSource) return
+      if (mseNeedInit) {
+        if (sps && pps) {
+          buildMseInitSegment()
+        } else {
+          return
+        }
+      }
+      if (!mseSourceBuffer || !mseInitSegment) return
+      
+      try {
+        // SourceBuffer updater 串行化保护（避免 updating=true 时 append）
+        if (mseSourceBuffer.updating) return
+        
+        if (isKey && !mseStarted) {
+          mseSourceBuffer.appendBuffer(new Uint8Array(mseInitSegment))
+          mseStarted = true
+          log('MSE init segment appended (' + mseInitSegment.byteLength + 'B), starting frame delivery')
+        }
+        
+        if (!mseStarted) return
+        
+        const nalBody = _stripStartCode(nal)
+        const frameData = new Uint8Array(4 + nalBody.length)
+        new DataView(frameData.buffer).setUint32(0, nalBody.length)
+        frameData.set(nalBody, 4)
+        
+        const sampleFlags = isKey ? 0x01000000 : 0x00010000
+        const sampleDuration = 3000
+        const sampleSize = frameData.length
+        
+        const mfhdLen = 16, tfhdLen = 16, tfdtLen = 20, trunBodyLen = 20
+        const trunLen = 12 + trunBodyLen
+        const moofLen = 8 + mfhdLen + 8 + tfhdLen + 8 + tfdtLen + 8 + trunLen
+        const dataOffset = moofLen + 8
+        
+        const mfhdBody = new Uint8Array(4)
+        new DataView(mfhdBody.buffer).setUint32(0, _mfhdSeq++)
+        const mfhd = _fullBox('mfhd', 0, 0, mfhdBody)
+        
+        const tfhdBody = new Uint8Array(4)
+        new DataView(tfhdBody.buffer).setUint32(0, 1)
+        const tfhd = _fullBox('tfhd', 0, 0x020000, tfhdBody)
+        
+        const tfdtBody = new Uint8Array(8)
+        {
+          const v = new DataView(tfdtBody.buffer)
+          const t = _mseDecodeTime
+          v.setUint32(0, Math.floor(t / 0x100000000))
+          v.setUint32(4, t >>> 0)
+        }
+        const tfdt = _fullBox('tfdt', 1, 0, tfdtBody)
+        
+        const trunBody = new Uint8Array(trunBodyLen)
+        {
+          const v = new DataView(trunBody.buffer)
+          v.setUint32(0, 1)
+          v.setUint32(4, dataOffset)
+          v.setUint32(8, sampleFlags)
+          v.setUint32(12, sampleDuration)
+          v.setUint32(16, sampleSize)
+        }
+        const trun = _fullBox('trun', 0, 0x00000f, trunBody)
+        _mseDecodeTime += sampleDuration
+        
+        const traf = _boxify('traf', [tfhd, tfdt, trun])
+        const moof = _boxify('moof', [mfhd, traf])
+        
+        const mdatSize = 8 + frameData.length
+        const mdat = new Uint8Array(mdatSize)
+        const mview = new DataView(mdat.buffer)
+        mview.setUint32(0, mdatSize)
+        mdat.set([0x6d, 0x64, 0x61, 0x74], 4)
+        mdat.set(frameData, 8)
+        
+        const styp = new Uint8Array(24)
+        {
+          const sview = new DataView(styp.buffer)
+          sview.setUint32(0, 24)
+          styp.set([0x73, 0x74, 0x79, 0x70], 4)
+          styp.set([0x69, 0x73, 0x6f, 0x6d], 8)
+          sview.setUint32(12, 0x200)
+          styp.set([0x69, 0x73, 0x6f, 0x6d], 16)
+          styp.set([0x6d, 0x73, 0x64, 0x68], 20)
+        }
+        
+        const segment = new Uint8Array(styp.length + moof.length + mdat.length)
+        segment.set(styp, 0)
+        segment.set(moof, styp.length)
+        segment.set(mdat, styp.length + moof.length)
+        
+        if (!mseSourceBuffer.updating) {
+          mseSourceBuffer.appendBuffer(segment)
+          framesOut++
+          
+          if (framesOut === 1) {
+            log('MSE first frame decoded: ' + nalBody.length + 'B (' + (isKey ? 'IDR' : 'P') + ')')
+          }
+          if (framesOut === 1 || framesOut % 60 === 0) {
+            setStatus(`MSE playing · bin=${binaryCount} dec=${framesOut}`, 'ok')
+          }
+        }
+      } catch (e) {
+        log('MSE append error: ' + e.message, 'error')
+      }
     }
 
     let paintScheduled = false
@@ -516,8 +989,7 @@
 
     let streamCodec = 'auto' // auto | h264 | h265
     let vps = null
-    // [刀3修复后调整] 服务端已清洗双重 start code，800B 会误杀真实小 IDR slice
-    const MIN_IDR_BYTES = 80
+    const MIN_IDR_BYTES = 800
     const MIN_P_BYTES = 48
 
     function h265NalType(nal) {
@@ -599,7 +1071,11 @@
 
     function configureIfReady() {
       if (configured) return false
+      // [MSE 降级] 如果 WebCodecs 不可用，ensureDecoder 会初始化 MSE
+      if (useMse) return false
       ensureDecoder()
+      // 如果 ensureDecoder 因 WebCodecs 不可用而初始化了 MSE，这里再次检查
+      if (useMse || !decoder) return false
       try {
         if (streamCodec === 'h265') {
           if (!vps || !sps || !pps) return false
@@ -636,14 +1112,14 @@
       if (isKey && largest < MIN_IDR_BYTES) return
       if (!isKey && largest < MIN_P_BYTES) return
 
-      // [fix] 放宽丢帧阈值：原 >2 过于激进，丢弃 P帧会断裂参考链 → EncodingError 级联花屏
-      // 仅在队列严重积压(>8)时丢 delta帧，且不设 needKey 以保持参考链连续性
-      if (decoder.decodeQueueSize > 8 && !isKey) {
+      // Low-latency: if decoder is behind, drop delta frames
+      if (decoder.decodeQueueSize > 2 && !isKey) {
         droppedFrames++
         return
       }
-      if (decoder.decodeQueueSize > 20) {
+      if (decoder.decodeQueueSize > 8) {
         droppedFrames++
+        needKey = true
         return
       }
 
@@ -658,12 +1134,7 @@
         o += lp.length
       }
       try {
-        // [fix] 使用服务端真实 timestamp；回绕/重置时单调递增，避免解码器 PTS 回退异常
-        if (metaTimestamp > 0 && metaTimestamp > decodeTs) {
-          decodeTs = metaTimestamp
-        } else {
-          decodeTs += 40000
-        }
+        decodeTs += 40000 // ~25fps in microseconds
         decoder.decode(new EncodedVideoChunk({
           type: isKey ? 'key' : 'delta',
           timestamp: decodeTs,
@@ -676,6 +1147,8 @@
     }
 
     function processExpandedNal(nal) {
+      // [MSE 降级] 如果正在使用 MSE，跳过 WebCodecs 路径
+      if (useMse) return
       detectCodecFromNal(nal)
       if (streamCodec === 'h265') {
         processH265Nal(nal)
@@ -825,7 +1298,38 @@
           .join(', ')
         log('NAL types in binary #' + binaryCount + ': ' + (desc || '(FU pending)'))
       }
-      for (const nal of expanded) processExpandedNal(nal)
+      // [MSE 降级] 根据当前模式选择处理路径
+      if (useMse) {
+        // MSE 路径：缓存 SPS/PPS，调用 mseAppendFrame 喂入数据
+        for (const nal of expanded) {
+          const t = nalType(nal)
+          if (t === 7) {
+            if (mseParamsLocked) continue
+            if (!isPlausibleSps(nal)) continue
+            sps = new Uint8Array(nal)
+            log('Got H264 SPS ' + nal.length + 'B (MSE)')
+            continue
+          }
+          if (t === 8) {
+            if (mseParamsLocked) continue
+            if (!isPlausiblePps(nal)) continue
+            pps = new Uint8Array(nal)
+            if (sps && pps) mseParamsLocked = true
+            log('Got H264 PPS ' + nal.length + 'B (MSE)' + (mseParamsLocked ? ' → params locked' : ''))
+            continue
+          }
+          if (t === 6 || t === 9) continue
+          const isKey = t === 5
+          if (t !== 5 && t !== 1) continue
+          if (isKey && nal.length < MIN_IDR_BYTES) continue
+          if (!isKey && nal.length < MIN_P_BYTES) continue
+          // 使用 MSE 路径喂入数据
+          mseAppendFrame(nal, isKey)
+        }
+      } else {
+        // WebCodecs 路径
+        for (const nal of expanded) processExpandedNal(nal)
+      }
     }
 
     function maybeFallbackFlv(gen) {
@@ -1151,7 +1655,7 @@
     $('btnStats').addEventListener('click', checkStats)
     $('btnStop').addEventListener('click', stopAll)
 
-    log('Open TWO Chrome windows on http://127.0.0.1:8082/')
+    log('Open TWO Chrome windows on ' + ORIGIN + ' (CarpTMS)')
     log('Window A: Stream ID = 78044090363_ch1 → Play')
     log('Window B: Stream ID = 78044090363_ch2 → Play')
   </script>

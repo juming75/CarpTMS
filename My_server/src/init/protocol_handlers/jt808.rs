@@ -87,7 +87,15 @@ impl ConnectionCtx {
 /// Phase4-B2: 返回 `Arc<Jt808SessionManager>` 供 ServiceContainer 使用
 /// Phase6-B1: `cmd_queue` 由启动流程显式创建并注入（无全局单例）
 pub(crate) fn start_jt808_gateway(cmd_queue: Arc<Jt808CommandQueue>) -> Arc<Jt808SessionManager> {
-    info!("[UnifiedGW] Starting JT808 GPS gateway on 0.0.0.0:8988 (v2.0 unified architecture)...");
+    // [本地测试] 端口支持环境变量 JT808_PORT（默认 8988），与 UnifiedGatewayConfig::default 保持一致
+    let jt808_port: u16 = std::env::var("JT808_PORT")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(8988);
+    info!(
+        "[UnifiedGW] Starting JT808 GPS gateway on 0.0.0.0:{} (v2.0 unified architecture)...",
+        jt808_port
+    );
 
     // 0. 启动指令超时重试引擎后台轮询 + 注册重发回调
     let retry_engine = CommandRetryEngine::global();
@@ -149,9 +157,10 @@ pub(crate) fn start_jt808_gateway(cmd_queue: Arc<Jt808CommandQueue>) -> Arc<Jt80
             }
         };
 
-        crate::routes::port_status::mark_port_bound(8988);
+        crate::routes::port_status::mark_port_bound(jt808_port);
         info!(
-            "[UnifiedGW] JT808 GPS gateway fully initialized on 0.0.0.0:8988 (zero-copy + metrics)"
+            "[UnifiedGW] JT808 GPS gateway fully initialized on 0.0.0.0:{} (zero-copy + metrics)",
+            jt808_port
         );
 
         // 每连接上下文（key = SocketAddr）
@@ -162,7 +171,7 @@ pub(crate) fn start_jt808_gateway(cmd_queue: Arc<Jt808CommandQueue>) -> Arc<Jt80
             tokio::select! {
                 // ── TCP 帧（已通过 Jt808Codec 解码的完整帧）──
                 Some(tcp_event) = tcp_rx.recv() => {
-                    crate::routes::port_status::record_packet_rx(8988);
+                    crate::routes::port_status::record_packet_rx(jt808_port);
                     process_tcp_frame_event(
                         tcp_event, &sm_addr, &connections, &gw_cmd_queue,
                     ).await;
@@ -390,7 +399,9 @@ async fn process_tcp_frame_event(
             .await
         {
             Ok(()) => {
-                info!("[JT1078-TCP] {} handle_jt1078_frame OK", addr);
+                // ★ [阶段一日志纪律] info → trace：每包 1 条的 OK 确认属于常规成功流，
+                // 对齐 video 层的 120 帧 summary 纪律，避免入口层 info 风暴（单包 2 INFO 的 1/2）。
+                trace!("[JT1078-TCP] {} handle_jt1078_frame OK", addr);
 
                 // [IoT-CQRS] 发布视频帧事件
                 let jt1078_channel = if frame.len() > 5 { frame[5] } else { 0 };
@@ -549,21 +560,34 @@ async fn process_udp_datagram_event(event: UdpDatagramEvent, cmd_queue: &Jt808Co
     let data = &event.data;
     let addr = event.src_addr;
 
-    debug!(
-        "[UnifiedGW-UDP] Received {} bytes from {}",
+    // [诊断日志] UDP 数据报接收 — info 级别确保生产环境可见
+    info!(
+        "[UnifiedGW-UDP] Received {} bytes from {} (first4: {:02X}{:02X}{:02X}{:02X})",
         data.len(),
-        addr
+        addr,
+        if data.len() > 0 { data[0] } else { 0 },
+        if data.len() > 1 { data[1] } else { 0 },
+        if data.len() > 2 { data[2] } else { 0 },
+        if data.len() > 3 { data[3] } else { 0 },
     );
 
     if is_jt1078_frame(data) {
+        info!("[UnifiedGW-UDP] {} → JT1078 frame detected, routing to video pipeline", addr);
         process_jt1078_udp_frame(data, addr).await;
     } else if is_jt808_frame(data) {
+        info!("[UnifiedGW-UDP] {} → JT808 frame detected, routing to GPS pipeline", addr);
         process_jt808_udp_frame(data, addr, cmd_queue).await;
     } else {
+        // [诊断日志] 未识别帧 — 记录源IP和帧头，便于排查终端推流异常
         if data.len() >= 4 {
             warn!(
-                "[UnifiedGW-UDP] Invalid frame: 0x{:02X}{:02X}{:02X}{:02X}",
-                data[0], data[1], data[2], data[3]
+                "[UnifiedGW-UDP] {} Unknown frame format (NOT JT1078/JT808): 0x{:02X}{:02X}{:02X}{:02X} len={}",
+                addr, data[0], data[1], data[2], data[3], data.len()
+            );
+        } else {
+            warn!(
+                "[UnifiedGW-UDP] {} Frame too short ({} bytes, need >=4 for protocol detection)",
+                addr, data.len()
             );
         }
     }
@@ -1523,6 +1547,13 @@ pub(crate) async fn handle_jt808_frame_v2(
                                     version: *term_version,
                                 });
                             }
+                            
+                            // [P0新增] 鉴权成功后异步查询视频通道数
+                            // 下发 0x9205 查询资源列表指令，获取终端实际支持的通道数
+                            let phone_for_query = normalized_phone.clone();
+                            tokio::spawn(async move {
+                                crate::video::jt1078::commands::query_resources_online(&phone_for_query).await;
+                            });
                         },
                         crate::protocols::jt808::version::AuthResult::Failed {
                             received,
@@ -2167,6 +2198,143 @@ pub(crate) async fn handle_jt808_frame_v2(
                         "timestamp": chrono::Utc::now().to_rfc3339(),
                     });
                     broadcast_to_ws("jt808_deregister", &normalized_phone, ws_payload).await;
+                    let ack_body =
+                        Jt808CommandBuilder::build_terminal_ack(frame.flow_no, frame.msg_id, 0);
+                    encode_jt808_frame(&proto_phone, flow_no, 0x8001, &ack_body, frame.version)
+                },
+                // === [JT1078] 0x1205 查询资源列表应答 ===
+                // JT/T 1078-2016 §5.6.3: 终端回复资源列表，解析通道数并写入数据库
+                0x1205 => {
+                    info!(
+                        "[JT1078] {} 0x1205 查询资源列表应答: phone={} body_len={}",
+                        addr, frame.phone, frame.body.len()
+                    );
+
+                    // 0x1205 应答体结构:
+                    // 应答标志(1) + 资源总数(2) + 资源项列表
+                    // 每个资源项: 通道ID(1) + 资源类型(1) + 码流类型(1) + 存储器类型(1) + 文件大小(4) + 开始时间(6) + 结束时间(6) = 14字节
+                    if frame.body.len() >= 3 {
+                        let result_flag = frame.body[0];
+                        let total_resources = u16::from_be_bytes([frame.body[1], frame.body[2]]);
+
+                        info!(
+                            "[JT1078] {} 0x1205 应答标志={} 资源总数={}",
+                            addr, result_flag, total_resources
+                        );
+
+                        if result_flag == 0 && total_resources > 0 {
+                            // 解析资源项，提取唯一通道号
+                            let mut channels: std::collections::HashSet<u8> = std::collections::HashSet::new();
+                            let mut offset = 3usize;
+                            const ITEM_SIZE: usize = 14; // 每个资源项14字节
+
+                            while offset + ITEM_SIZE <= frame.body.len() {
+                                let channel_id = frame.body[offset];
+                                channels.insert(channel_id);
+                                offset += ITEM_SIZE;
+                            }
+
+                            let channel_count = channels.len() as i32;
+                            let channel_list: Vec<String> = channels.iter().map(|c| c.to_string()).collect();
+                            let enabled_channels = channel_list.join(",");
+
+                            info!(
+                                "[JT1078] {} 0x1205 解析到 {} 个通道: {:?}",
+                                addr, channel_count, channels
+                            );
+
+                            // 写入数据库: vehicles.video_channel_count + vehicles.enabled_channels
+                            let phone_for_db = normalized_phone.clone();
+                            tokio::spawn(async move {
+                                use crate::database::read_write_pool::get_read_write_pool;
+                                let pool = get_read_write_pool().write_pool();
+                                match sqlx::query(
+                                    r#"UPDATE vehicles SET
+                                       video_channel_count = $1,
+                                       enabled_channels = $2,
+                                       update_time = NOW()
+                                       WHERE terminal_no = $3
+                                       OR terminal_no_stripped = $3"#,
+                                )
+                                .bind(channel_count)
+                                .bind(&enabled_channels)
+                                .bind(&phone_for_db)
+                                .execute(pool)
+                                .await
+                                {
+                                    Ok(rows) => {
+                                        if rows.rows_affected() > 0 {
+                                            info!(
+                                                "[JT1078] 终端 {} 通道数已写入数据库: count={}, channels={}",
+                                                phone_for_db, channel_count, enabled_channels
+                                            );
+                                        } else {
+                                            // 尝试通过 vehicle_terminals 表查找
+                                            match sqlx::query(
+                                                r#"UPDATE vehicles SET
+                                                   video_channel_count = $1,
+                                                   enabled_channels = $2,
+                                                   update_time = NOW()
+                                                   WHERE vehicle_id IN (
+                                                       SELECT vehicle_id FROM vehicle_terminals
+                                                       WHERE terminal_no = $3 OR terminal_no_stripped = $3
+                                                   )"#,
+                                            )
+                                            .bind(channel_count)
+                                            .bind(&enabled_channels)
+                                            .bind(&phone_for_db)
+                                            .execute(pool)
+                                            .await
+                                            {
+                                                Ok(rows2) => {
+                                                    info!(
+                                                        "[JT1078] 终端 {} 通道数已写入数据库(通过vehicle_terminals): count={}, affected={}",
+                                                        phone_for_db, channel_count, rows2.rows_affected()
+                                                    );
+                                                },
+                                                Err(e) => {
+                                                    warn!(
+                                                        "[JT1078] 终端 {} 通道数写入数据库失败(通过vehicle_terminals): {}",
+                                                        phone_for_db, e
+                                                    );
+                                                },
+                                            }
+                                        }
+                                    },
+                                    Err(e) => {
+                                        warn!(
+                                            "[JT1078] 终端 {} 通道数写入数据库失败: {}",
+                                            phone_for_db, e
+                                        );
+                                    },
+                                }
+                            });
+                        } else if result_flag != 0 {
+                            warn!(
+                                "[JT1078] {} 0x1205 查询资源列表失败: result_flag={}",
+                                addr, result_flag
+                            );
+                        } else {
+                            info!("[JT1078] {} 0x1205 资源总数为0，终端可能无录像资源", addr);
+                        }
+                    } else {
+                        warn!(
+                            "[JT1078] {} 0x1205 应答体过短: {}B",
+                            addr,
+                            frame.body.len()
+                        );
+                    }
+
+                    // 推送 WebSocket 通知
+                    let ws_payload = serde_json::json!({
+                        "terminal_no": normalized_phone,
+                        "msg_id": "0x1205",
+                        "msg_name": "查询资源列表应答",
+                        "body_len": frame.body.len(),
+                        "timestamp": chrono::Utc::now().to_rfc3339(),
+                    });
+                    broadcast_to_ws("jt1078_resource_list", &normalized_phone, ws_payload).await;
+
                     let ack_body =
                         Jt808CommandBuilder::build_terminal_ack(frame.flow_no, frame.msg_id, 0);
                     encode_jt808_frame(&proto_phone, flow_no, 0x8001, &ack_body, frame.version)

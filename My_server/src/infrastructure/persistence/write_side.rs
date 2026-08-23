@@ -7,8 +7,10 @@
 //! 同时监控 channel 填充率实现队列深度感知。
 
 use std::collections::{HashMap, HashSet};
+use std::panic::AssertUnwindSafe;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use futures::FutureExt;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, error, info, warn};
@@ -263,7 +265,25 @@ impl WriteSide {
             controller,
             sender: tx.clone(),
         };
-        let handle = tokio::spawn(writer.run());
+        let handle = tokio::spawn(async move {
+            // [可靠性] 把整个 Worker run() 包进 AssertUnwindSafe + catch_unwind，
+            // 同步与异步 panic 都会在此捕获，绝不冒泡到 Tokio runtime 导致进程崩溃。
+            let fut = async move { writer.run().await };
+            match std::panic::AssertUnwindSafe(fut).catch_unwind().await {
+                Ok(()) => info!("[WriteSide] Worker exited cleanly"),
+                Err(payload) => {
+                    let msg = payload
+                        .downcast_ref::<&'static str>()
+                        .copied()
+                        .or_else(|| payload.downcast_ref::<String>().map(|s| s.as_str()))
+                        .unwrap_or("<non-string panic payload>");
+                    error!(
+                        "[WriteSide] ⚠️ Worker panicked (caught, process OK): {}",
+                        msg
+                    );
+                },
+            }
+        });
         (Self { sender: tx, cancel }, handle)
     }
 
@@ -813,118 +833,146 @@ impl WriteSideWorker {
             .await
             .map_err(|e| DomainError::Database(e.to_string()))?;
 
-        // ── Phase 8: GPS 历史写入 (事务外, best-effort, 使用单车单日表) ──
-        for r in &resolved_locs {
-            crate::gps_history::write_gps_record(
-                &self.pool,
-                &crate::gps_history::GpsRecord {
-                    vehicle_id: r.vehicle_id,
-                    phone: r.phone.clone(),
-                    latitude: r.location.latitude,
-                    longitude: r.location.longitude,
-                    speed: r.location.speed,
-                    direction: r.location.direction,
-                    altitude: r.location.altitude,
-                    alarm_flag: r.location.alarm_flag,
-                    status: r.location.status,
-                    timestamp: r.location.timestamp,
-                },
-            )
-            .await;
-        }
+        // ════════════════════════════════════════════════════════════════
+        // [可靠性] 事务之后的 best-effort 阶段（GPS 历史 / 路径偏离 / 报警 /
+        //         领域事件发布 / 缓存失效）整体包进 catch_unwind：
+        //   → 任何 panic 或 DB driver 异常，仅记录 WARN / ERROR，
+        //     绝不影响主事务的 Ok(()) 结果，绝不 crash 进程。
+        // ════════════════════════════════════════════════════════════════
+        let pool = self.pool.clone();
+        let event_bus = self.event_bus.clone();
+        let resolved_locs = resolved_locs;
+        let deviation_checks = deviation_checks;
+        let alarm_flags = alarm_flags;
+        let unmatched_devices = unmatched_devices;
+        let status_updates = status_updates;
 
-        // ── Phase 9: 路径偏离检测 ──
-        let mut deviation_events: Vec<IotDomainEvent> = Vec::new();
-        for dc in &deviation_checks {
-            if let crate::services::route_deviation::DeviationResult::Deviated {
-                distance_meters,
-                threshold,
-                ..
-            } = crate::services::route_deviation::check_route_deviation(
-                &self.pool,
-                dc.vehicle_id,
-                dc.lat,
-                dc.lng,
-            )
-            .await
-            {
-                if let Err(e) = crate::services::route_deviation::persist_deviation_alarm(
-                    &self.pool,
-                    dc.vehicle_id,
+        let best_effort = async move {
+            // ── Phase 8: GPS 历史写入 (事务外, best-effort, 使用单车单日表) ──
+            for r in &resolved_locs {
+                crate::gps_history::write_gps_record(
+                    &pool,
+                    &crate::gps_history::GpsRecord {
+                        vehicle_id: r.vehicle_id,
+                        phone: r.phone.clone(),
+                        latitude: r.location.latitude,
+                        longitude: r.location.longitude,
+                        speed: r.location.speed,
+                        direction: r.location.direction,
+                        altitude: r.location.altitude,
+                        alarm_flag: r.location.alarm_flag,
+                        status: r.location.status,
+                        timestamp: r.location.timestamp,
+                    },
+                )
+                .await;
+            }
+
+            // ── Phase 9: 路径偏离检测 ──
+            let mut deviation_events: Vec<IotDomainEvent> = Vec::new();
+            for dc in &deviation_checks {
+                if let crate::services::route_deviation::DeviationResult::Deviated {
                     distance_meters,
                     threshold,
+                    ..
+                } = crate::services::route_deviation::check_route_deviation(
+                    &pool,
+                    dc.vehicle_id,
                     dc.lat,
                     dc.lng,
                 )
                 .await
                 {
-                    warn!(
-                        "[WriteSide] Failed to persist deviation alarm for vehicle {}: {}",
-                        dc.vehicle_id, e
-                    );
-                }
-                deviation_events.push(IotDomainEvent::RouteDeviated {
-                    phone: dc.phone.clone(),
-                    vehicle_id: dc.vehicle_id,
-                    distance_meters,
-                    threshold_meters: threshold,
-                });
-            }
-        }
-
-        // ── Phase 10: 报警标志持久化 ──
-        let mut alarm_events: Vec<IotDomainEvent> = Vec::new();
-        for af in &alarm_flags {
-            if let Err(e) = sqlx::query(
-                "INSERT INTO alarm_logs (phone, event_type, alarm_flag, latitude, longitude) VALUES ($1, $2, $3, $4, $5)"
-            )
-                .bind(&af.phone)
-                .bind("alarm_triggered")
-                .bind(af.alarm_flag as i64)
-                .bind(af.location.latitude)
-                .bind(af.location.longitude)
-                .execute(&self.pool).await {
-                warn!("[WriteSide] Failed to persist alarm flag: {}", e);
-            }
-            alarm_events.push(IotDomainEvent::AlarmTriggered {
-                phone: af.phone.clone(),
-                alarm_flag: af.alarm_flag,
-                location: af.location.clone(),
-            });
-        }
-
-        // ── 发布领域事件 (事务提交后) ──
-        if let Some(ref bus) = self.event_bus {
-            for (phone, _lat, _lng) in &unmatched_devices {
-                if let Ok(addr) = "0.0.0.0:0".parse() {
-                    bus.publish(IotDomainEvent::UnmatchedDevice {
-                        phone: phone.clone(),
-                        addr,
+                    if let Err(e) = crate::services::route_deviation::persist_deviation_alarm(
+                        &pool,
+                        dc.vehicle_id,
+                        distance_meters,
+                        threshold,
+                        dc.lat,
+                        dc.lng,
+                    )
+                    .await
+                    {
+                        warn!(
+                            "[WriteSide] Failed to persist deviation alarm for vehicle {}: {}",
+                            dc.vehicle_id, e
+                        );
+                    }
+                    deviation_events.push(IotDomainEvent::RouteDeviated {
+                        phone: dc.phone.clone(),
+                        vehicle_id: dc.vehicle_id,
+                        distance_meters,
+                        threshold_meters: threshold,
                     });
                 }
             }
-            for event in deviation_events {
-                bus.publish(event);
-            }
-            for event in alarm_events {
-                bus.publish(event);
-            }
-        }
 
-        // [Phase3-A5] 异步缓存失效 (不阻塞) — 扩展覆盖所有读缓存
-        if !resolved_locs.is_empty() || !status_updates.is_empty() {
-            // 车辆列表缓存
-            let _ = crate::redis::del_cache_pattern("vehicles:list:*").await;
-            // Dashboard 统计缓存 (TTL=10s，主动失效保证一致性)
-            let _ = crate::redis::del_cache_pattern("dashboard:stats").await;
-            // 统计查询缓存 (TTL=60s)
-            let _ = crate::redis::del_cache_pattern("stats:*").await;
-
-            // GPS 数据缓存 — 仅失效受影响的车辆
-            for loc in &resolved_locs {
-                let key = format!("vehicle:gps_data:{}", loc.vehicle_id);
-                let _ = crate::redis::del_cache(&key).await;
+            // ── Phase 10: 报警标志持久化 ──
+            let mut alarm_events: Vec<IotDomainEvent> = Vec::new();
+            for af in &alarm_flags {
+                if let Err(e) = sqlx::query(
+                    "INSERT INTO alarm_logs (phone, event_type, alarm_flag, latitude, longitude) VALUES ($1, $2, $3, $4, $5)"
+                )
+                    .bind(&af.phone)
+                    .bind("alarm_triggered")
+                    .bind(af.alarm_flag as i64)
+                    .bind(af.location.latitude)
+                    .bind(af.location.longitude)
+                    .execute(&pool).await {
+                    warn!("[WriteSide] Failed to persist alarm flag: {}", e);
+                }
+                alarm_events.push(IotDomainEvent::AlarmTriggered {
+                    phone: af.phone.clone(),
+                    alarm_flag: af.alarm_flag,
+                    location: af.location.clone(),
+                });
             }
+
+            // ── 发布领域事件 (事务提交后) ──
+            if let Some(ref bus) = event_bus {
+                for (phone, _lat, _lng) in &unmatched_devices {
+                    if let Ok(addr) = "0.0.0.0:0".parse() {
+                        bus.publish(IotDomainEvent::UnmatchedDevice {
+                            phone: phone.clone(),
+                            addr,
+                        });
+                    }
+                }
+                for event in deviation_events {
+                    bus.publish(event);
+                }
+                for event in alarm_events {
+                    bus.publish(event);
+                }
+            }
+
+            // [Phase3-A5] 异步缓存失效 (不阻塞) — 扩展覆盖所有读缓存
+            if !resolved_locs.is_empty() || !status_updates.is_empty() {
+                // 车辆列表缓存
+                let _ = crate::redis::del_cache_pattern("vehicles:list:*").await;
+                // Dashboard 统计缓存 (TTL=10s，主动失效保证一致性)
+                let _ = crate::redis::del_cache_pattern("dashboard:stats").await;
+                // 统计查询缓存 (TTL=60s)
+                let _ = crate::redis::del_cache_pattern("stats:*").await;
+
+                // GPS 数据缓存 — 仅失效受影响的车辆
+                for loc in &resolved_locs {
+                    let key = format!("vehicle:gps_data:{}", loc.vehicle_id);
+                    let _ = crate::redis::del_cache(&key).await;
+                }
+            }
+        };
+
+        if let Err(payload) = AssertUnwindSafe(best_effort).catch_unwind().await {
+            let msg = payload
+                .downcast_ref::<&'static str>()
+                .copied()
+                .or_else(|| payload.downcast_ref::<String>().map(|s| s.as_str()))
+                .unwrap_or("<non-string panic payload>");
+            error!(
+                "[WriteSide] ⚠️ Post-commit best-effort panicked (transaction OK, skipped): {}",
+                msg
+            );
         }
 
         Ok(())

@@ -1,6 +1,7 @@
 //! media_hub unit tests (split from media_hub.rs - Phase 6)
 
 use super::*;
+use crate::video::h264_nalu::FuAReassembler;
 
 #[tokio::test]
 async fn test_media_hub_basic_operations() {
@@ -21,7 +22,7 @@ async fn test_media_hub_basic_operations() {
     assert!(hub.stream_exists(&stream_id).await);
 
     // 测试subscribe
-    let (mut rx, gop) = hub.subscribe(&stream_id).await.unwrap();
+    let (mut rx, gop, _sub_meta) = hub.subscribe(&stream_id).await.unwrap();
     assert!(gop.is_some()); // 应该有GOP缓存
 
     // 测试receive：broadcast 订阅者只能收到订阅之后的包，需再发一包
@@ -68,7 +69,7 @@ async fn test_gop_cache_fast_start() {
     }
 
     // 新订阅者应该能获取到最近的GOP
-    let (_rx, gop) = hub.subscribe(&stream_id).await.unwrap();
+    let (_rx, gop, _) = hub.subscribe(&stream_id).await.unwrap();
     assert!(gop.is_some());
     let gop_frames = gop.unwrap();
     assert!(!gop_frames.is_empty()); // 至少包含最近的I帧及后续帧
@@ -96,9 +97,9 @@ async fn test_multi_subscriber_broadcast() {
     hub.handle_packet(seed).await.unwrap();
 
     // 创建多个订阅者
-    let (mut rx1, _) = hub.subscribe(&stream_id).await.unwrap();
-    let (mut rx2, _) = hub.subscribe(&stream_id).await.unwrap();
-    let (mut rx3, _) = hub.subscribe(&stream_id).await.unwrap();
+    let (mut rx1, _, _) = hub.subscribe(&stream_id).await.unwrap();
+    let (mut rx2, _, _) = hub.subscribe(&stream_id).await.unwrap();
+    let (mut rx3, _, _) = hub.subscribe(&stream_id).await.unwrap();
 
     // 发送一个包（订阅后发送才能被接收）
     let packet = AvPacket::new(
@@ -182,4 +183,59 @@ async fn test_av_packet_from_jt1078_compatibility() {
     assert_eq!(packet.pts, 90000);
 
     println!("✅ JT1078 compatibility test passed");
+}
+
+// ========== [xiaoyu移植 v1.1] 服务端 FU-A 跨帧重组测试 ==========
+
+#[test]
+fn test_fu_a_reassembly_cross_frame() {
+    // 模拟一个完整 IDR NAL: [0x65][100B payload]
+    let mut original: Vec<u8> = vec![0x65u8];
+    original.extend_from_slice(&vec![0xAAu8; 100]);
+
+    // 按 RFC 6184 切成 3 片 FU-A（裸 NAL，无起始码）:
+    // 片1: [FU indicator 0x7C][FU header 0x85 (S=1,E=0,type=5)][payload 40B]
+    // 片2: [0x7C][0x05 (S=0,E=0,type=5)][payload 40B]
+    // 片3: [0x7C][0x45 (S=0,E=1,type=5)][payload 20B]
+    let payload = &original[1..];
+    let mut f1 = vec![0x7Cu8, 0x85u8];
+    f1.extend_from_slice(&payload[0..40]);
+    let mut f2 = vec![0x7Cu8, 0x05u8];
+    f2.extend_from_slice(&payload[40..80]);
+    let mut f3 = vec![0x7Cu8, 0x45u8];
+    f3.extend_from_slice(&payload[80..100]);
+
+    // 跨 3 个"JT1078包"逐帧喂入（每个包内只有一片）
+    let mut fu = FuAReassembler::new();
+    assert!(reassemble_fu_a_fragments(vec![f1.clone()], &mut fu).is_empty(), "未完成的分片不得外泄");
+    assert!(reassemble_fu_a_fragments(vec![f2.clone()], &mut fu).is_empty(), "未完成的分片不得外泄");
+    let out3 = reassemble_fu_a_fragments(vec![f3.clone()], &mut fu);
+    assert_eq!(out3.len(), 1, "尾片到达应输出完整 NAL");
+    assert_eq!(out3[0], original, "重组结果必须与原始 NAL 逐字节一致");
+
+    // 非分片 NAL 原样透传 + 混合场景（普通P帧 + FU-A分片）
+    let mut fu2 = FuAReassembler::new();
+    let p_nal = vec![0x41u8; 30]; // type=1 普通 P 帧
+    let out = reassemble_fu_a_fragments(vec![p_nal.clone(), f1], &mut fu2);
+    assert_eq!(out.len(), 1);
+    assert_eq!(out[0], p_nal, "非分片 NAL 必须原样通过");
+
+    // 跨包完整链路：SPS(完整) + FU-A 分片 IDR 拆两包
+    let mut fu3 = FuAReassembler::new();
+    let sps = vec![0x67u8, 0x42, 0xC0, 0x1E, 0xDA, 0x02, 0x80, 0x80];
+    let idr: Vec<u8> = std::iter::once(0x65u8)
+        .chain(std::iter::repeat(0xBBu8).take(64))
+        .collect();
+    let mut i1 = vec![0x7Cu8, 0x85u8];
+    i1.extend_from_slice(&idr[1..40]);
+    let mut i2 = vec![0x7Cu8, 0x45u8];
+    i2.extend_from_slice(&idr[40..]);
+    let first = reassemble_fu_a_fragments(vec![sps.clone(), i1], &mut fu3);
+    assert_eq!(first.len(), 1, "SPS 应透传，IDR 首片被吞");
+    assert_eq!(first[0], sps);
+    let second = reassemble_fu_a_fragments(vec![i2], &mut fu3);
+    assert_eq!(second.len(), 1, "IDR 尾片到达输出完整 NAL");
+    assert_eq!(second[0], idr);
+
+    println!("✅ FU-A cross-frame reassembly test passed");
 }

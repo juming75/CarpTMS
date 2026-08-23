@@ -63,8 +63,22 @@ fn configure_cors(allowed_origins: &[String]) -> actix_cors::Cors {
             // 允许所有内网IP
             if origin_str.starts_with(b"http://192.168.")
                 || origin_str.starts_with(b"http://10.")
+                || origin_str.starts_with(b"http://172.16.")
+                || origin_str.starts_with(b"http://172.17.")
+                || origin_str.starts_with(b"http://172.18.")
+                || origin_str.starts_with(b"http://172.19.")
+                || origin_str.starts_with(b"http://172.2")
+                || origin_str.starts_with(b"http://172.30.")
+                || origin_str.starts_with(b"http://172.31.")
             {
                 return true;
+            }
+            // 允许公网IP访问（云服务器通过公网IP访问自身）
+            if origin_str.starts_with(b"http://") && origin_str.len() > 7 {
+                let rest = &origin_str[7..];
+                if rest.iter().all(|b| b.is_ascii_digit() || *b == b'.' || *b == b':') {
+                    return true;
+                }
             }
             // 允许配置的 origins
             for allowed in &all_origins {
@@ -155,15 +169,36 @@ pub async fn start_server(
     // 等待信号以优雅关闭服务器
     let graceful = server.handle().clone();
     actix_rt::spawn(async move {
-        // 等待SIGINT或SIGTERM信号
-        tokio::signal::ctrl_c()
-            .await
-            .expect("Failed to listen for shutdown signal");
-        tracing::info!("Received shutdown signal, starting graceful shutdown...");
-        info!("Received shutdown signal, starting graceful shutdown...");
+        #[cfg(unix)]
+        {
+            // 等待SIGINT或SIGTERM信号
+            tokio::signal::ctrl_c()
+                .await
+                .expect("Failed to listen for shutdown signal");
+            tracing::info!("Received shutdown signal, starting graceful shutdown...");
+            info!("Received shutdown signal, starting graceful shutdown...");
 
-        // 执行优雅关闭
-        graceful.stop(true).await;
+            // 执行优雅关闭
+            graceful.stop(true).await;
+        }
+        #[cfg(not(unix))]
+        {
+            // ★ [Windows 稳定性修复] actix bootstrap server ctrl_c 误触发修复
+            use std::io::IsTerminal;
+            if std::io::stdin().is_terminal() {
+                tracing::info!("[bootstrap] Windows: Console attached, installing Ctrl-C handler");
+                tokio::signal::ctrl_c()
+                    .await
+                    .expect("Failed to listen for shutdown signal");
+                tracing::info!("Received shutdown signal, starting graceful shutdown...");
+                info!("Received shutdown signal, starting graceful shutdown...");
+                graceful.stop(true).await;
+            } else {
+                tracing::info!("[bootstrap] Windows: No console (service mode), Ctrl-C disabled.");
+                // 永不完成 — actix server 会持续运行直到进程终止
+                std::future::pending::<()>().await;
+            }
+        }
     });
 
     // 运行服务器

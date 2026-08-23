@@ -238,6 +238,10 @@ pub fn configure_routes(cfg: &mut web::ServiceConfig) {
         .configure(crate::video::ws_handler::configure_video_ws_routes)
         // 视频 REST + WebRTC 信令路由
         .configure(media::configure_media_routes)
+        // [P0修复] FLV 流分发路由（/live/{stream_id}.flv，与前端play_url严格对齐）
+        .configure(crate::video::distributors::configure_flv_routes)
+        // [P0修复] HLS 流分发路由（/hls/{stream_id}/index.m3u8 + .ts 分片）
+        .configure(crate::video::distributors::configure_hls_routes)
         // JT1078 命令交互路由
         .configure(crate::video::jt1078::commands::configure_jt1078_command_routes)
         // ONVIF/RTSP 设备发现与流接入路由
@@ -372,7 +376,11 @@ fn configure_authenticated_business_routes(cfg: &mut web::ServiceConfig) {
             .route("/selfheal/recover", web::post().to(crate::infrastructure::self_heal::trigger_manual_recovery))
             .route("/selfheal/watchdog/status", web::get().to(crate::infrastructure::self_heal::get_watchdog_status))
             // P1: 协议管理路由（需认证，仅管理员可操作）
-            .configure(admin::admin_protocol::configure_admin_protocol_routes),
+            .configure(admin::admin_protocol::configure_admin_protocol_routes)
+            // 系统监控大屏路由（/api/admin/metrics, /stream-monitor, /logs）
+            .configure(admin::system_monitor::configure_system_monitor_routes)
+            // 一键诊断抓包路由（需认证，仅管理员可操作）
+            .configure(admin::diagnostic::configure_diagnostic_routes),
     );
 }
 

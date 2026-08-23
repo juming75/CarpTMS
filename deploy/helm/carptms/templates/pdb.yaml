@@ -1,0 +1,17 @@
+{{- /* PodDisruptionBudget：高可用，维护期间至少保活 minAvailable 个副本 */ -}}
+{{- if .Values.pdb.enabled }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ .Release.Name }}-server
+  labels:
+    app: carptms-server
+    app.kubernetes.io/name: carptms
+    app.kubernetes.io/instance: {{ .Release.Name }}
+spec:
+  minAvailable: {{ .Values.pdb.minAvailable }}
+  selector:
+    matchLabels:
+      app: carptms-server
+      app.kubernetes.io/instance: {{ .Release.Name }}
+{{- end }}

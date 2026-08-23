@@ -46,17 +46,6 @@
               {{ streamModeLabel }}
             </button>
           </el-tooltip>
-          <!-- 播放协议切换按钮 -->
-          <el-tooltip :content="`播放协议: ${playProtocolLabel}`" placement="bottom">
-            <button class="func-btn protocol-btn" @click="togglePlayProtocol">
-              <el-icon>
-                <Link v-if="playProtocol === 'websocket'" />
-                <Monitor v-else-if="playProtocol === 'flv'" />
-                <DataLine v-else />
-              </el-icon>
-              {{ playProtocolLabel }}
-            </button>
-          </el-tooltip>
           <el-tooltip content="语音对讲" placement="bottom">
             <button class="func-btn" :class="{ active: talkEnabled }" @click="toggleTalk">
               <el-icon><Microphone /></el-icon>
@@ -67,6 +56,13 @@
             <button class="func-btn" :class="{ active: tourEnabled }" @click="toggleTour">
               <el-icon><RefreshRight /></el-icon>
               轮巡
+            </button>
+          </el-tooltip>
+          <!-- ★ [4 路同时解锁] 一键播放所有 cell：HTTP 下 autoplay 被阻止时强制 user gesture 触发 -->
+          <el-tooltip content="一键播放所有视频 (autoplay 被浏览器阻止时使用)" placement="bottom">
+            <button class="func-btn primary" @click="playAllCells">
+              <el-icon><VideoPlay /></el-icon>
+              全部播放
             </button>
           </el-tooltip>
           <el-tooltip content="360度全景" placement="bottom">
@@ -115,7 +111,6 @@
         </div>
         <el-tree
           v-if="deviceTree.length > 0"
-          ref="treeRef"
           :data="deviceTree"
           :props="treeProps"
           node-key="id"
@@ -220,69 +215,36 @@
                   >
                     <Clock />
                   </el-icon>
-                  <el-icon class="action-icon" title="移除" @click.stop="removeFromCell(i - 1)">
+                  <el-icon
+                    class="action-icon"
+                    title="移除"
+                    @click.stop="(e: MouseEvent) => { e.stopPropagation(); removeFromCell(i - 1); }"
+                  >
                     <Close />
                   </el-icon>
                 </div>
               </div>
               <div class="cell-player">
-                <FlvPlayer
-                  v-if="videoSlots[i - 1].videoUrl && videoSlots[i - 1].isFlv"
-                  :ref="(el) => setFlvPlayerRef(i - 1, el)"
-                  :src="videoSlots[i - 1].videoUrl ?? ''"
-                  :autoplay="true"
-                  :muted="videoSlots[i - 1].muted"
-                  :video-codec="videoSlots[i - 1].videoCodec ?? 'H264'"
-                  class="flv-player"
-                  @ready="() => onVideoLoaded(i - 1)"
-                  @error="(e) => onVideoError(i - 1, e)"
-                  @waiting="
-                    () => {
-                      videoSlots[i - 1].connecting = true
-                    }
-                  "
-                  @playing="
-                    () => {
-                      videoSlots[i - 1].connecting = false
-                    }
-                  "
-                />
-                <HlsPlayer
-                  v-else-if="videoSlots[i - 1].videoUrl && videoSlots[i - 1].isHls"
-                  :src="videoSlots[i - 1].videoUrl ?? ''"
-                  :autoplay="true"
-                  :muted="videoSlots[i - 1].muted"
-                  :video-codec="videoSlots[i - 1].videoCodec ?? 'H264'"
-                  class="hls-player"
-                  @error="(e) => onVideoError(i - 1, e)"
-                  @loaded="() => onVideoLoaded(i - 1)"
-                />
-                <video
-                  v-else-if="videoSlots[i - 1].videoUrl"
-                  :ref="(el) => setVideoRef(i - 1, el)"
-                  :src="videoSlots[i - 1].videoUrl ?? ''"
-                  class="player-video"
-                  autoplay
-                  muted
-                  playsinline
-                  @error="(e) => onVideoError(i - 1, e)"
-                  @loadeddata="() => onVideoLoaded(i - 1)"
-                  @waiting="
-                    () => {
-                      videoSlots[i - 1].connecting = true
-                    }
-                  "
-                  @playing="
-                    () => {
-                      videoSlots[i - 1].connecting = false
-                    }
-                  "
-                ></video>
                 <canvas
                   :ref="(el) => setCanvasRef(i - 1, el)"
                   class="player-canvas"
-                  :class="{ hidden: !videoSlots[i - 1].device || videoSlots[i - 1].isFlv }"
+                  :class="{ hidden: !videoSlots[i - 1].device }"
+                  @click="onCellClick(i - 1)"
                 ></canvas>
+                <!-- ★ [HTTP autoplay 修复] MSE 视频被 autoplay 阻止时显示可见播放按钮 -->
+                <div
+                  v-if="videoSlots[i - 1].device && videoSlots[i - 1].needsUserPlay"
+                  class="player-play-overlay"
+                  @click="onCellClick(i - 1)"
+                >
+                  <div class="play-button-circle">
+                    <svg viewBox="0 0 80 80" width="80" height="80">
+                      <circle cx="40" cy="40" r="38" fill="rgba(0,0,0,0.65)" stroke="rgba(255,255,255,0.8)" stroke-width="2" />
+                      <path d="M32 22 L60 40 L32 58 Z" fill="rgba(255,255,255,0.95)" />
+                    </svg>
+                  </div>
+                  <div class="play-hint">点击播放 (autoplay 被浏览器阻止)</div>
+                </div>
                 <div v-if="!videoSlots[i - 1].device" class="player-placeholder">
                   <svg viewBox="0 0 80 80" width="60" height="60" class="channel-logo">
                     <circle
@@ -338,6 +300,13 @@
                 >
                   {{ (videoSlots[i - 1].fps || videoSlots[i - 1].diagnosisFps || 0).toFixed(0)
                   }}FPS
+                </span>
+                <!-- [视频调试] 收到的数据统计 -->
+                <span v-if="videoSlots[i - 1].rxFrames" class="cell-rx">
+                  <span class="rx-nal">{{ videoSlots[i - 1].lastNalType || '-' }}</span>
+                  <span class="rx-frames">{{ videoSlots[i - 1].rxFrames }}</span>帧
+                  <span class="rx-fps">{{ videoSlots[i - 1].rxFps }}</span>fps
+                  <span class="rx-bytes">{{ formatRxBytes(videoSlots[i - 1].rxBytes) }}</span>
                 </span>
               </div>
             </div>
@@ -440,6 +409,64 @@
             <el-tab-pane label="媒体文件" name="media">
               <div class="media-panel">
                 <el-empty description="暂无媒体文件" />
+              </div>
+            </el-tab-pane>
+            <!-- [视频调试] 底部调试数据面板：只显示当前选中格子的收到数据 -->
+            <el-tab-pane label="视频调试" name="debug">
+              <div class="debug-panel">
+                <div class="debug-panel-header">
+                  <span class="debug-target">
+                    {{
+                      debugTargetName ||
+                      (selectedCell != null && selectedCell >= 0
+                        ? `格子 ${selectedCell + 1}`
+                        : '未选中格子（点击任意视频格子上方画面选中）')
+                    }}
+                  </span>
+                  <div class="debug-actions">
+                    <span v-if="debugSlot" class="debug-live">
+                      <span class="live-dot" :class="{ active: debugSlot.streamActive }"></span>
+                      {{ debugSlot.streamActive ? '收流中' : '未连接' }}
+                    </span>
+                    <el-button link type="primary" size="small" @click="clearDebugLogs">清空</el-button>
+                  </div>
+                </div>
+                <div class="debug-summary" v-if="debugSlot">
+                  <div class="summary-item">
+                    <span class="label">帧数</span>
+                    <span class="value">{{ debugSlot.rxFrames }}</span>
+                  </div>
+                  <div class="summary-item">
+                    <span class="label">音频帧</span>
+                    <span class="value">{{ debugSlot.rxAudioFrames }}</span>
+                  </div>
+                  <div class="summary-item">
+                    <span class="label">字节</span>
+                    <span class="value">{{ formatRxBytes(debugSlot.rxBytes) }}</span>
+                  </div>
+                  <div class="summary-item">
+                    <span class="label">接收fps</span>
+                    <span class="value">{{ debugSlot.rxFps }}</span>
+                  </div>
+                  <div class="summary-item">
+                    <span class="label">最近NAL</span>
+                    <span class="value">{{ debugSlot.lastNalType || '-' }}</span>
+                  </div>
+                  <div class="summary-item">
+                    <span class="label">最近大小</span>
+                    <span class="value">{{ debugSlot.lastFrameSize }}B</span>
+                  </div>
+                  <div class="summary-item">
+                    <span class="label">编码</span>
+                    <span class="value">{{ debugSlot.videoCodec || '-' }}</span>
+                  </div>
+                </div>
+                <div class="debug-logs" ref="debugLogsRef">
+                  <div v-if="!debugLogs.length" class="debug-empty">暂无日志（视频播放后自动记录）</div>
+                  <div v-for="(log, idx) in debugLogs" :key="idx" class="debug-log-line">
+                    {{ log }}
+                  </div>
+                </div>
               </div>
             </el-tab-pane>
           </el-tabs>
@@ -552,7 +579,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, computed, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import {
   Close,
   Microphone,
@@ -568,6 +595,7 @@ import {
   DArrowRight,
   Camera,
   VideoCamera,
+  VideoPlay,
   VideoPause,
   Warning,
   Delete,
@@ -581,14 +609,11 @@ import {
   Clock,
 } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
-import type { ElTree } from 'element-plus'
 import { videoApi, trackingApi } from '@/api'
 import { logger } from '@/utils/logger'
 import { H264DecoderPool, type VideoCodec } from '@/utils/h264Player'
 import { type TreeNode, type VideoDeviceInfo } from '@/utils/videoDeviceTree'
 import { vlog, vwarn } from '@/utils/videoDebug'
-import HlsPlayer from '@/components/HlsPlayer.vue'
-import FlvPlayer from '@/components/FlvPlayer.vue'
 
 // VideoCenter 拆分模块（巨型文件治理第二轮）
 import {
@@ -662,15 +687,15 @@ const {
   alarmList,
   loadAlarmList,
 } = useVideoCenterData()
-const treeRef = ref<InstanceType<typeof ElTree>>()
-
 // ====== 视频槽位（VideoSlot 类型与 createEmptySlot 已迁移至 ./videoCenter/videoStreamHelper）======
-const videoSlots = ref<VideoSlot[]>(Array.from({ length: 36 }, () => createEmptySlot()))
+// 槽位上限 = LayoutSwitcher 最大选项 32（必须先声明，setLayout/decoderPool.stopAll 引用）
+const MAX_SLOTS = 32
+const videoSlots = ref<VideoSlot[]>(Array.from({ length: MAX_SLOTS }, () => createEmptySlot()))
 /** Phase 4: 解码器池 — 按 stream_id 隔离，同一 stream 复用同一播放器实例 */
 const decoderPool = new H264DecoderPool()
 const canvasRefs = ref<Map<number, HTMLCanvasElement>>(new Map())
 const videoRefs = ref<Map<number, HTMLVideoElement>>(new Map())
-const flvPlayerRefs = ref<Map<number, InstanceType<typeof FlvPlayer>>>(new Map())
+const flvPlayerRefs = ref<Map<number, unknown>>(new Map())
 
 // ====== 设备选择 ======
 const selectedDevices = ref<string[]>([])
@@ -695,7 +720,7 @@ const {
 function setLayout(count: number) {
   layout.value = count
   // 重置槽位
-  videoSlots.value = Array.from({ length: 36 }, () => createEmptySlot())
+  videoSlots.value = Array.from({ length: MAX_SLOTS }, () => createEmptySlot())
 }
 
 // ====== 功能切换 ======
@@ -731,27 +756,22 @@ function toggleStreamMode() {
   ElMessage.success(`流媒体模式: ${streamModeLabel.value}`)
 }
 
-// ====== 播放协议切换 ======
-type PlayProtocol = 'websocket' | 'flv' | 'hls'
-const playProtocol = ref<PlayProtocol>('websocket')
-const playProtocolLabel = computed(() => {
-  switch (playProtocol.value) {
-    case 'websocket':
-      return 'WebSocket'
-    case 'flv':
-      return 'HTTP-FLV'
-    case 'hls':
-      return 'HLS'
-    default:
-      return ''
-  }
-})
-function togglePlayProtocol() {
-  const protocols: PlayProtocol[] = ['websocket', 'flv', 'hls']
-  const currentIndex = protocols.indexOf(playProtocol.value)
-  playProtocol.value = protocols[(currentIndex + 1) % protocols.length]
-  ElMessage.success(`播放协议: ${playProtocolLabel.value}`)
+// ====== 播放协议 ======
+// ★ [2026-08-22 架构收敛] 统一走 WebSocket + xiaoyu MSE fMP4 单一路径
+//   删除 HTTP-FLV / HLS 路径，简化代码、避免 4 屏 cascade fallback 卡死。
+//   WebCodecs 在 HTTP 下不可用 → xiaoyuPlayer 自动降级 MSE fMP4。
+//   FLV / HLS 路径等系统稳定后再按需扩展（保持代码可独立添加）。
+
+/** [HTTP 修复] 检测是否在安全上下文（HTTPS 或 localhost）。非安全上下文下 WebCodecs 不可用。 */
+function isSecureContext(): boolean {
+  try {
+    if (typeof window === 'undefined') return true
+    if (window.isSecureContext) return true
+    const loc = window.location
+    return loc.protocol === 'https:' || loc.hostname === 'localhost' || loc.hostname === '127.0.0.1'
+  } catch { return true }
 }
+const secureContext = isSecureContext()
 
 // ====== 关闭/打开所有视频切换 ======
 const allStreamsClosed = ref(false)
@@ -772,14 +792,11 @@ function toggleAllStreams() {
         slot.videoEl.src = ''
       }
       if (slot.player) slot.player.stop()
-      if (slot.flvPlayerRef && typeof slot.flvPlayerRef.destroy === 'function') {
-        slot.flvPlayerRef.destroy()
-      }
       slot.videoUrl = null
       slot.streamUrl = null
     })
     decoderPool.stopAll()
-    videoSlots.value = Array.from({ length: 36 }, () => createEmptySlot())
+    videoSlots.value = Array.from({ length: MAX_SLOTS }, () => createEmptySlot())
     ElMessage.info('已关闭所有视频')
   }
 }
@@ -828,7 +845,19 @@ function handleTreeNodeClick(data: TreeNode) {
     type: data.type,
     id: data.id,
     hasDevice: !!data.device,
+    infoNode: data.infoNode,
+    disabled: data.disabled,
   })
+  // [0路支持] GPS-only提示节点：点击不发起播放，不占槽位
+  if (data.infoNode || data.disabled) {
+    currentNodeKey.value = data.id
+    if (data.device) {
+      ElMessage.info(
+        String(data.device.name || '该终端为纯定位终端，不支持实时视频播放。可通过 JT808 拍照指令上传现场图片。'),
+      )
+    }
+    return
+  }
   if (data.type === 'device' && data.device) {
     currentNodeKey.value = data.id
     selectVehicleInfo(data.device)
@@ -871,6 +900,59 @@ function selectCell(index: number) {
   }
 }
 
+// ====== [视频调试] 底部"视频调试"标签面板 ======
+/** 当前选中格子的槽位（用于底部视频调试面板展示） */
+const debugSlot = computed(() =>
+  selectedCell.value != null && selectedCell.value >= 0
+    ? videoSlots.value[selectedCell.value]
+    : null,
+)
+/** 调试面板显示名称：设备名 > 格子号 > 提示 */
+const debugTargetName = computed(() => {
+  const slot = debugSlot.value
+  if (slot?.device?.name) return slot.device.name
+  if (selectedCell.value != null && selectedCell.value >= 0) {
+    return `格子 ${selectedCell.value + 1}`
+  }
+  return ''
+})
+/** 调试日志列表（引用当前选中格子的日志缓冲） */
+const debugLogs = computed(() => debugSlot.value?.debugLogs ?? [])
+const debugLogsRef = ref<HTMLElement | null>(null)
+
+/** 清空当前选中格子的调试日志 */
+function clearDebugLogs() {
+  const slot = debugSlot.value
+  if (slot) {
+    slot.debugLogs = []
+    slot.rxFrames = 0
+    slot.rxAudioFrames = 0
+    slot.rxBytes = 0
+    slot.rxFps = 0
+  }
+}
+
+/** 格式化字节数为可读文本（B/KB/MB） */
+function formatRxBytes(bytes: number): string {
+  if (!bytes || bytes <= 0) return '0B'
+  if (bytes < 1024) return `${bytes}B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)}KB`
+  return `${(bytes / 1024 / 1024).toFixed(2)}MB`
+}
+
+/** 切换到视频调试标签时自动滚动到最新日志 */
+watch(
+  () => [activeTab.value, debugLogs.value.length] as const,
+  () => {
+    if (activeTab.value !== 'debug') return
+    nextTick(() => {
+      if (debugLogsRef.value) {
+        debugLogsRef.value.scrollTop = debugLogsRef.value.scrollHeight
+      }
+    })
+  },
+)
+
 function toggleCellFullscreen(index: number) {
   const slot = videoSlots.value[index]
   if (slot?.device) {
@@ -880,6 +962,13 @@ function toggleCellFullscreen(index: number) {
 
 // 自动探测设备实际使用的通道号
 async function playToDevice(device: VideoDeviceInfo, cellIndex: number) {
+  // [P0-8路] SourceBuffer 配额预警：Chrome 实际可用 SourceBuffer 数 ≤ 8-12
+  //        超过会触发 QuotaExceededError，导致前面 N-1 路画面花屏
+  const activeCount = videoSlots.value.filter((s) => s.device && s.streamActive).length
+  if (activeCount >= 8) {
+    vwarn(`[8路阈值] 已激活 ${activeCount} 路，Chrome SourceBuffer 配额可能不足，建议先关掉旧路`)
+    ElMessage.warning(`已激活 ${activeCount} 路 MSE，超过 8 路阈值可能花屏`)
+  }
   vlog('[VIDEO DEBUG] playToDevice called', {
     deviceId: device.id,
     deviceName: device.name,
@@ -902,6 +991,34 @@ async function playToDevice(device: VideoDeviceInfo, cellIndex: number) {
   slot.connecting = true
   slot.signalLost = false
 
+  // ★ [HTTP 修复 v6] 注册 isCanvasBlack 检测方法：基于 rAF 抓 canvas 像素
+  //   用于时间型 fallback（WS 收帧但 canvas 无渲染时切 FLV）
+  let lastNonBlackAt = 0
+  const checkCanvasBlack = (): boolean => {
+    const canvas = canvasRefs.value.get(cellIndex)
+    if (!canvas || !slot.streamActive || slot.rxFrames < 30) return false
+    try {
+      // 仅在 canvas 已挂载时采样
+      const ctx = canvas.getContext('2d', { willReadFrequently: true })
+      if (!ctx || canvas.width < 4 || canvas.height < 4) return false
+      // 采样 3 个点（左上/中心/右下）任一非黑则视为有内容
+      const w = canvas.width, h = canvas.height
+      const samples = [
+        ctx.getImageData(2, 2, 1, 1).data,
+        ctx.getImageData(w >> 1, h >> 1, 1, 1).data,
+        ctx.getImageData(w - 3, h - 3, 1, 1).data,
+      ]
+      const isBlack = samples.every((d) => d[0] < 4 && d[1] < 4 && d[2] < 4)
+      if (!isBlack) lastNonBlackAt = performance.now()
+      // 黑屏持续 >= 4 秒才视为真黑屏（避免关键帧间隙误判）
+      return isBlack && (performance.now() - lastNonBlackAt) > 4000
+    } catch (_) {
+      return false
+    }
+  }
+  ;(slot as { isCanvasBlack?: () => boolean }).isCanvasBlack = checkCanvasBlack
+  ;(slot as { setFlvFallbackTimer?: boolean }).setFlvFallbackTimer = true
+
   // [关键修复] 等待 DOM 更新完成，确保 canvas ref 已就绪
   await nextTick()
   await new Promise((resolve) => setTimeout(resolve, 100)) // 额外等待确保 Vue 完全渲染
@@ -916,79 +1033,50 @@ async function playToDevice(device: VideoDeviceInfo, cellIndex: number) {
   try {
     // [P0 修复] 使用 deviceNo（设备号）而非 id（为 0），因为后端 StreamInfo.id 为空
     const deviceId = device.deviceNo || String(device.id)
-    vlog(
-      '[VIDEO DEBUG] Calling videoApi.playStream with deviceId:',
-      deviceId,
-      'channel:',
-      slot.channel,
-    )
-    // 1. 调用后端 play API 注册流 + 获取播放 URL（传递检测到的通道号，确保 0x9101 指令发送到正确通道）
-    const streamInfo = (await videoApi.playStream(deviceId, slot.channel)) as Record<
-      string,
-      unknown
-    >
-    vlog('[VIDEO DEBUG] videoApi.playStream response:', streamInfo)
+    const token = localStorage.getItem('access_token') || sessionStorage.getItem('access_token') || ''
 
-    const streamId = String(streamInfo.stream_id || `${device.deviceNo}_ch${detectedChannel}`)
-    // [黑屏诊断] 记录流标识到槽位，供诊断轮询使用
-    slot.streamId = streamId
-    // 视频编码类型检测：后端 play API 返回 video_codec（H264/H265/AV1），
-    // 传递给播放器决定 NALU/OBU 解析与解码器配置路径（avcC/hvcC/av1C）
-    const rawCodec = String(streamInfo.video_codec || '').toUpperCase()
-    const detectedCodec: VideoCodec =
-      rawCodec === 'H265' ? 'H265' : rawCodec === 'AV1' ? 'AV1' : 'H264'
-    slot.videoCodec = detectedCodec
-    const token =
-      localStorage.getItem('access_token') || sessionStorage.getItem('access_token') || ''
+    // ★ [串行流程] 先 await play_stream（后端会完成 0x9101 下发、等待终端推流、返回真实 stream_id）
+    // 关键：后端用 SIM 号创建 stream_id（如 13800138000_ch1），前端仅用车牌号预测（沪A88888_ch1），
+    // 两者不一致！必须 await play_stream 拿到后端解析后的真实 stream_id
+    const streamInfo = (await videoApi.playStream(deviceId, slot.channel)) as Record<string, unknown>
+    const actualStreamId = String(streamInfo.stream_id || streamInfo.actual_stream_id || '')
+    const videoCodec = String(streamInfo.video_codec || 'H264').toUpperCase()
+    const playUrlRaw = String(streamInfo.play_url || streamInfo.ws_url || streamInfo.wss_url || '')
 
-    vlog('[VIDEO DEBUG] Stream info parsed', { streamId, protocol: playProtocol.value })
-
-    // 2. 根据选择的播放协议获取对应的 URL
-    let playUrl = ''
-    switch (playProtocol.value) {
-      case 'flv':
-        playUrl = String(streamInfo.flv_url || '')
-        break
-      case 'hls':
-        playUrl = String(streamInfo.hls_url || '')
-        break
-      case 'websocket':
-      default:
-        playUrl = String(streamInfo.play_url || streamInfo.ws_url || streamInfo.wss_url || '')
-        break
+    if (!actualStreamId) {
+      throw new Error('未获取到有效的 stream_id')
     }
 
-    // 3. 替换 URL 中的主机地址为当前页面地址（支持所有IP地址和域名）
-    playUrl = rewritePlayUrl(playUrl, playProtocol.value)
-    vlog('[VIDEO DEBUG] Play URL after replacement:', playUrl)
+    slot.streamId = actualStreamId
+    slot.videoCodec = videoCodec as VideoCodec
+    vlog('[VIDEO] play_stream OK:', { actualStreamId, videoCodec })
 
-    // 4. 根据协议类型连接
+    // 构造 WebSocket 连接 URL（统一 WebSocket 路径）
+    const loc = window.location
+    const wsScheme = loc.protocol === 'https:' ? 'wss' : 'ws'
+    const baseWsUrl = `${wsScheme}://${loc.host}/ws/video`
+    const playUrl = rewritePlayUrl(baseWsUrl, 'websocket')
+
     if (!playUrl) {
       throw new Error('未获取到有效的播放 URL')
     }
 
-    switch (playProtocol.value) {
-      case 'flv':
-        connectFlvStream(slot, cellIndex, playUrl, streamId)
-        break
-      case 'hls':
-        connectHlsStream(slot, cellIndex, playUrl, streamId)
-        break
-      case 'websocket':
-      default:
-        const finalWsUrl = appendWsToken(playUrl, token)
-        slot.streamUrl = finalWsUrl
-        connectWebSocketStream({
-          slot,
-          cellIndex,
-          url: finalWsUrl,
-          streamId,
-          canvasRefs,
-          decoderPool,
-          videoCodec: slot.videoCodec,
-        })
-        break
-    }
+    const finalWsUrl = appendWsToken(playUrl, token)
+    slot.streamUrl = finalWsUrl
+    vlog('[VIDEO DEBUG] Stream info parsed:', { streamId: slot.streamId, videoCodec, finalWsUrl })
+
+    // ★ [2026-08-22 架构收敛] 统一走 connectWebSocketStream 单路径
+    //   WebCodecs 不可用时 xiaoyuPlayer 自动降级 MSE fMP4
+    connectWebSocketStream({
+      slot,
+      cellIndex,
+      url: finalWsUrl,
+      streamId: slot.streamId,
+      canvasRefs,
+      decoderPool,
+      videoCodec: slot.videoCodec as VideoCodec,
+      isSecureContext: secureContext,
+    })
   } catch (error) {
     logger.error('播放视频流失败:', error)
     slot.signalLost = true
@@ -1002,91 +1090,6 @@ async function playToDevice(device: VideoDeviceInfo, cellIndex: number) {
   )
 }
 
-function connectFlvStream(slot: VideoSlot, cellIndex: number, url: string, streamId: string) {
-  vlog('[VIDEO DEBUG] connectFlvStream called', { url, streamId, cellIndex })
-
-  if (slot.ws) {
-    slot.ws.close()
-    slot.ws = null
-  }
-  if (slot.player) {
-    slot.player.stop()
-    slot.player = null
-  }
-  if (streamId) decoderPool.stop(streamId)
-
-  slot.isFlv = true
-  slot.isHls = false
-  slot.videoUrl = url
-  slot.streamUrl = url
-  slot.streamActive = true
-  slot.connecting = true
-  slot.signalLost = false
-
-  vlog('[VIDEO DEBUG] FLV stream configured', { cellIndex, url, isFlv: slot.isFlv })
-}
-
-function connectHlsStream(slot: VideoSlot, cellIndex: number, url: string, streamId: string) {
-  vlog('[VIDEO DEBUG] connectHlsStream called', { url, streamId, cellIndex })
-
-  if (slot.ws) {
-    slot.ws.close()
-    slot.ws = null
-  }
-  if (slot.player) {
-    slot.player.stop()
-    slot.player = null
-  }
-
-  setTimeout(() => {
-    const videoEl = document.createElement('video')
-    videoEl.src = url
-    videoEl.muted = true
-    videoEl.playsInline = true
-    videoEl.crossOrigin = 'anonymous'
-
-    const canvas = canvasRefs.value.get(cellIndex)
-    vlog('[VIDEO DEBUG] Initializing HLS player', { cellIndex, canvasExists: !!canvas })
-
-    if (canvas) {
-      const ctx = canvas.getContext('2d')
-      let animId: number | null = null
-
-      videoEl.onloadedmetadata = () => {
-        vlog('[VIDEO DEBUG] HLS metadata loaded')
-        slot.streamActive = true
-        videoEl.play().catch((e) => vwarn('[VIDEO DEBUG] HLS play failed:', e))
-
-        const render = () => {
-          if (videoEl.readyState >= 2 && ctx) {
-            const w = canvas.width || canvas.clientWidth || 640
-            const h = canvas.height || canvas.clientHeight || 360
-            ctx.drawImage(videoEl, 0, 0, w, h)
-          }
-          animId = requestAnimationFrame(render)
-        }
-        render()
-      }
-
-      videoEl.onerror = () => {
-        vwarn('[VIDEO DEBUG] HLS stream error')
-        slot.signalLost = true
-        slot.streamActive = false
-        if (animId) cancelAnimationFrame(animId)
-      }
-
-      videoEl.onended = () => {
-        vlog('[VIDEO DEBUG] HLS stream ended')
-        slot.streamActive = false
-        if (animId) cancelAnimationFrame(animId)
-      }
-
-      slot.videoEl = videoEl
-      slot.streamUrl = url
-    }
-  }, 100)
-}
-
 function showCellPicker(_index: number) {
   ElMessage.info('请从左侧设备树选择设备')
 }
@@ -1098,6 +1101,18 @@ function removeFromCell(index: number) {
     return
   }
   const slot = videoSlots.value[index]
+  if (!slot) {
+    vwarn(`[removeFromCell] index=${index} 槽位不存在，跳过`)
+    return
+  }
+  // [修复] 显式日志：方便诊断"想关 ch1 关到 ch2"这类索引错位问题
+  vlog(`[removeFromCell] closing cell index=${index}`, {
+    device: slot.device?.name,
+    channel: slot.channel,
+    streamId: slot.streamId,
+    hasWs: !!slot.ws,
+    selectedCell: selectedCell.value,
+  })
   if (slot.ws) slot.ws.close()
   if (slot.xhr) slot.xhr.abort()
   if (slot.videoEl) {
@@ -1105,17 +1120,20 @@ function removeFromCell(index: number) {
     slot.videoEl.src = ''
   }
   if (slot.player) slot.player.stop()
-  if (slot.flvPlayerRef && typeof slot.flvPlayerRef.destroy === 'function') {
-    slot.flvPlayerRef.destroy()
-  }
-  flvPlayerRefs.value.delete(index)
   // 清理 video URL 以停止播放
   slot.videoUrl = null
   slot.streamUrl = null
   videoSlots.value[index] = createEmptySlot()
-  // 移除选中状态
-  const selIdx = selectedDevices.value.findIndex((id) => id.includes(String(slot.device?.id)))
+  // [修复] 按 (device_id + channel) 精确匹配删除（不只按 vehicle id 模糊匹配）
+  // 之前只按 String(slot.device?.id) 模糊匹配，4 通道共享 vehicle id 时会删错
+  const targetKey = `${slot.device?.id}_ch${slot.channel}`
+  let selIdx = selectedDevices.value.findIndex((id) => id === targetKey)
+  if (selIdx < 0) {
+    selIdx = selectedDevices.value.findIndex((id) => id === String(slot.device?.id))
+  }
   if (selIdx >= 0) selectedDevices.value.splice(selIdx, 1)
+  // [修复] 重置 selectedCell 防止误选中（之前点 X 会触发 selectCell 父 click 改 selectedCell）
+  if (selectedCell.value === index) selectedCell.value = null
 }
 
 function captureSnapshot(index: number) {
@@ -1207,12 +1225,7 @@ function setCanvasRef(index: number, el: unknown) {
 
 function setFlvPlayerRef(index: number, el: unknown) {
   if (el) {
-    const player = el as InstanceType<typeof FlvPlayer>
-    flvPlayerRefs.value.set(index, player)
-    const slot = videoSlots.value[index]
-    if (slot) {
-      slot.flvPlayerRef = player
-    }
+    flvPlayerRefs.value.set(index, el)
   } else {
     flvPlayerRefs.value.delete(index)
   }
@@ -1222,6 +1235,102 @@ function setVideoRef(index: number, el: unknown) {
   if (el instanceof HTMLVideoElement) {
     videoRefs.value.set(index, el)
   }
+}
+
+/** [HTTP autoplay 修复] 用户点击视频区域时触发播放
+ *  HTTP 环境下浏览器会阻止自动播放，需要用户交互来解锁
+ *  [4 路同时解锁] 任何一个 cell 被点击时，同时触发所有 paused cell 的 play()
+ *   - Chrome user gesture 一旦产生就允许本次所有 video.play() 通过
+ *   - 解决"用户只点了 CH1，CH2/CH3/CH4 仍卡在首帧"问题 */
+function onCellClick(index: number) {
+  const slot = videoSlots.value[index]
+  if (!slot?.player) return
+  let unlocked = 0
+  for (let i = 0; i < videoSlots.value.length; i++) {
+    const s = videoSlots.value[i]
+    if (!s?.player) continue
+    if (s.player.play && s.player.isMsePaused && s.player.isMsePaused()) {
+      try {
+        const ok = s.player.play()
+        if (ok) {
+          s.needsUserPlay = false
+          unlocked++
+        }
+      } catch (e) {
+        vwarn(`[HTTP autoplay] cell ${i} play() 抛异常:`, e)
+      }
+    } else if (s.player.isMsePaused && !s.player.isMsePaused()) {
+      // 已经播放中，清掉 overlay
+      s.needsUserPlay = false
+    }
+  }
+  if (unlocked > 0) {
+    vlog(`[HTTP autoplay] 用户点击 cell ${index} → 解锁 ${unlocked} 个 paused cell`)
+  }
+}
+
+/** [工具栏] 一键播放所有 cell（解决"用户找不到点击播放按钮" + "CH4 全黑"问题） */
+function playAllCells() {
+  let unlocked = 0
+  let reconnected = 0
+  for (let i = 0; i < videoSlots.value.length; i++) {
+    const s = videoSlots.value[i]
+    if (!s || !s.device) continue
+    // [P0 修复] 单元格无 player（WS 断过/未建流/异常）时，重新建立播放链路
+    // 这是 CH4 全黑根因：原版只解 isMsePaused()，CH4 是 player==null 直接跳过
+    if (!s.player || typeof s.player.play !== 'function') {
+      vlog(`[playAll] cell ${i} 无 player/black，触发 playToDevice 重连`, {
+        device: s.device.name,
+        channel: s.channel,
+        hasWs: !!s.ws,
+        wsState: s.ws?.readyState,
+        signalLost: s.signalLost,
+      })
+      try {
+        void playToDevice(s.device, i)
+        reconnected++
+      } catch (e) {
+        vwarn(`[playAll] cell ${i} playToDevice 抛异常:`, e)
+      }
+      continue
+    }
+    // 已有 player 但 paused（autoplay policy 触发）→ 解锁
+    if (s.player.isMsePaused && s.player.isMsePaused()) {
+      try {
+        const ok = s.player.play()
+        if (ok) {
+          s.needsUserPlay = false
+          unlocked++
+        }
+      } catch (e) {
+        vwarn(`[playAll] cell ${i} play() 抛异常:`, e)
+      }
+    }
+  }
+  vlog(`[playAll] 解锁 ${unlocked} 个 paused cell + 重建 ${reconnected} 个无 player/black cell`)
+}
+
+/** 轮询检查 MSE 视频暂停状态，控制播放按钮的显示 */
+let msePlayPoller: number | null = null
+function startMsePlayPoller() {
+  if (msePlayPoller != null) return
+  msePlayPoller = window.setInterval(() => {
+    let needAny = false
+    for (const slot of videoSlots.value) {
+      if (!slot?.player) {
+        if (slot) slot.needsUserPlay = false
+        continue
+      }
+      const paused = slot.player.isMsePaused?.() ?? false
+      // 只在已有设备但 MSE 视频 paused 时显示播放按钮
+      if (slot.device && paused) {
+        slot.needsUserPlay = true
+        needAny = true
+      } else {
+        slot.needsUserPlay = false
+      }
+    }
+  }, 600)
 }
 
 function onVideoError(index: number, _e: Event | Error) {
@@ -1370,7 +1479,6 @@ function onHistoryPlay(payload: { playlistUrl: string; streamId: string; name: s
     },
     streamId: payload.streamId,
     videoUrl: payload.playlistUrl,
-    isHls: true,
     connecting: true,
     streamActive: true,
   }
@@ -1450,6 +1558,24 @@ let diagInterval: number | null = null
 async function pollSlotDiagnostics() {
   for (const slot of videoSlots.value) {
     if (!slot.streamActive || !slot.streamId || slot.signalLost) continue
+
+    // [P2修复] 优先从播放器获取实际绘制 FPS（区别于 hub ingest FPS）
+    if (slot.player) {
+      try {
+        const paintedFps = slot.player.getPaintedFps()
+        const paintedFrames = slot.player.getPaintedFrameCount()
+        if (paintedFps > 0) {
+          slot.fps = paintedFps
+        }
+        // 如果播放器已绘制帧但 hub fps=0，说明 hub 有流但前端解码失败
+        if (paintedFrames === 0 && (slot.diagnosisFrames ?? 0) > 0) {
+          slot.diagnosis = 'decode_failed'
+        }
+      } catch {
+        // 播放器可能已停止
+      }
+    }
+
     try {
       const res = (await videoApi.getStreamStats(slot.streamId)) as Record<string, unknown>
       const data = (res?.data || res) as Record<string, unknown>
@@ -1480,10 +1606,21 @@ function diagnosisText(slot: VideoSlot): string {
   }
 }
 
-// ====== [解码能力检测] WebCodecs 不可用时提示用户将走兼容路径 ======
+// ====== [解码能力检测] WebCodecs 不可用时静默降级 ======
 function checkDecodeCapability() {
-  if (typeof window.VideoDecoder === 'undefined') {
-    ElMessage.warning('当前浏览器不支持 WebCodecs 硬解，视频将使用兼容模式（延迟可能增大）')
+  const hasWebCodecs = typeof VideoDecoder !== 'undefined'
+  const isSecureContext = window.isSecureContext
+  const isLocalhost = /^(https?:\/\/)?(localhost|127\.0\.0\.1)(:\d+)?$/i.test(window.location.origin)
+  
+  if (!hasWebCodecs) {
+    if (!isSecureContext && !isLocalhost) {
+      console.info('[VideoCenter] 非安全上下文(HTTP)，浏览器已禁用 WebCodecs。视频将自动回退到 MSE 兼容模式')
+      console.info('[VideoCenter] 解决方案：通过 HTTPS 或 localhost 访问以启用 WebCodecs')
+    } else {
+      console.info('[VideoCenter] 当前浏览器不支持 WebCodecs 硬解，视频将使用 MSE 兼容模式')
+    }
+  } else {
+    console.info('[VideoCenter] WebCodecs 硬解可用')
   }
 }
 
@@ -1499,11 +1636,17 @@ onMounted(() => {
   checkDecodeCapability()
   // 初始化天地图（等 DOM 渲染后）
   setTimeout(() => initVideoMap(), 100)
+  // ★ [HTTP autoplay 修复] 轮询 MSE 暂停状态，控制可见播放按钮
+  startMsePlayPoller()
 })
 
 onUnmounted(() => {
   if (timeInterval) clearInterval(timeInterval)
   if (diagInterval) clearInterval(diagInterval)
+  if (msePlayPoller != null) {
+    clearInterval(msePlayPoller)
+    msePlayPoller = null
+  }
   // 清理地图实例
   disposeMap()
   videoSlots.value.forEach((slot) => {

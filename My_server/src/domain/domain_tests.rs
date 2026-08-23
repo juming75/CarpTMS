@@ -97,6 +97,9 @@ mod tests {
             mileage: None,
             is_active: true,
             online_status: None,
+            video_channel_count: 8,
+            enabled_channels: None,
+            installation_info: None,
         }
     }
 
@@ -183,6 +186,9 @@ mod tests {
             annual_fee: None,
             insurance_fee: None,
             service_fee: None,
+            video_channel_count: None,
+            enabled_channels: None,
+            installation_info: None,
             remark: None,
             status: 1,
             create_user_id: 1,

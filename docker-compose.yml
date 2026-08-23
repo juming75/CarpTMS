@@ -1,0 +1,151 @@
+# ==============================================================================
+# CarpTMS 一体化部署编排（后端 + 前端 + 数据库 + 缓存 + 可观测性栈）
+# 使用前请在同目录 .env 或宿主环境变量中设置：
+#   POSTGRES_PASSWORD, REDIS_PASSWORD, GRAFANA_ADMIN_PASSWORD
+# 未设置时使用下方默认值（仅适合本地联调，生产请务必覆盖）
+# ==============================================================================
+
+services:
+  # ---------------------------------------------------------------- 客户端
+  carptms-client:
+    build:
+      context: ./My_client
+      dockerfile: Dockerfile
+    container_name: carptms-client
+    ports:
+      - "8083:80"
+    depends_on:
+      - carptms-server
+    networks:
+      - carptms-net
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------- 服务端
+  carptms-server:
+    build:
+      context: ./My_server
+      dockerfile: Dockerfile
+    container_name: carptms-server
+    ports:
+      - "8082:8082"   # HTTP API
+      - "8988:8988"   # JT808 设备接入
+      - "9788:9788"   # JT1078 视频接入
+      - "9789:9789"   # GB28181 视频接入
+      - "5060:5060"   # SIP 信令
+    environment:
+      - DATABASE_URL=postgres://carptms:${POSTGRES_PASSWORD:-carptms}@postgres:5432/carptms_db
+      - REDIS_URL=redis://:${REDIS_PASSWORD:-carptms}@redis:6379/0
+      - RUST_LOG=info
+      - APP_ENV=production
+    volumes:
+      - ./data/recordings:/app/recordings
+      - ./logs:/app/logs
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    networks:
+      carptms-net:
+        # 前端 nginx.conf 中 proxy_pass http://backend:8082 依赖该别名
+        aliases:
+          - backend
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------- PostgreSQL
+  postgres:
+    image: postgres:16-alpine
+    container_name: carptms-postgres
+    environment:
+      - POSTGRES_DB=carptms_db
+      - POSTGRES_USER=carptms
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-carptms}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - carptms-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U carptms -d carptms_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------- Redis
+  redis:
+    image: redis:7-alpine
+    container_name: carptms-redis
+    command: redis-server --requirepass ${REDIS_PASSWORD:-carptms}
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    networks:
+      - carptms-net
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------- Loki
+  loki:
+    image: grafana/loki:2.9.0
+    container_name: carptms-loki
+    ports:
+      - "3100:3100"
+    volumes:
+      - loki-data:/loki
+    networks:
+      - carptms-net
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------- Promtail
+  promtail:
+    image: grafana/promtail:2.9.0
+    container_name: carptms-promtail
+    volumes:
+      - ./logs:/logs
+      - ./promtail-config.yml:/etc/promtail/config.yml
+    command: -config.file=/etc/promtail/config.yml
+    depends_on:
+      - loki
+    networks:
+      - carptms-net
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------- Grafana
+  grafana:
+    image: grafana/grafana:10.3.1
+    container_name: carptms-grafana
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-admin}
+    ports:
+      - "3000:3000"
+    volumes:
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      - loki
+    networks:
+      - carptms-net
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------- Prometheus
+  prometheus:
+    image: prom/prometheus:v2.51.0
+    container_name: carptms-prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml
+    networks:
+      - carptms-net
+    restart: unless-stopped
+
+networks:
+  carptms-net:
+    driver: bridge
+
+volumes:
+  pgdata:
+  redis-data:
+  loki-data:
+  grafana-data:

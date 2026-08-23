@@ -21,6 +21,10 @@ pub mod sm4_crypto;
 pub mod key_management;
 // Phase 0.3: TLS 全链路基础设施
 pub mod tls;
+// mTLS 双向认证与客户端证书租户提取
+pub mod mtls;
+// DRM 数字版权管理（AES-256-GCM + Redis 密钥轮换）
+pub mod drm;
 
 pub use audit_log::{AuditLogEntry, AuditLogLevel, AuditLogger};
 pub use login_brute_force::{BruteForceStatus, LoginBruteForceGuard};
@@ -39,6 +43,14 @@ pub use tls::{
     build_acceptor, build_client_config_trusting, build_server_config, generate_self_signed,
     handshake_error, load_pem_pair, parse_cert_chain, parse_private_key, SelfSignedCert,
     ServerTlsSettings, TlsError, TlsMode,
+};
+
+// mTLS 双向认证导出
+pub use mtls::{build_rustls_server_config as build_mtls_server_config, MtlsConfig, MtlsError};
+
+// DRM 数字版权管理导出
+pub use drm::{
+    generate_watermark, init_global_drm_provider, AesGcmDrmProvider, DrmError, DrmProvider,
 };
 
 /// 安全管理器

@@ -118,6 +118,13 @@ pub struct VehicleCreate {
     pub insurance_fee: Option<f64>,
     pub service_fee: Option<f64>,
 
+    // 视频通道信息
+    pub video_channel_count: Option<i32>,
+    pub enabled_channels: Option<String>,
+
+    // 中控配置
+    pub installation_info: Option<String>,
+
     // 其他信息
     pub remark: Option<String>,
     pub create_user_id: Option<i32>,
@@ -199,6 +206,13 @@ pub struct VehicleUpdate {
     pub annual_fee: Option<f64>,
     pub insurance_fee: Option<f64>,
     pub service_fee: Option<f64>,
+
+    // 视频通道信息
+    pub video_channel_count: Option<i32>,
+    pub enabled_channels: Option<String>,
+
+    // 中控配置
+    pub installation_info: Option<String>,
 
     // 其他信息
     pub remark: Option<String>,
@@ -283,6 +297,13 @@ pub struct VehicleResponse {
     // 终端绑定信息
     pub terminal_count: Option<i32>,
     pub primary_terminal_no: Option<String>,
+
+    // 视频通道信息
+    pub video_channel_count: i32,
+    pub enabled_channels: Option<String>,
+
+    // 中控配置
+    pub installation_info: Option<String>,
 
     // 实时 GPS 数据（来自 vehicle_locations）
     pub speed: Option<f64>,
@@ -1249,7 +1270,7 @@ pub struct TerminalUpdate {
     pub protocol_version: Option<String>,
     pub install_position: Option<String>,
     pub is_primary: Option<bool>,
-    pub status: Option<i16>,
+    pub status: Option<i32>,
     #[serde(deserialize_with = "deserialize_dt_utc_option")]
     pub install_date: Option<DateTime<Utc>>,
     pub install_address: Option<String>,
@@ -1274,7 +1295,7 @@ pub struct TerminalResponse {
     pub protocol_version: Option<String>,
     pub install_position: Option<String>,
     pub is_primary: bool,
-    pub status: i16,
+    pub status: i32,
     pub install_date: Option<DateTime<Utc>>,
     pub install_address: Option<String>,
     pub install_technician: Option<String>,

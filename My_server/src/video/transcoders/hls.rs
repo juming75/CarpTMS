@@ -12,7 +12,7 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 use tokio::sync::{mpsc, Mutex, RwLock};
 use tokio::task::JoinHandle;
-use tracing::{debug, error, info};
+use tracing::{debug, error, info, trace};
 // chrono::Utc 未使用,移除导入
 
 /// TS 分片信息
@@ -813,8 +813,18 @@ impl HlsTranscoder {
                 }
             }
 
-            debug!("[HLS-v3.0] segment {} finalized, duration {:.2}s, has_key_frame={}, video_size={}, audio_size={}", 
-                index, duration, has_key, video_size, audio_size);
+            // [诊断日志] 分片完成 — 关键帧分片用 info 级别，普通分片用 debug
+            if has_key {
+                info!(
+                    "[HLS-v3.0] segment {} finalized (KEY FRAME): duration={:.2}s video={}B audio={}B ts={}B codec={:?} total_segments={}",
+                    index, duration, video_size, audio_size, segment.data.len(), video_codec, segment_count
+                );
+            } else {
+                debug!(
+                    "[HLS-v3.0] segment {} finalized: duration={:.2}s has_key=false video={}B audio={}B",
+                    index, duration, video_size, audio_size
+                );
+            }
         }
 
         Ok(())
@@ -860,14 +870,10 @@ impl HlsTranscoder {
 
         while let Some(frame) = frame_rx.recv().await {
             let status = *self.status.read().await;
-            crate::utils::log::debug_event(
-                "D",
-                "HLS process_frames_impl received frame",
-                serde_json::json!({
-                    "frame_type": format!("{:?}", frame.frame_type),
-                    "frame_len": frame.data.len(),
-                    "status": format!("{:?}", status),
-                }),
+            // ★ [阶段三 P3-extra C] 热路径删 debug_event(serde_json)，降为 trace 字面量
+            trace!(
+                "[HLS] recv frame_type={:?} len={} status={:?}",
+                frame.frame_type, frame.data.len(), status
             );
             if status == TranscoderStatus::Idle || status == TranscoderStatus::Error {
                 break;
@@ -913,8 +919,14 @@ impl HlsTranscoder {
             self.try_cache_parameter_sets(&frame.data).await;
 
             let mut segment_start = self.segment_start_time.lock().await;
+            // ★ [PANIC 修复] 用 saturating_sub 防止时间戳回退（设备 PTS 可能乱序/回退）导致 u64 减法溢出
+            let elapsed_ms = match *segment_start {
+                Some(start) if frame.timestamp >= start => frame.timestamp - start,
+                Some(_) => 0, // 时间戳回退，按 0 进度处理（不 finalize）
+                None => 0,
+            };
             let should_finalize = segment_start.is_some()
-                && (frame.timestamp - segment_start.unwrap_or(0) >= segment_duration_ms
+                && (elapsed_ms >= segment_duration_ms
                     || frame.frame_type == VideoFrameType::IFrame);
 
             if should_finalize {

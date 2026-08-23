@@ -24,7 +24,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use tokio::sync::RwLock;
 use tokio_util::sync::CancellationToken;
-use tracing::{error, info, warn};
+use tracing::{error, info, trace, warn};
 
 use crate::gateway::websocket_server::{UnifiedMessage, WebSocketSession};
 
@@ -433,7 +433,14 @@ impl WebSocketManager {
             ));
         }
 
-        info!("Broadcasted message to {} connections", connections.len());
+        // ★ [阶段一日志纪律] info → trace：无订阅（0 connections）是常态，每包 1 条 info
+        // 与上面 JT1078-TCP OK 合起来就是"每包 2 条 INFO"的源头（单日 217MB/45.9万包）。
+        // 保留可观测性：connections>0 仍打 info；0 时打 trace。
+        if connections.is_empty() {
+            trace!("Broadcasted message to 0 connections (no subscribers, skipped)");
+        } else {
+            info!("Broadcasted message to {} connections", connections.len());
+        }
     }
 }
 

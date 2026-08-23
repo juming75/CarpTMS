@@ -239,5 +239,8 @@ impl ApplicationState {
                 alert::AlertService::new(alert_pool, central::config::MonitorConfig::default());
             alert_service.start().await;
         });
+
+        // 启动诊断抓包过期清理任务（每 60 秒扫描 CAPTURES，回收过期任务与 pcap 文件）
+        crate::routes::admin::diagnostic::spawn_capture_cleanup_task();
     }
 }

@@ -136,6 +136,9 @@ pub fn configure_video_routes(cfg: &mut ServiceConfig) {
             .route("/streams/{stream_id}", web::get().to(get_stream_info))
             .route("/streams/{stream_id}/stats", web::get().to(get_stream_diagnostics))
             .route("/streams/{stream_id}/play", web::get().to(play_stream))
+            .route("/streams/{stream_id}/play", web::post().to(play_stream))
+            // [P2] 强制请求 IDR 关键帧（0x9102 控制指令 6，或重发 0x9101 触发推流）
+            .route("/streams/{stream_id}/force-keyframe", web::post().to(force_keyframe))
             .route("/quality-stats", web::get().to(get_quality_stats))
             .route("/metrics", web::get().to(get_stream_metrics))
             .route("/diagnose/{input}", web::get().to(diagnose_video))
@@ -541,6 +544,20 @@ pub async fn get_stream_diagnostics(path: web::Path<String>) -> HttpResponse {
 
     let total_frames = hub_stats.as_ref().map(|s| s.total_frames).unwrap_or(0);
     let keyframe_count = hub_stats.as_ref().map(|s| s.keyframe_count).unwrap_or(0);
+    let broadcast_key_count = hub_stats.as_ref().map(|s| s.broadcast_key_count).unwrap_or(0);
+    let fake_idr_dropped = hub_stats.as_ref().map(|s| s.fake_idr_dropped).unwrap_or(0);
+    // [P0 v3] H.264/H.265 真实随机访问点分类统计
+    let h264_idr_broadcast = hub_stats.as_ref().map(|s| s.h264_idr_broadcast).unwrap_or(0);
+    let hevc_idr_broadcast = hub_stats.as_ref().map(|s| s.hevc_idr_broadcast).unwrap_or(0);
+    let hevc_cra_broadcast = hub_stats.as_ref().map(|s| s.hevc_cra_broadcast).unwrap_or(0);
+    let hevc_cra_fake_dropped = hub_stats.as_ref().map(|s| s.hevc_cra_fake_dropped).unwrap_or(0);
+    let idr_fake_dropped = hub_stats.as_ref().map(|s| s.idr_fake_dropped).unwrap_or(0);
+    // [P1] H.264 IDR slice_header 校验失败次数
+    let slice_header_invalid = hub_stats.as_ref().map(|s| s.slice_header_invalid).unwrap_or(0);
+    // [P2] IDR 间隔监控 + 0x9105 强制请求状态
+    let last_real_key_age_secs = hub_stats.as_ref().and_then(|s| s.last_real_key_age_secs);
+    let force_keyframe_request_count = hub_stats.as_ref().map(|s| s.force_keyframe_request_count).unwrap_or(0);
+    let last_force_keyframe_age_secs = hub_stats.as_ref().and_then(|s| s.last_force_keyframe_age_secs);
     let subscriber_count = hub_stats.as_ref().map(|s| s.subscriber_count).unwrap_or(0);
     let total_bytes = hub_stats.as_ref().map(|s| s.total_bytes).unwrap_or(0);
     let last_activity_secs_ago = stream_meta
@@ -549,11 +566,19 @@ pub async fn get_stream_diagnostics(path: web::Path<String>) -> HttpResponse {
         .and_then(|t| t.elapsed().ok())
         .map(|d| d.as_secs());
 
-    // 诊断结论：直接回答前端"黑屏到底卡在哪一环"
+    // [D1] NAL 级与终端标志位对照诊断：
+    //   broadcast_key_count = NAL 级真实 key 广播数（is_rap，可信）
+    //   keyframe_count      = 终端标志位入口计数（不可信，仅供对照）
+    //   fake_idr_dropped    = 疑似 key 但 <800B 被门限丢弃数（FU-A 分片未重组时会 >0）
+    // [P0 v3] 补充：h264_idr/hevc_idr/hevc_cra 分别独立累计
     let diagnosis = if total_frames == 0 {
         "no_frames" // 后端未收到任何帧：终端未推流/0x9101 未送达/端口未监听
+    } else if broadcast_key_count == 0 && fake_idr_dropped == 0 {
+        "waiting_keyframe" // NAL 级从未见过 key：上行无 IDR，或前端等待中
+    } else if broadcast_key_count == 0 && fake_idr_dropped > 0 {
+        "fake_idr_gate" // IDR 疑似到达但 <800B 被门限丢弃：查 FU-A 重组（B1）
     } else if keyframe_count == 0 {
-        "waiting_keyframe" // 有帧但无关键帧：前端无法起解（GOP 门控）
+        "keyframe_flag_unreliable" // 服务器有 NAL 级 key 但终端标志位为 0：虚标方向相反
     } else if last_activity_secs_ago.map(|s| s >= 10).unwrap_or(false) {
         "stream_stalled" // 曾正常但已停帧 ≥10s
     } else {
@@ -573,12 +598,87 @@ pub async fn get_stream_diagnostics(path: web::Path<String>) -> HttpResponse {
             "hub": {
                 "total_frames": total_frames,
                 "keyframe_count": keyframe_count,
+                "broadcast_key_count": broadcast_key_count,
+                "fake_idr_dropped": fake_idr_dropped,
+                // [P0 v3] H.264/H.265 真实随机访问点分类统计
+                "h264_idr_broadcast": h264_idr_broadcast,
+                "hevc_idr_broadcast": hevc_idr_broadcast,
+                "hevc_cra_broadcast": hevc_cra_broadcast,
+                "hevc_cra_fake_dropped": hevc_cra_fake_dropped,
+                "idr_fake_dropped": idr_fake_dropped,
+                // [P1] H.264 IDR slice_header 校验失败
+                "slice_header_invalid": slice_header_invalid,
+                // [P2] IDR 间隔监控 + 0x9105 强制请求状态
+                "last_real_key_age_secs": last_real_key_age_secs,
+                "force_keyframe_request_count": force_keyframe_request_count,
+                "last_force_keyframe_age_secs": last_force_keyframe_age_secs,
                 "subscriber_count": subscriber_count,
                 "total_bytes": total_bytes,
             },
         },
         "timestamp": chrono::Utc::now().to_rfc3339(),
     }))
+}
+
+/// [P2] 强制请求终端发送 IDR 关键帧
+///
+/// 通过 MediaHub 标记本次 0x9105 / 0x9102 强制请求；节流 5 秒。
+/// 实际 JT808 指令下发由调用方在外部链路完成（0x9102 控制指令 6=关键帧请求，
+/// 或重新下发 0x9101 触发终端重新推流 → 自然带来新 IDR）。
+/// 状态通过 `/api/video/streams/{id}/stats` 中的 `force_keyframe_request_count` /
+/// `last_force_keyframe_age_secs` 字段观察。
+#[utoipa::path(
+    post,
+    path = "/api/video/streams/{stream_id}/force-keyframe",
+    tag = "Video",
+    params(("stream_id" = String, Path, description = "流ID")),
+    responses(
+        (status = 200, description = "已接受 / 节流中"),
+        (status = 404, description = "流不存在"),
+        (status = 500, description = "服务器内部错误")
+    )
+)]
+pub async fn force_keyframe(path: web::Path<String>) -> HttpResponse {
+    use crate::video::media_hub::ForceKeyframeResult;
+    let stream_id = path.into_inner();
+    let hub = crate::video::media_hub::MediaHub::global();
+    let result = hub.mark_force_keyframe_request(&stream_id).await;
+    match result {
+        ForceKeyframeResult::Accepted => {
+            tracing::info!("[P2-FORCE-IDR] ACCEPTED stream_id={}", stream_id);
+            HttpResponse::Ok().json(serde_json::json!({
+                "code": 200,
+                "message": "Force keyframe request accepted",
+                "data": { "stream_id": stream_id, "result": "accepted" },
+                "timestamp": chrono::Utc::now().to_rfc3339(),
+            }))
+        },
+        ForceKeyframeResult::Throttled => {
+            tracing::info!("[P2-FORCE-IDR] THROTTLED stream_id={}", stream_id);
+            HttpResponse::Ok().json(serde_json::json!({
+                "code": 200,
+                "message": "Force keyframe request throttled (within 5s window)",
+                "data": { "stream_id": stream_id, "result": "throttled" },
+                "timestamp": chrono::Utc::now().to_rfc3339(),
+            }))
+        },
+        ForceKeyframeResult::StreamNotFound => {
+            HttpResponse::NotFound().json(serde_json::json!({
+                "code": 404,
+                "message": "Stream not found (terminal not pushing or stream cleaned up)",
+                "data": { "stream_id": stream_id, "result": "not_found" },
+                "timestamp": chrono::Utc::now().to_rfc3339(),
+            }))
+        },
+        ForceKeyframeResult::LockError => {
+            HttpResponse::InternalServerError().json(serde_json::json!({
+                "code": 500,
+                "message": "Internal lock error",
+                "data": { "stream_id": stream_id, "result": "lock_error" },
+                "timestamp": chrono::Utc::now().to_rfc3339(),
+            }))
+        },
+    }
 }
 
 /// 播放视频流 — 注册流并下发 JT808 0x9101 指令请求终端推流，返回播放 URL

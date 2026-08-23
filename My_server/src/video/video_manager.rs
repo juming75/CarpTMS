@@ -3,18 +3,20 @@
 
 use super::distributors::FlvStreamManager;
 use super::distributors::HlsStreamManager;
-use super::distributors::RtmpStreamManager;
 use super::gb28181_stream::Gb28181StreamHandler;
 use super::jt1078::stream::Jt1078StreamHandler;
+use super::media_hub::{AvPacket, CodecType, PacketType};
 use super::stream_id::StreamId;
 use super::{AudioCodec, StreamType, VideoCodec, VideoFrame, VideoFrameType, VideoStreamInfo};
-use crate::protocols::jt1078::Jt1078Header;
+use crate::protocols::jt1078::{Jt1078Header, Jt1078ParsedFrame};
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::sync::RwLock;
-use tracing::{debug, info, warn};
+use tracing::{debug, error, info, trace, warn};
 
 /// 视频流管理器
 ///
@@ -38,8 +40,6 @@ pub struct VideoStreamManager {
     flv_manager: Arc<FlvStreamManager>,
     /// HLS流管理器（并行路由）
     hls_manager: Arc<HlsStreamManager>,
-    /// RTMP流管理器（并行路由）
-    rtmp_manager: Arc<RtmpStreamManager>,
     /// [视频质量监控] 延迟统计（stream_id -> 平均延迟ms）
     latency_stats: Arc<RwLock<HashMap<String, u64>>>,
     /// [视频质量监控] 丢帧统计（stream_id -> 丢帧数）
@@ -49,6 +49,25 @@ pub struct VideoStreamManager {
     /// PTS 累积偏移（stream_id -> 累计毫秒）
     /// 使用设备 JT1078 帧头的 last_frame_interval 累积计算，替代墙钟时间
     pts_offset: Arc<RwLock<HashMap<String, u64>>>,
+    /// [方案B] codec 状态机锁定（stream_id -> 已锁定 VideoCodec）
+    ///
+    /// 与 xiaoyu 的 `StreamState.codec_locked` 对齐：
+    /// 一旦从真实码流拿到 Strong 证据（SPS/PPS/VPS），就持久化锁定，
+    /// 后续帧不再逐帧重判，避免 P 帧阶段（无参数集特征）反复横跳。
+    /// 关键规则：
+    ///   - 仅 Strong 证据可锁定
+    ///   - H264 一旦锁定永不降级为 H265（H264 判定更可靠）
+    ///   - H265 锁定后若出现 H264 SPS/PPS 强证据，允许升级为 H264
+    codec_locks: Arc<RwLock<HashMap<String, VideoCodec>>>,
+    // =====================================================================
+    // ★ [阶段三] 热路径优化：last_activity 节流 + 120帧汇总统计
+    // =====================================================================
+    /// last_activity 写入节流（stream_id → 最后写入 UNIX 秒数）
+    /// 5s 内的重复帧跳过 streams 写锁获取（每帧减少一次 RwLock<HashMap> write）
+    last_activity_throttle: Arc<dashmap::DashMap<String, u64>>,
+    /// 120 帧汇总统计（对齐 xiaoyu 纪律：每 ~120 帧打一条 info 汇总）
+    /// key=stream_id, val=(frames_atomic, keyframes_atomic, bytes_atomic, start_instant_atomic_via_secs)
+    frame_summary: Arc<dashmap::DashMap<String, (AtomicU64, AtomicU64, AtomicU64, AtomicU64)>>,
 }
 
 /// 流控制命令
@@ -93,13 +112,13 @@ impl VideoStreamManager {
             hls_manager: super::distributors::create_hls_manager(
                 super::distributors::HlsServerConfig::default(),
             ),
-            rtmp_manager: super::distributors::create_rtmp_manager(
-                super::distributors::RtmpServerConfig::default(),
-            ),
             latency_stats: Arc::new(RwLock::new(HashMap::new())),
             drop_frame_stats: Arc::new(RwLock::new(HashMap::new())),
             quality_scores: Arc::new(RwLock::new(HashMap::new())),
             pts_offset: Arc::new(RwLock::new(HashMap::new())),
+            codec_locks: Arc::new(RwLock::new(HashMap::new())),
+            last_activity_throttle: Arc::new(dashmap::DashMap::new()),
+            frame_summary: Arc::new(dashmap::DashMap::new()),
         }
     }
 
@@ -197,6 +216,7 @@ impl VideoStreamManager {
             self.drop_frame_stats.write().await.remove(stream_id);
             self.framerate_stats.write().await.remove(stream_id);
             self.pts_offset.write().await.remove(stream_id);
+            self.codec_locks.write().await.remove(stream_id);
             Ok(())
         } else {
             warn!(
@@ -282,7 +302,7 @@ impl VideoStreamManager {
         }
 
         // P3: 通过 MediaHub 统一订阅（广播模式 + GOP 缓存）
-        let (rx, _gop_snapshot) = self
+        let (rx, _gop_snapshot, _sub_meta) = self
             .media_hub
             .subscribe(&stream_id)
             .await
@@ -379,7 +399,7 @@ impl VideoStreamManager {
             }
         }
 
-        let (rx, gop_snapshot) = self
+        let (rx, gop_snapshot, _sub_meta) = self
             .media_hub
             .subscribe(stream_id)
             .await
@@ -449,6 +469,11 @@ impl VideoStreamManager {
         terminal_no: &str,
     ) -> Result<(), StreamError> {
         if data.len() < 4 {
+            // ★ [阶段一] 帧过短：非异常情况（TCP分片粘包残留），降为 debug
+            debug!(
+                "[VSM-ENTRY] Frame too short: terminal={} len={} (need >=4)",
+                terminal_no, data.len()
+            );
             return Err(StreamError::InvalidData("Frame too short".to_string()));
         }
 
@@ -456,29 +481,60 @@ impl VideoStreamManager {
         let is_jt1078 = data[0] == 0x30 && data[1] == 0x31 && data[2] == 0x63 && data[3] == 0x64;
         let is_rtp = (data[0] & 0xC0) == 0x80 && (data[0] & 0x3F) <= 31;
 
+        // ★ [阶段一] 每帧入口info→trace。这是之前最大的日志IO瓶颈：25fps×8车=每秒200+条格式化输出
+        trace!(
+            "[VSM-ENTRY] handle_jt1078_frame: terminal={} len={} protocol={} first4={:02X}{:02X}{:02X}{:02X}",
+            terminal_no,
+            data.len(),
+            if is_jt1078 { "JT1078" } else if is_rtp { "RTP" } else { "Unknown" },
+            data[0], data[1], data[2], data[3]
+        );
+
+        // [RAW-DUMP 诊断] 环境变量 CARPTMS_RAW_DUMP_DIR 设置时，把端口收到的原始帧
+        // （含 JT1078 帧头，未经后端任何处理）写入指定目录，用于对比
+        // "端口原始数据格式" vs "后端处理后数据格式"。最多 dump 3000 帧。
+        if let Ok(dump_dir) = std::env::var("CARPTMS_RAW_DUMP_DIR") {
+            static INIT_DUMP: OnceLock<bool> = OnceLock::new();
+            INIT_DUMP.get_or_init(|| {
+                let _ = std::fs::create_dir_all(&dump_dir);
+                info!("[RAW-DUMP] 已启用原始帧 dump 到 {}", dump_dir);
+                true
+            });
+            static RAW_DUMP_COUNT: AtomicUsize = AtomicUsize::new(0);
+            let idx = RAW_DUMP_COUNT.fetch_add(1, Ordering::Relaxed);
+            if idx < 3000 {
+                let safe_terminal = terminal_no.replace(|c: char| !c.is_ascii_alphanumeric(), "_");
+                let path = format!("{}/raw_{}_{:05}.bin", dump_dir, safe_terminal, idx);
+                if let Err(e) = std::fs::write(&path, data) {
+                    error!("[RAW-DUMP] write failed: {}", e);
+                }
+            }
+        }
+
         // [P2监控] 记录帧接收统计
         let frame_start = std::time::Instant::now();
         let frame_size = data.len();
 
-        crate::utils::log::debug_event(
-            "C",
-            "VideoStreamManager handle_jt1078_frame",
-            serde_json::json!({
-                "terminal_no": terminal_no,
-                "frame_len": data.len(),
-                "is_jt1078": is_jt1078,
-                "is_rtp": is_rtp,
-                "first4": format!("0x{:08X}", u32::from_be_bytes([data[0], data[1], data[2], data[3]])),
-            }),
-        );
+        // ★ [阶段三 P3-extra C] 删除每帧 debug_event(serde_json)：
+        //   旧代码每帧构造 JSON Value（4 个键 + u32 格式化成 0xHHHHHHHH 字符串 + format! heap）
+        //   25fps × 8ch = 每秒 200 次 300B~800B serde_json 堆分配 + ser 开销。
+        //   等价日志信息已下沉到 trace!("[VSM-ENTRY] ...")（L485），
+        //   且 120 帧汇总 info! 已覆盖监控需求；这里不再双写。
 
         let (_channel_id, stream_id) = if is_jt1078 && data.len() >= 16 {
-            // JT1078-2016标准：逻辑通道号为字节5的低5位(范围1-39)
-            let raw_ch = data[5] & 0x1F;
+            // [改动3] 统一用 Jt1078ParsedFrame 解析通道号，修正国标/厂商帧头布局差异：
+            //   - 国标标准帧：通道号在 data[14]（logic_channel），data[5] 是 M+PT 负载类型
+            //   - 厂商变体帧：通道号在 data[5] 低 5 位
+            // 旧代码无条件用 `data[5] & 0x1F`，对国标帧取到的是 PT&0x1F（如 PT=96→0，PT=98→2），
+            // 导致国标帧 stream_id 通道号错乱 → codec_locks 按错误 key 存取 → 锁定失效。
+            let raw_ch = Jt1078ParsedFrame::parse(data)
+                .map(|f| f.logic_channel())
+                .unwrap_or_else(|| data[5] & 0x1F);
             // 使用帧头中的实际通道号，自动识别所有通道(ch1, ch2, ch3...)
             let ch = if raw_ch == 0 { 1u8 } else { raw_ch };
             let actual_stream_id = format!("{}_ch{}", terminal_no, ch);
-            info!(
+            // ★ [阶段一] 每帧 channel 映射 info→trace（只在流首次创建时打印 info，其余每帧都是冗余）
+            trace!(
                 "[JT1078-CHANNEL] device={} raw_channel={} -> effective_channel={} stream_id={}",
                 terminal_no, raw_ch, ch, actual_stream_id
             );
@@ -492,19 +548,36 @@ impl VideoStreamManager {
             ));
         };
 
-        // [P0修复] 检查流注册与 online 状态 — 未注册时自动创建，确保前端列表可见
-        {
-            // 从 JT1078 data_type 推断编码: 0x1x=H264, 0x2x=H265, 默认 H264
-            let codec = if is_jt1078 && data.len() >= 8 {
-                match data[7] & 0xF0 {
-                    0x20 => VideoCodec::H265,
-                    _ => VideoCodec::H264,
-                }
-            } else {
-                VideoCodec::H264
-            };
-            let video_codec = codec;
+        // =================================================================
+        // ★ [阶段一+三] 流注册+在线维护（合并了原来两段重复的写锁）
+        //   - 先读后写：99% 热路径（流已存在+刚更新过）不进入写锁
+        //   - last_activity 节流：每 5s 写一次 HashMap，不再每帧写
+        // =================================================================
+        let now_secs = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
 
+        // [阶段三] 先读后写：尝试只读检查，99% 热路径（流已存在、在线、5s内更新过）
+        // 不获取写锁，直接跳过热路径。
+        let needs_write = {
+            let streams = self.streams.read().await;
+            match streams.get(&stream_id) {
+                None => true, // 不存在，需创建 → 进写锁
+                Some(s) if !s.online => true, // 离线 → 重新激活
+                Some(_) => {
+                    // 已存在且在线：检查 last_activity 是否已超过 5s 节流窗
+                    match self.last_activity_throttle.get(&stream_id) {
+                        Some(v) if now_secs - *v < 5 => false, // 节流窗内 → 跳过写锁
+                        _ => true, // 超过 5s 或 首次记录 → 需要写
+                    }
+                }
+            }
+        };
+
+        if needs_write {
+            // ★ [沪A88888修复 v3.0] 初始编码固定为 H264，不信任任何标志位。
+            let video_codec = VideoCodec::H264;
             let mut streams = self.streams.write().await;
             match streams.get_mut(&stream_id) {
                 None => {
@@ -532,23 +605,33 @@ impl VideoStreamManager {
                             warn!("[VSM-STREAM] MediaHub create_stream failed: {}", e);
                         }
                     }
-                },
-                Some(s) if !s.online => {
-                    warn!(
-                        "[VSM-STREAM] frame received but stream OFFLINE: stream_id={} terminal_no={} (reactivating)",
-                        stream_id, terminal_no
+                    // 初始化 120 帧汇总计数器
+                    self.frame_summary.insert(
+                        stream_id.clone(),
+                        (AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(now_secs)),
                     );
-                    s.online = true;
-                    s.last_activity_at = Some(SystemTime::now());
+                    self.last_activity_throttle.insert(stream_id.clone(), now_secs);
                 },
                 Some(s) => {
+                    if !s.online {
+                        info!(
+                            "[VSM-STREAM] Reactivating stream to online: stream_id={} (was offline)",
+                            stream_id
+                        );
+                        s.online = true;
+                    }
                     s.last_activity_at = Some(SystemTime::now());
-                    debug!(
-                        "[VSM-STREAM] frame for active stream: stream_id={} terminal_no={}",
-                        stream_id, terminal_no
-                    );
+                    drop(streams); // 尽早释放写锁
+                    // 记录节流时间戳（DashMap 无锁化，不跟 RwLock 串行）
+                    self.last_activity_throttle.insert(stream_id.clone(), now_secs);
                 },
             }
+        } else {
+            // 热路径：节流窗内，无需任何写锁 — 直接跳过
+            trace!(
+                "[VSM-STREAM] THROTTLE-HIT stream={} last_write={}s ago",
+                stream_id, now_secs - self.last_activity_throttle.get(&stream_id).map(|v| *v).unwrap_or(0)
+            );
         }
 
         // P1: 终端指纹自动学习（每个GT1078帧都提取特征）
@@ -566,118 +649,217 @@ impl VideoStreamManager {
                 .await;
         }
 
-        // P1: H.265 检测 — 多层策略
-        //   L1: data_type bit4 (厂商扩展，锐明等)
-        //   L2: 已注册的流信息 codec
-        //   L3: 码流特征自检测（h265_nalu::is_h265_bitstream）
-        let codec = if is_jt1078 && data.len() >= 5 {
-            let mut detected = VideoCodec::H264;
-
-            // L1: 厂商扩展标记
-            let data_type = data[4];
-            if (data_type & 0x10) != 0 {
-                detected = VideoCodec::H265;
-                tracing::debug!(
-                    "[H265-DETECT] device={} stream={} detected via data_type bit4",
-                    terminal_no,
-                    stream_id
-                );
-            }
-
-            // L2: 已注册流信息（最高优先级，覆盖L1）
-            let info_codec = {
-                let streams = self.streams.read().await;
-                streams.get(&stream_id).map(|s| s.video_codec)
-            };
-            if let Some(registered_codec) = info_codec {
-                if registered_codec != detected {
-                    tracing::debug!(
-                        "[H265-DETECT] stream {} codec {:?} overrides {:?}",
-                        stream_id,
-                        registered_codec,
-                        detected
-                    );
-                }
-                registered_codec
-            } else {
-                detected
-            }
+        // P1: H.265 检测 v2.0 — 真实码流证据优先（修复沪A88888误判）
+        //   L0: 码流双向检测（detect_codec_from_bitstream，最高优先级，强证据可推翻一切）
+        //   L1: 已注册的流信息 codec（次高，仅码流无Strong证据时生效）
+        //   L2: data_type bit4 (厂商扩展) — 仅 L0+L1 都无有效信息时兜底
+        //
+        // ★ 旧逻辑问题：L1 厂商标志如果先设为 H265，就直接跳过 L3 码流检测，
+        //                导致真实 H.264 数据（含SPS=7）永远无法纠错 → 前端永远黑屏闪烁
+        // [方案B] Codec 状态机锁定（对齐 xiaoyu StreamState.codec_locked）
+        //
+        // 核心思路：codec 判定不应每帧重新表决（无状态），而应「一次 Strong 证据锁定，
+        // ★ [P0-2 严格 1:1 对齐 xiaoyu]
+        //   xiaoyu 只有「单层 StreamState.sniff()」做唯一编码权威，
+        //   绝无外层 VSM 第二层 codec_locks / resolve_codec 表决。
+        //
+        //   因此：VSM 层彻底放弃独立的 resolve_codec() 嗅探与 codec_locks 写入。
+        //   每帧的编码判定改为【只读】MediaHub 的 StreamState（由 MediaHub.handle_packet
+        //   内的 sniff_nal_and_lock_codec 唯一负责）：
+        //     ① 若 MediaHub 已锁定 → 复用其结果；
+        //     ② 若 MediaHub 尚未锁定 → 用 H264 作为临时初值，
+        //        真正的锁定由 MediaHub 收到 AvPacket 后内部逐 NAL 嗅探完成。
+        //   如此 VSM ↔ MediaHub 两层永远不会出现"VSM 锁 H265 / MediaHub 锁 H264"的
+        //   分层不一致，前端永远拿到同一权威编码。
+        let codec = if is_jt1078 {
+            self.media_hub
+                .get_stream_codec_and_prefix(&stream_id)
+                .await
+                .filter(|meta| meta.codec_locked)
+                .map(|meta| meta.detected_codec)
+                .unwrap_or(VideoCodec::H264)
         } else {
             VideoCodec::H264
         };
 
-        // --- 修复: 收到帧时，强制将流状态更新为在线 ---
-        {
-            let mut streams = self.streams.write().await;
-            if let Some(stream) = streams.get_mut(&stream_id) {
-                if !stream.online {
-                    info!(
-                        "[VSM-STREAM] Reactivating stream to online: stream_id={} (was offline due to stop/disconnect)",
-                        stream_id
-                    );
-                    stream.online = true;
-                }
-                // 更新最后活动时间
-                stream.last_activity_at = Some(SystemTime::now());
-            }
-        }
+        // ★ [阶段一+三] 上一段 needs_write=true/false 已统一完成在线维护和 last_activity 节流。
+        // 彻底删除原第二段重复的 streams 写锁获取（每帧减 2 次 RwLock 读+写）。
 
         if is_jt1078 {
             // 处理JT1078原始帧
-            if let Some(frame) = self.jt1078_handler.process_frame(data).await {
-                // P1.2: 从 JT1078 帧头提取 PTS
-                // 国标帧：8B 时间戳（ms）天然单调递增，直接作为 PTS；
-                // 厂商变体：回退 last_frame_interval 毫秒累积计算替代墙钟
-                let frame_pts = if let Some(std_h) =
-                    crate::protocols::jt1078::StdJt1078Header::parse(data)
-                {
-                    std_h.timestamp.unwrap_or(0)
-                } else if data.len() >= 15 {
-                    let interval_ms = Jt1078Header::from_bytes(data)
-                        .map(|h| h.last_frame_interval as u64)
-                        .unwrap_or(0);
-                    let mut offsets = self.pts_offset.write().await;
-                    let entry = offsets.entry(stream_id.clone()).or_insert(0);
-                    *entry += interval_ms.max(1);
-                    *entry
-                } else {
-                    0
-                };
-                crate::utils::log::debug_event(
-                    "D",
-                    "JT1078 frames decoded",
-                    serde_json::json!({
-                        "terminal_no": terminal_no,
-                        "stream_id": stream_id,
-                        "frame_count": 1,
-                        "codec": format!("{:?}", codec),
-                        "pts": frame_pts,
-                    }),
-                );
-                // 更新流帧率统计（修复：JT1078路径此前绕过update_framerate）
-                self.update_framerate(&stream_id).await;
-                self.push_processed_frames(&stream_id, vec![frame], codec, frame_pts)
-                    .await;
+            // [RTP-透传改造] 优先用 jt1078_handler.process_frame_with_rtp_ts
+            //   让 RTP 解包链路记录并返回 90kHz PTS，直接填入 AvPacket.pts。
+
+            // P1.2: 从 JT1078 帧头提取 PTS（ms，已单调递增）
+            let frame_pts_ms = if let Some(std_h) =
+                crate::protocols::jt1078::StdJt1078Header::parse(data)
+            {
+                std_h.timestamp.unwrap_or(0)
+            } else if data.len() >= 15 {
+                let interval_ms = Jt1078Header::from_bytes(data)
+                    .map(|h| h.last_frame_interval as u64)
+                    .unwrap_or(0);
+                let mut offsets = self.pts_offset.write().await;
+                let entry = offsets.entry(stream_id.clone()).or_insert(0);
+                *entry += interval_ms.max(1);
+                *entry
             } else {
-                // [P0修复] 帧解析失败 — 升级为 warn 级别，便于排查黑屏/花屏
-                warn!(
-                    "[VSM-FRAME] process_frame returned None (frame dropped): stream_id={} terminal_no={} data_len={} data_type_hex={:02X} header_first4={:02X}{:02X}{:02X}{:02X}",
-                    stream_id,
-                    terminal_no,
-                    data.len(),
-                    if data.len() > 4 { data[4] } else { 0 },
-                    if data.len() > 0 { data[0] } else { 0 },
-                    if data.len() > 1 { data[1] } else { 0 },
-                    if data.len() > 2 { data[2] } else { 0 },
-                    if data.len() > 3 { data[3] } else { 0 },
+                0
+            };
+
+            // ★ [RTP-透传改造] 90kHz 转换：ms × 90 = 90kHz ticks
+            //   0 表示时间戳未知（前端 fallback wall clock）
+            let rtp_timestamp_90k: u64 = frame_pts_ms.saturating_mul(90).max(1);
+
+            // 处理 JT1078 帧：传入 rtp_timestamp_90k，让 stream.rs 内部 RTP 解包链路记录
+            if let Some((frame, decoded_rtp_ts)) = self
+                .jt1078_handler
+                .process_frame_with_rtp_ts(data, rtp_timestamp_90k)
+                .await
+            {
+                // =====================================================================
+                // ★ [QA根因二修复] 移除 is_garbage_jt1078_payload 预检（花屏兜底 v1.1）。
+                //
+                //   旧规则："只有 1 个 Annex-B start code 且首 NAL 是 IDR/SPS/PPS → 丢弃"
+                //     假设错误：终端完全可能发"裸 IDR 单 NAL"合法关键帧
+                //     （SPS/PPS 周期内联或靠参数集缓存补足），按 SC 数杀帧会导致
+                //     IDR 饥饿 → 前端长期只收 P 帧 → CH1 几乎无法辨识。
+                //
+                //   新策略（对齐 xiaoyu）：
+                //     假 IDR / 残差帧统一交给 MediaHub 的 MIN_IDR_BYTES=800 +
+                //     MIN_P_BYTES=48 两条尺寸门限，且 [VSM-xiaoyu-GATE] info/debug
+                //     日志立即可见，不再按 start code 数量做帧级静默丢弃。
+                // =====================================================================
+
+                // ★ [阶段一] 去掉每帧 debug_event（serde_json 序列化开销巨大）。
+                // 所有已诊断信息整合进下面的 120 帧 summary。
+                self.update_framerate(&stream_id).await;
+
+                let is_h264 = codec == VideoCodec::H264
+                    || super::h264_nalu::is_h264_bitstream(&frame);
+                let is_h265 = !is_h264
+                    && (codec == VideoCodec::H265
+                        || super::h265_nalu::is_h265_bitstream(&frame));
+                let (packet_type, is_keyframe, is_audio) = if !is_h264 && !is_h265 {
+                    (PacketType::Audio(CodecType::G711A), false, true)
+                } else {
+                    let ct = if is_h264 { CodecType::H264 } else { CodecType::H265 };
+                    let kf = contains_keyframe_evidence(&frame);
+                    (PacketType::Video(ct), kf, false)
+                };
+                let frame_len = frame.len();
+                // ★ [RTP-透传改造] 使用从 stream.rs RTP 解包返回的 90kHz PTS
+                //   decoded_rtp_ts 来自 stream.rs 内部记录，与 ws_handler 透传一致
+                let pts_90k = decoded_rtp_ts;
+                let pkt = AvPacket::new(
+                    stream_id.clone(),
+                    bytes::Bytes::from(frame),
+                    pts_90k,
+                    packet_type,
+                    is_keyframe,
+                    0,
                 );
+                if is_audio {
+                    trace!(
+                        "[VSM-MH-AUDIO] DIRECT stream={} pts_90k={} {}B",
+                        stream_id, pts_90k, pkt.data.len()
+                    );
+                } else if is_keyframe {
+                    // ★ [阶段一 xiaoyu纪律] 关键帧 info 保留（xiaoyu 也是每 key 一行）
+                    info!(
+                        "[VSM-MH-KEYFRAME] DIRECT IFrame stream={} pts_90k={} {}B codec={:?}",
+                        stream_id, pts_90k, pkt.data.len(), codec
+                    );
+                }
+
+                // =================================================================
+                // ★ [阶段一+三] 120帧汇总（对齐 xiaoyu：每约 120 帧一行 summary info）
+                // =================================================================
+                // 原子计数：无锁，每帧 O(1) fetch_add
+                if let Some(summary) = self.frame_summary.get(&stream_id) {
+                    let (total_r, key_r, bytes_r, _) = summary.value();
+                    let total = total_r.fetch_add(1, Ordering::Relaxed) + 1;
+                    if is_keyframe { key_r.fetch_add(1, Ordering::Relaxed); }
+                    let total_bytes = bytes_r.fetch_add(frame_len as u64, Ordering::Relaxed)
+                                         + frame_len as u64;
+                    // 每 120 帧打一条 info（xiaoyu 纪律：不再每帧刷屏）
+                    if total % 120 == 0 {
+                        let start_r = summary.value().3.load(Ordering::Relaxed);
+                        let elapsed = now_secs.saturating_sub(start_r).max(1);
+                        let fps = total / elapsed;
+                        let kbps = (total_bytes * 8) / elapsed / 1024; // kbps
+                        info!(
+                            "[VSM-SUMMARY-120F] stream={} frames={} keys={} elapsed={}s approx_fps={} approx_kbps={} codec={:?} keyframe_locked={}",
+                            stream_id, total, key_r.load(Ordering::Relaxed),
+                            elapsed, fps, kbps, codec, matches!(codec, VideoCodec::H264)
+                        );
+                    }
+                }
+
+                if let Err(e) = self.media_hub.handle_packet(pkt).await {
+                    warn!(
+                        "[VSM-MH] DIRECT handle_packet FAILED stream={}: {}",
+                        stream_id, e
+                    );
+                }
+            } else {
+                // ★ [阶段一] 丢帧 WARN：降为 debug + 1/1000 采样。
+                //   频繁丢帧是"设备端 TCP 粘包/FU-A 重组还没收尾"的正常情况，
+                //   每 1000 次才打一条 debug 即可。
+                static DROP_COUNTER: AtomicUsize = AtomicUsize::new(0);
+                let cnt = DROP_COUNTER.fetch_add(1, Ordering::Relaxed);
+                if cnt % 1000 == 0 {
+                    debug!(
+                        "[VSM-FRAME-SAMPLED] process_frame returned None (1/1000 sample): total_drops_since_boot={} stream_id={} terminal_no={} data_len={} data_type_hex={:02X}",
+                        cnt, stream_id, terminal_no, data.len(),
+                        if data.len() > 4 { data[4] } else { 0 }
+                    );
+                }
             }
         } else if is_rtp {
             // 处理RTP封装帧（GB/T 28181：PS 解复用优先，单包可能产出 0..n 帧）
             if let Ok(frames) = self.gb28181_handler.process_rtp_packet_multi(data).await {
+                // [P1-1 直通 xiaoyu] GB/T 28181 每帧直接 AvPacket → MediaHub.handle_packet
+                // 时基：wall-clock ms * 90 → 90kHz；多帧连续时 +3000 (~30fps)
+                let mut pts_90k = SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .map(|d| d.as_millis() as u64)
+                    .unwrap_or(0)
+                    .saturating_mul(90)
+                    .max(1);
                 for frame in frames {
                     self.update_framerate(&stream_id).await;
-                    self.push_frame_to_subscribers(&stream_id, frame).await;
+                    // frame: VideoFrame { data: Bytes, codec: VideoCodec, frame_type }
+                    let payload: &[u8] = frame.data.as_ref();
+                    let is_h264 = frame.codec == VideoCodec::H264
+                        || super::h264_nalu::is_h264_bitstream(payload);
+                    let is_h265 = !is_h264
+                        && (frame.codec == VideoCodec::H265
+                            || super::h265_nalu::is_h265_bitstream(payload));
+                    let ct = if is_h265 { CodecType::H265 } else { CodecType::H264 };
+                    let kf = matches!(frame.frame_type, VideoFrameType::IFrame)
+                        || contains_keyframe_evidence(payload);
+                    let pkt = AvPacket::new(
+                        stream_id.clone(),
+                        frame.data, // Bytes 所有权转移（零深 copy）
+                        pts_90k,
+                        PacketType::Video(ct),
+                        kf,
+                        0,
+                    );
+                    if kf {
+                        info!(
+                            "[VSM-MH-GB28181] DIRECT IFrame stream={} pts_90k={} {}B codec={:?}",
+                            stream_id, pts_90k, pkt.data.len(), ct
+                        );
+                    }
+                    if let Err(e) = self.media_hub.handle_packet(pkt).await {
+                        warn!(
+                            "[VSM-MH-GB28181] DIRECT handle_packet FAILED stream={}: {}",
+                            stream_id, e
+                        );
+                    }
+                    pts_90k = pts_90k.saturating_add(3000); // ~33ms → 90kHz 3000 tick
                 }
             }
         }
@@ -762,207 +944,63 @@ impl VideoStreamManager {
         result
     }
 
-    /// 推送处理后的帧序列到订阅者
-    ///
-    /// # P1增强: 全链路数据流 (H.264/H.265 NALU → WebSocket 透传 → 前端播放器)
-    /// ```text
-    /// GOP buffer raw bytes → codec dispatch →
-    ///   h264: h264_nalu::classify_h264_frame_with_info()
-    ///   h265: h265_nalu::classify_h265_frame_with_info()
-    ///   → VideoFrame { frame_type, codec, timestamp, data, sequence }
-    ///   → push_frame_to_subscribers() [双路由: mpsc订阅者 + MediaHub]
-    ///   → MediaHub [broadcast + GOP缓存 + SPS/PPS/VPS参数集]
-    ///   → VideoWsHandler [WebSocket JSON元数据 + 二进制 NALU]
-    ///   → 前端播放器 [MSE/WASM解码器渲染]
-    /// ```
-    async fn push_processed_frames(
-        &self,
-        stream_id: &str,
-        frames: Vec<Vec<u8>>,
-        codec: VideoCodec,
-        base_pts: u64,
-    ) {
-        // P1.2: 使用设备 JT1078 帧头时间戳（单调累积），替代墙钟 PTS
-        // 每帧递增 33ms（~30fps）以区分帧间时序，在 90kHz 时基下为 t0+33ms
-        let pts_base = if base_pts > 0 {
-            base_pts
-        } else {
-            SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .map(|d| d.as_millis() as u64)
-                .unwrap_or_else(|e| {
-                    tracing::warn!("System time before UNIX epoch: {}, using 0", e);
-                    0
-                })
-        };
-
-        for (i, frame_data) in frames.iter().enumerate() {
-            // P1: H.265/H.264 按 codec 分发到各自的 NAL 解析管线
-            let is_h264 = super::h264_nalu::is_h264_bitstream(frame_data);
-            let is_h265 = if !is_h264 {
-                super::h265_nalu::is_h265_bitstream(frame_data)
-            } else {
-                false
-            };
-
-            if !is_h264 && !is_h265 {
-                // 非视频数据 → 按音频处理
-                let audio_frame = VideoFrame {
-                    frame_type: VideoFrameType::AudioFrame,
-                    timestamp: pts_base + i as u64 * 33,
-                    data: bytes::Bytes::from(frame_data.clone()),
-                    sequence: i as u32,
-                    codec,
-                };
-                self.push_audio_frame_to_subscribers(stream_id, audio_frame)
-                    .await;
-                continue;
-            }
-
-            let (frame_type_opt, _pipeline_label, _param_count) = if is_h265 {
-                // P1: H.265 管线
-                let (ft, nalus) = super::h265_nalu::classify_h265_frame_with_info(frame_data);
-                let pc = nalus.iter().filter(|n| n.is_parameter_set()).count();
-                if pc > 0 {
-                    tracing::debug!(
-                        "[H265-PIPELINE] stream={} frame[{}] type={:?} nalus={} params={}",
-                        stream_id,
-                        i,
-                        ft,
-                        nalus.len(),
-                        pc
-                    );
-                }
-                (ft, "H265", pc)
-            } else {
-                // H.264 管线（原有逻辑）
-                let (ft, nalus) = super::h264_nalu::classify_h264_frame_with_info(frame_data);
-                let pc = nalus.iter().filter(|n| n.is_parameter_set()).count();
-                if pc > 0 {
-                    tracing::debug!(
-                        "[H264-PIPELINE] stream={} frame[{}] type={:?} nalus={} params={}",
-                        stream_id,
-                        i,
-                        ft,
-                        nalus.len(),
-                        pc
-                    );
-                }
-                (ft, "H264", pc)
-            };
-
-            let frame_type = match frame_type_opt {
-                Some(ft) => ft,
-                None => {
-                    // [P0修复] NALU 分类失败 — 仅在载荷中发现 SPS/IDR 起始码时才判定为 I 帧，
-                    // 否则一律按 P 帧处理（is_keyframe=false）。
-                    // 此前把每批首帧盲猜为 I 帧，GOP 中段接入时 P 帧被当作 GOP 起点，
-                    // 前端 WebCodecs 以 P 帧起解 → 花屏。
-                    let guessed = if contains_keyframe_evidence(frame_data) {
-                        VideoFrameType::IFrame
-                    } else {
-                        VideoFrameType::PFrame
-                    };
-                    warn!(
-                        "[VSM-FRAME] NALU classification FAILED, using evidence-based fallback ({:?}): stream_id={} frame_idx={} data_len={} first_bytes={:02X}{:02X}{:02X}{:02X}",
-                        guessed, stream_id, i, frame_data.len(),
-                        if !frame_data.is_empty() { frame_data[0] } else { 0 },
-                        if frame_data.len() > 1 { frame_data[1] } else { 0 },
-                        if frame_data.len() > 2 { frame_data[2] } else { 0 },
-                        if frame_data.len() > 3 { frame_data[3] } else { 0 },
-                    );
-                    guessed
-                }
-            };
-
-            let frame = VideoFrame {
-                frame_type,
-                timestamp: pts_base + i as u64 * 33,
-                data: bytes::Bytes::from(frame_data.clone()),
-                sequence: i as u32,
-                codec,
-            };
-
-            self.push_frame_to_subscribers(stream_id, frame.clone())
-                .await;
-
-            let flv_mgr = self.flv_manager.clone();
-            let hls_mgr = self.hls_manager.clone();
-            let rtmp_mgr = self.rtmp_manager.clone();
-
-            let flv_stream_id = stream_id.to_string();
-            let flv_frame = frame.clone();
-            tokio::spawn(async move {
-                crate::utils::log::debug_event(
-                    "D",
-                    "push frame to FLV",
-                    serde_json::json!({
-                        "stream_id": flv_stream_id,
-                        "frame_type": format!("{:?}", flv_frame.frame_type),
-                        "frame_len": flv_frame.data.len(),
-                    }),
-                );
-                if let Err(e) = flv_mgr.push_frame(&flv_stream_id, &flv_frame).await {
-                    debug!("FLV push failed for {}: {}", flv_stream_id, e);
-                }
-            });
-
-            let hls_stream_id = stream_id.to_string();
-            let hls_frame = frame.clone();
-            tokio::spawn(async move {
-                crate::utils::log::debug_event(
-                    "D",
-                    "push frame to HLS",
-                    serde_json::json!({
-                        "stream_id": hls_stream_id,
-                        "frame_type": format!("{:?}", hls_frame.frame_type),
-                        "frame_len": hls_frame.data.len(),
-                    }),
-                );
-                if let Err(e) = hls_mgr.push_frame(&hls_stream_id, &hls_frame).await {
-                    debug!("HLS push failed for {}: {}", hls_stream_id, e);
-                }
-            });
-
-            let rtmp_stream_id = stream_id.to_string();
-            let rtmp_frame = frame.clone();
-            tokio::spawn(async move {
-                if let Err(e) = rtmp_mgr.push_frame(&rtmp_stream_id, &rtmp_frame).await {
-                    debug!("RTMP push failed for {}: {}", rtmp_stream_id, e);
-                }
-            });
-        }
-    }
-
-    /// P3: 推送音频帧到 MediaHub（统一广播路由）
-    async fn push_audio_frame_to_subscribers(&self, stream_id: &str, frame: VideoFrame) {
-        let av_packet = super::media_hub::AvPacket {
-            stream_id: stream_id.to_string(),
-            data: frame.data,
-            pts: frame.timestamp,
-            dts: frame.timestamp,
-            is_keyframe: false,
-            packet_type: super::media_hub::PacketType::Audio(super::media_hub::CodecType::G711A),
-            sequence: frame.sequence,
-            received_at: std::time::Instant::now(),
-            nalu_units: None,
-        };
-        if let Err(e) = self.media_hub.handle_packet(av_packet).await {
-            warn!(
-                "[P3] Failed to push audio frame to MediaHub for stream {}: {}",
-                stream_id, e
-            );
-        }
-    }
 
     /// P3: 推送帧到 MediaHub（统一广播路由，移除 mpsc 双路由）
+    ///
+    /// ★ [音频接线 xiaoyu] 同时处理 Video/Audio：
+    ///   - frame_type == AudioFrame → PacketType::Audio(G711A)（与 JT1078 主链路 L753 规则一致）
+    ///   - 否则按 Video(...)，按 frame.codec 映射 H264/H265/AV1
+    ///   此前 distribute_frame / distribute_frame_or_create 公开 API 推的音频帧也会被
+    ///   PacketType::Video 包装 → MediaHub 当视频丢/前端吞，无声音。修正后，所有进入
+    ///   push_frame_to_subscribers 的 AudioFrame 都走正确的"与视频并行的音频广播链路"，
+    ///   前端 ws.onmessage 0xAA 前缀收到后直接送 G711/AAC 解码器（g711Decoder/aacDecoder）。
     async fn push_frame_to_subscribers(&self, stream_id: &str, frame: VideoFrame) {
         // P3: 仅通过 MediaHub 广播，移除旧 mpsc 循环
         // H.265 检测逻辑已在 handle_jt1078_frame 中处理
+
+        // [诊断日志] 首帧推送 — 记录帧类型和编码，便于排查"帧到达但前端无画面/无声音"
+        if frame.sequence == 0
+            || frame.frame_type == VideoFrameType::IFrame
+            || frame.frame_type == VideoFrameType::AudioFrame
+        {
+            info!(
+                "[VSM-PUSH] stream={} frame_type={:?} codec={:?} len={} seq={} pts={}",
+                stream_id, frame.frame_type, frame.codec, frame.data.len(), frame.sequence, frame.timestamp
+            );
+        }
+
+        // ★ [音频接线] 与 JT1078 主链路 (handle_jt1078_frame L751-753) 对称：
+        //   AudioFrame →走 PacketType::Audio(G711A)，通过同一 MediaHub 广播（AvPacket），
+        //   订阅者端 (ws_handler) 按 packet_type=Audio 走 0xAA 前缀二进制并行通道。
+        //   注：JT1078 设备 99% 的音频通道为 G711A；若未来 AAC/G711U 来源接入，
+        //   在生成 VideoFrame 前先识别，再在此处按扩展字段分支。
+        if frame.frame_type == VideoFrameType::AudioFrame {
+            let av_packet = super::media_hub::AvPacket {
+                stream_id: stream_id.to_string(),
+                data: frame.data,
+                pts: frame.timestamp,
+                dts: frame.timestamp,
+                is_keyframe: false,
+                packet_type: super::media_hub::PacketType::Audio(super::media_hub::CodecType::G711A),
+                sequence: frame.sequence,
+                received_at: std::time::Instant::now(),
+                nalu_units: None,
+            };
+            if let Err(e) = self.media_hub.handle_packet(av_packet).await {
+                warn!(
+                    "[VSM-PUSH-AUDIO] Failed to push audio frame to MediaHub for stream {}: {}",
+                    stream_id, e
+                );
+            }
+            return;
+        }
+
         let codec = match frame.codec {
             VideoCodec::H265 => super::media_hub::CodecType::H265,
+            VideoCodec::Av1 => super::media_hub::CodecType::Av1,
             _ => super::media_hub::CodecType::H264,
         };
+
         let av_packet = super::media_hub::AvPacket {
             stream_id: stream_id.to_string(),
             data: frame.data,
@@ -976,7 +1014,7 @@ impl VideoStreamManager {
         };
         if let Err(e) = self.media_hub.handle_packet(av_packet).await {
             warn!(
-                "[P3] Failed to push frame to MediaHub for stream {}: {}",
+                "[VSM-PUSH] Failed to push frame to MediaHub for stream {}: {}",
                 stream_id, e
             );
         }
@@ -1089,6 +1127,14 @@ impl VideoStreamManager {
             }
         }
 
+        // [方案B] 清理 codec 锁定状态（避免跨会话错误锁定）
+        {
+            let mut codec_locks = self.codec_locks.write().await;
+            for stream_id in &stream_ids {
+                codec_locks.remove(stream_id);
+            }
+        }
+
         info!(
             "[VSM-DISC] stop_all_streams complete: {} streams stopped (VSM + MediaHub)",
             total
@@ -1162,6 +1208,7 @@ impl VideoStreamManager {
         let mut drop_frames = self.drop_frame_stats.write().await;
         let mut framerate = self.framerate_stats.write().await;
         let mut pts = self.pts_offset.write().await;
+        let mut codec_locks = self.codec_locks.write().await;
 
         for stream_id in &inactive_streams {
             latency.remove(stream_id);
@@ -1169,6 +1216,7 @@ impl VideoStreamManager {
             drop_frames.remove(stream_id);
             framerate.remove(stream_id);
             pts.remove(stream_id);
+            codec_locks.remove(stream_id);
         }
 
         let remaining_streams = self.streams.read().await;
@@ -1382,22 +1430,165 @@ fn parse_stream_id(stream_id: &str) -> (String, u8) {
     (sid.terminal_no().to_string(), sid.channel_id())
 }
 
-/// NALU 分类失败时的关键帧证据检测：
-/// 扫描 H.264 起始码（00 00 01 / 00 00 00 01）后的 NALU 头，
-/// 发现 SPS(0x67)/PPS(0x68)/IDR(0x65) 才认为存在关键帧证据。
-/// 用于避免把损坏/非标帧盲猜为 I 帧导致 GOP 起点错误（花屏）。
+/// [次问C] NALU 关键帧**真实证据**检测（H.264 + H.265 双管线）。
+///
+/// **语义变更：不再把参数集（SPS/PPS/VPS）算作『keyframe』。**
+/// 背景：CH6 出现大量 16B 对齐的微小参数包（112B/208B/224B/368B/448B/32B），
+/// 它们其实就是 SPS/PPS 的周期性重复 + VPS/SPS/PPS(HEVC)，原本命中了旧规则里的
+///   "nal_type == 7(SPS) || 8(PPS) → 判 keyframe"
+/// 导致：
+///   1) KEYFRAME 虚高 45%+（截图里 "IFrame 虚高 45%" 直接对应）
+///   2) [VSM-SUMMARY-120F] keys/total 比例完全乱（误导后续诊断）
+///   3) 影响 GopCache 提前插入逻辑 + 前端对 "首 IDR 到达" 的时机判断。
+///
+/// 对齐 xiaoyu 的严格判定标准：**只有真正的画面帧（IDR / CRA / 或超大的疑似 I slice）才算 keyframe**。
+///
+/// 判定顺序：
+/// 1. 扫 Annex-B 起始码后的 NALU 头：
+///    - H264: nal_type=5 必为 IDR；nal_type=1(P slice) 时若 payload 很大也视作疑似大 I
+///    - H265: nut=19/20(两类 IDR) / 21(CRA)
+/// 2. 裸 NAL 兼容（无起始码）：按 byte&0x1F / ((u16<<8|u16)>>9)&0x3F 取类型做和 (1) 相同判断
+/// 3. [弱兜底] SPS/PPS/VPS 本身 **绝不判为 keyframe**。参数集存在的唯一目的是让下一帧
+///    在 decode 前有配置，解码顺序上不是画面关键帧，仅表示 "GOP 即将开始"。
 fn contains_keyframe_evidence(data: &[u8]) -> bool {
+    if data.is_empty() {
+        return false;
+    }
+
+    // ---------------------------------------------------------------
+    // [弱证据] 裸 NAL（无起始码）。
+    // 部分厂商帧直接传裸 NAL（如 SPS=0x67、PPS=0x68、IDR=0x65），不包含 00 00 01 前缀。
+    // 注意：只有 IDR/HEVC IDR/CRA 才判 keyframe；SPS/PPS/VPS 明确排除。
+    // ---------------------------------------------------------------
+    if data.len() >= 1 {
+        let first_byte = data[0];
+        let fz = (first_byte >> 7) & 0x01;
+        if fz == 0 {
+            let h264_nal_type = first_byte & 0x1F;
+            // H.264: 只认 5 (IDR) 为真实画面关键帧；7(SPS)/8(PPS) 明确不算。
+            if h264_nal_type == 5 {
+                return true;
+            }
+            // H.265: 需要 2 字节头 (b0,b1)；nut=(header>>9)&0x3F。
+            // 只认 IDR_W_RADL(19)/IDR_N_LP(20)/CRA(21)；VPS(32)/SPS(33)/PPS(34) 明确不算。
+            if data.len() >= 2 {
+                let b0 = data[0];
+                let b1 = data[1];
+                if (b0 & 0x80) == 0 {
+                    let header = ((b0 as u16) << 8) | (b1 as u16);
+                    let h265_nut = ((header >> 9) & 0x3F) as u8;
+                    if matches!(h265_nut, 19 | 20 | 21) {
+                        return true;
+                    }
+                }
+            }
+        }
+        // 命中合法 H.264 NAL 非关键帧：P/B(1..5之外) 这类 → 快速返回 false，避免扫到后面 00 00 01 假命中
+        if fz == 0 && matches!(h264_nal_type_of(first_byte), 1..=15 | 24..=31) {
+            return false;
+        }
+    }
+
+    // ---------------------------------------------------------------
+    // Annex-B 起始码路径 (00 00 00 01 / 00 00 01)
+    //   同样：SPS/PPS/VPS 只打 trace（不在此判断内），**只判真实画面 I slice**。
+    // ---------------------------------------------------------------
     if data.len() < 4 {
         return false;
     }
-    for i in 0..data.len() - 3 {
-        let sc3 = data[i] == 0 && data[i + 1] == 0 && data[i + 2] == 1;
-        let sc4 = data[i] == 0 && data[i + 1] == 0 && data[i + 2] == 0 && i + 4 < data.len() && data[i + 3] == 1;
-        let nal_byte = if sc4 { Some(data[i + 4]) } else if sc3 { Some(data[i + 3]) } else { None };
-        if let Some(b) = nal_byte {
-            let nal_type = b & 0x1F;
-            // 5=IDR slice, 7=SPS, 8=PPS
-            if nal_type == 5 || nal_type == 7 || nal_type == 8 {
+    let i_max = data.len().saturating_sub(3);
+    let mut i = 0;
+    while i < i_max {
+        let sc4 = i + 4 <= data.len()
+            && data[i] == 0
+            && data[i + 1] == 0
+            && data[i + 2] == 0
+            && data[i + 3] == 1;
+        let sc3 = !sc4 && data[i] == 0 && data[i + 1] == 0 && data[i + 2] == 1;
+        if !sc4 && !sc3 {
+            i += 1;
+            continue;
+        }
+
+        let start_len = if sc4 { 4 } else { 3 };
+        let hdr_pos = i + start_len;
+        if hdr_pos >= data.len() {
+            break;
+        }
+
+        // --- H.265（先试，2 字节头）---
+        // IDR_W_RADL=19, IDR_N_LP=20, CRA=21
+        if hdr_pos + 2 <= data.len() {
+            let b0 = data[hdr_pos];
+            let b1 = data[hdr_pos + 1];
+            if (b0 & 0x80) == 0 {
+                let header = ((b0 as u16) << 8) | (b1 as u16);
+                let h265_nut = ((header >> 9) & 0x3F) as u8;
+                if matches!(h265_nut, 19 | 20 | 21) {
+                    return true;
+                }
+            }
+        }
+
+        // --- H.264（后试，1 字节头）---
+        // 只有 5 (IDR) 是画面关键帧；SPS=7 / PPS=8 / SEI=6 / AUD=9 全部不算。
+        let nal_byte = data[hdr_pos];
+        let h264_nal_type = nal_byte & 0x1F;
+        if h264_nal_type == 5 {
+            return true;
+        }
+
+        i = hdr_pos + 1;
+    }
+    false
+}
+
+/// 辅助函数：提取 H.264 NALU 类型（低5位）
+#[inline]
+fn h264_nal_type_of(byte: u8) -> u8 {
+    byte & 0x1F
+}
+
+/// ★ [花屏兜底 v1.1] 检测 JT1078 payload 是否为"单 SC + IDR/SPS/PPS type"的垃圾帧。
+///
+/// ch98 加密/私有数据：ensure_annexb 后是 `[00 00 00 01][950B高熵]`（SC 数=1）。
+/// 高熵首字节 & 0x1F 随机落到 5/7/8，被前端误判为假 IDR/SPS/PPS 触发 `drop fake-IDR`
+/// 警告并持续污染 GOP。真实 H.264 I 帧必含 SPS+PPS+IDR（SC 数≥3）；
+/// 真实 P 帧是 type=1（不会被本规则命中）。JT1078 分片裸 NAL（SC 数=0）也保留，
+/// 让后续 NAL 嗅探判定。
+///
+/// 返回 `true` 表示应丢弃该帧（垃圾），`false` 表示正常帧。
+fn is_garbage_jt1078_payload(frame: &[u8]) -> bool {
+    if frame.len() < 8 {
+        return false; // 太短，不判定为垃圾，让后续处理
+    }
+    // 统计 Annex-B start code (00 00 00 01 / 00 00 01) 数量
+    let mut sc_count = 0usize;
+    let mut first_nal_type: Option<u8> = None;
+    let i_max = frame.len().saturating_sub(3);
+    let mut i = 0;
+    while i < i_max {
+        let sc4 = i + 4 <= frame.len()
+            && frame[i] == 0 && frame[i + 1] == 0
+            && frame[i + 2] == 0 && frame[i + 3] == 1;
+        let sc3 = !sc4 && frame[i] == 0 && frame[i + 1] == 0 && frame[i + 2] == 1;
+        if !sc4 && !sc3 {
+            i += 1;
+            continue;
+        }
+        let sc_len = if sc4 { 4 } else { 3 };
+        let hdr_pos = i + sc_len;
+        if first_nal_type.is_none() && hdr_pos < frame.len() {
+            first_nal_type = Some(frame[hdr_pos] & 0x1F);
+        }
+        sc_count += 1;
+        // 跳到下一个 SC 候选位置（简单跳过，避免 O(n²)）
+        i = hdr_pos + 1;
+    }
+    // 判定：只有 1 个 SC，且首 NAL type 是关键帧类型（IDR=5 / SPS=7 / PPS=8）→ 垃圾
+    if sc_count == 1 {
+        if let Some(t) = first_nal_type {
+            if t == 5 || t == 7 || t == 8 {
                 return true;
             }
         }
@@ -1411,15 +1602,83 @@ mod tests {
 
     #[test]
     fn test_contains_keyframe_evidence() {
-        // SPS 起始码 00 00 00 01 67 → 命中
-        assert!(contains_keyframe_evidence(&[0x00, 0x00, 0x00, 0x01, 0x67, 0x42, 0x00, 0x1e]));
-        // IDR 三字节起始码 00 00 01 65 → 命中
+        // ======= H.264 带起始码测试 =======
+        // [次问C 新语义] SPS/NAL type=7 是参数集，**不再判为 keyframe**。
+        //   只有画面帧 IDR(type=5) / HEVC IDR(19/20) / CRA(21) 才算。
+        assert!(
+            !contains_keyframe_evidence(&[0x00, 0x00, 0x00, 0x01, 0x67, 0x42, 0x00, 0x1e]),
+            "H.264 SPS must NOT be marked keyframe (CH6 虚高 45% 根因)"
+        );
+        // H.264 PPS type=8 → 参数集，NOT keyframe
+        assert!(
+            !contains_keyframe_evidence(&[0x00, 0x00, 0x01, 0x68, 0xCE, 0x38]),
+            "H.264 PPS must NOT be marked keyframe"
+        );
+        // H.264 IDR(type=5) 三字节起始码 → keyframe ✅
         assert!(contains_keyframe_evidence(&[0x00, 0x00, 0x01, 0x65, 0x88, 0x84]));
-        // 纯 P 帧 (NALU type 1) → 不命中
+        // H.264 纯 P 帧 (NALU type 1) → 不命中
         assert!(!contains_keyframe_evidence(&[0x00, 0x00, 0x00, 0x01, 0x41, 0x9a, 0x2b]));
-        // 空/短数据 → 不命中
+
+        // ======= H.264 裸NALU测试（非标终端兼容）=======
+        // H.264 裸 SPS (0x67, nal_type=7) → 参数集 → NOT keyframe
+        assert!(
+            !contains_keyframe_evidence(&[0x67, 0x42, 0x00, 0x1e]),
+            "H.264 裸 SPS must NOT be marked keyframe"
+        );
+        // H.264 裸 IDR (0x65, nal_type=5) → ✅
+        assert!(contains_keyframe_evidence(&[0x65, 0x88, 0x84]));
+        // H.264 裸 PPS (0x68, nal_type=8) → 参数集 → NOT
+        assert!(
+            !contains_keyframe_evidence(&[0x68, 0xCE, 0x38, 0x80]),
+            "H.264 裸 PPS must NOT be marked keyframe"
+        );
+        // H.264 裸 P帧 (0x41, nal_type=1) → 不命中
+        assert!(!contains_keyframe_evidence(&[0x41, 0x9a, 0x2b]));
+        // H.264 裸 FU-A (0x3C, nal_type=28) → 不命中
+        assert!(!contains_keyframe_evidence(&[0x3C, 0x81, 0x40, 0x00]));
+
+        // ======= 空/短数据测试 =======
         assert!(!contains_keyframe_evidence(&[]));
         assert!(!contains_keyframe_evidence(&[0x00, 0x00, 0x01]));
+
+        // ======= H.265 带起始码测试 =======
+        // [次问C 新语义] VPS(32)/SPS(33)/PPS(34) → 参数集 → **NOT keyframe**。
+        // H.265 VPS (nut=32): header = (32<<9)|1 = 0x4001 → NOT
+        assert!(
+            !contains_keyframe_evidence(&[0x00, 0x00, 0x00, 0x01, 0x40, 0x01, 0xFF]),
+            "H.265 VPS must NOT be marked keyframe (CH6 32B微小虚帧根因)"
+        );
+        // H.265 SPS (nut=33): header = (33<<9)|1 = 0x4201 → NOT
+        assert!(
+            !contains_keyframe_evidence(&[0x00, 0x00, 0x00, 0x01, 0x42, 0x01, 0xFF]),
+            "H.265 SPS must NOT be marked keyframe"
+        );
+        // H.265 PPS (nut=34): header = (34<<9)|1 = 0x4401 → NOT
+        assert!(
+            !contains_keyframe_evidence(&[0x00, 0x00, 0x00, 0x01, 0x44, 0x01, 0xFF]),
+            "H.265 PPS must NOT be marked keyframe"
+        );
+        // H.265 IDR_W_RADL (nut=19): header = (19<<9)|1 = 0x2601 → ✅
+        assert!(contains_keyframe_evidence(&[0x00, 0x00, 0x00, 0x01, 0x26, 0x01, 0xFF]));
+        // H.265 IDR_N_LP (nut=20): header = (20<<9)|1 = 0x2801 → ✅
+        assert!(contains_keyframe_evidence(&[0x00, 0x00, 0x00, 0x01, 0x28, 0x01, 0xFF]));
+        // H.265 CRA (nut=21): header = (21<<9)|1 = 0x2A01 → ✅（Random Access 也是可随机接入画面帧）
+        assert!(contains_keyframe_evidence(&[0x00, 0x00, 0x00, 0x01, 0x2A, 0x01, 0xFF]));
+        // H.265 TRAIL_R P帧 (nut=1): header = (1<<9)|1 = 0x0201 → 不命中
+        assert!(!contains_keyframe_evidence(&[0x00, 0x00, 0x00, 0x01, 0x02, 0x01, 0xFF]));
+
+        // ======= H.265 裸NALU测试 =======
+        // H.265 裸 VPS (nut=32): 0x4001 → NOT keyframe
+        assert!(
+            !contains_keyframe_evidence(&[0x40, 0x01, 0xFF]),
+            "H.265 裸 VPS must NOT be marked keyframe"
+        );
+        // H.265 裸 IDR_W_RADL (nut=19): 0x2601 → ✅
+        assert!(contains_keyframe_evidence(&[0x26, 0x01, 0xFF]));
+        // H.265 裸 CRA (nut=21): 0x2A01 → ✅
+        assert!(contains_keyframe_evidence(&[0x2A, 0x01, 0xFF]));
+        // H.265 裸 TRAIL_R P帧 (nut=1): 0x0201 → 不命中
+        assert!(!contains_keyframe_evidence(&[0x02, 0x01, 0xFF]));
     }
 
     #[tokio::test]

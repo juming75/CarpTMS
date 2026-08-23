@@ -8,13 +8,12 @@
  * - appendWsToken：为 WebSocket URL 附加鉴权 token
  */
 import { videoApi } from '@/api'
-import type FlvPlayer from '@/components/FlvPlayer.vue'
 import type { VideoDeviceInfo } from '@/utils/videoDeviceTree'
 import { type VideoPlayerHandle, type VideoCodec } from '@/utils/h264Player'
 import { vlog, vwarn } from '@/utils/videoDebug'
 
-/** 播放协议类型 */
-export type PlayProtocol = 'flv' | 'hls' | 'websocket'
+/** 播放协议类型（2026-08-22 架构收敛：统一 WebSocket + xiaoyu MSE fMP4 单路径） */
+export type PlayProtocol = 'websocket'
 
 // ====== 视频槽位 ======
 export interface VideoSlot {
@@ -28,8 +27,6 @@ export interface VideoSlot {
   muted: boolean
   fps: number
   isRecording: boolean
-  isHls: boolean
-  isFlv: boolean
   hasAlarm: boolean
   alarmCount: number
   streamUrl: string | null
@@ -38,7 +35,6 @@ export interface VideoSlot {
   xhr: XMLHttpRequest | null
   videoEl: HTMLVideoElement | null
   flvOffset: number | null
-  flvPlayerRef: InstanceType<typeof FlvPlayer> | null
   player?: VideoPlayerHandle | null
   /** 视频编码类型：H264（默认）/ H265 / AV1，由后端 play API 返回的 video_codec 决定 */
   videoCodec?: VideoCodec
@@ -47,6 +43,23 @@ export interface VideoSlot {
   diagnosisFps?: number
   diagnosisFrames?: number
   diagnosisKeyframes?: number
+  // ===== [视频调试] 收到数据的实时统计（由 webSocketStream 写入） =====
+  /** 收到的视频帧总数 */
+  rxFrames: number
+  /** 收到的音频帧总数 */
+  rxAudioFrames: number
+  /** 收到的总字节数（视频+音频） */
+  rxBytes: number
+  /** 最近 1 秒接收帧率（滑动窗口） */
+  rxFps: number
+  /** 最近一帧的 NAL 类型/说明，如 "IDR"、"P"、"SPS"、"PPS"、"AUD"、"SEI"、"HEVC-Unknown" */
+  lastNalType: string
+  /** 最近一帧大小（字节） */
+  lastFrameSize: number
+  /** 环形日志缓冲（最多保留 MAX_DEBUG_LOGS 条，用于底部"视频调试"标签） */
+  debugLogs: string[]
+  /** [HTTP autoplay 修复] 浏览器阻止 autoplay 时显示可见的播放按钮 */
+  needsUserPlay: boolean
 }
 
 /** 创建一个空视频槽位 */
@@ -60,8 +73,6 @@ export function createEmptySlot(): VideoSlot {
     muted: true,
     fps: 0,
     isRecording: false,
-    isHls: false,
-    isFlv: false,
     hasAlarm: false,
     alarmCount: 0,
     streamUrl: null,
@@ -70,26 +81,93 @@ export function createEmptySlot(): VideoSlot {
     xhr: null,
     videoEl: null,
     flvOffset: null,
-    flvPlayerRef: null,
     videoCodec: 'H264',
     diagnosis: undefined,
     diagnosisFps: undefined,
     diagnosisFrames: undefined,
     diagnosisKeyframes: undefined,
+    rxFrames: 0,
+    rxAudioFrames: 0,
+    rxBytes: 0,
+    rxFps: 0,
+    lastNalType: '',
+    lastFrameSize: 0,
+    debugLogs: [],
+    needsUserPlay: false,
+  }
+}
+
+/** 调试日志最大保留条数（环形缓冲，防止内存膨胀） */
+export const MAX_DEBUG_LOGS = 200
+
+/** 追加一条视频调试日志（超出上限时移除最旧条目） */
+export function pushDebugLog(slot: VideoSlot, msg: string): void {
+  if (!slot.debugLogs) slot.debugLogs = []
+  const ts = new Date().toTimeString().slice(0, 8)
+  slot.debugLogs.push(`[${ts}] ${msg}`)
+  if (slot.debugLogs.length > MAX_DEBUG_LOGS) {
+    slot.debugLogs.splice(0, slot.debugLogs.length - MAX_DEBUG_LOGS)
+  }
+}
+
+/** 从 H.264/H.265 NAL 首字节推断类型描述（用于调试面板展示） */
+export function describeNalType(firstByte: number): string {
+  const h264Type = firstByte & 0x1f
+  switch (h264Type) {
+    case 1: return 'P'
+    case 5: return 'IDR'
+    case 6: return 'SEI'
+    case 7: return 'SPS'
+    case 8: return 'PPS'
+    case 9: return 'AUD'
+    default: return `H264-T${h264Type}`
   }
 }
 
 /**
  * 探测设备实际推流通道号。
  *
- * [P0 最高优先级] 查询 quality-stats，找到终端实际推流的通道。
- * 终端可能推流到任意通道（ch1-ch8），必须通过 quality-stats 确认实际活跃通道，
- * 否则 playStream 默认 channel=1 会订阅到没有推流的通道 → 黑屏。
+ * [BUG修复] 最高优先级：用户明确勾选某个通道时（TreeNode.device.channel 有效），
+ * **直接返回用户选择的通道号，绝不通过 quality-stats 覆盖**。
+ *   - 用户选通道1 → 就订阅ch1
+ *   - 用户选通道4（offline）→ 就订阅ch4（后端会下发0x9101尝试拉流，失败会有空闲提示）
+ *   - 旧行为"统一探测一个全局活跃通道"会造成：选4个不同通道 → 全部被强制改成同一个ch2，4个窗口重复播放
+ *
+ * 只有在 device.channel 无效（undefined/null/<=0/对象污染）时，
+ * 才降级用 quality-stats 探测实际活跃通道（避免默认=1订阅到空流）。
  */
 export async function detectDeviceChannel(device: VideoDeviceInfo): Promise<number> {
-  // 获取设备号（用于查询quality-stats）
+  // Step 1: 优先使用用户在设备树中**明确勾选**的通道号
+  let userChannel: number | null = null
+  const rc = device.channel
+  if (typeof rc === 'number' && rc > 0 && rc <= 128) {
+    userChannel = rc
+  } else if (typeof rc === 'object' && rc !== null) {
+    // 历史兼容：VideoDeviceInfo.channel = { channel: n } 嵌套对象
+    const n = Number((rc as { channel?: unknown }).channel)
+    if (!isNaN(n) && n > 0 && n <= 128) userChannel = n
+  } else if (typeof rc === 'string') {
+    const n = parseInt(rc, 10)
+    if (!isNaN(n) && n > 0 && n <= 128) userChannel = n
+  }
+  // deviceId 形如 "dev-66-ch4" 包含显式通道后缀时，也信任其中的通道号（比 quality-stats 更可靠）
+  if (userChannel == null && device.deviceId) {
+    const m = String(device.deviceId).match(/[_\-]ch(\d+)(?:[_\-]|$)/i)
+    if (m) {
+      const n = Number(m[1])
+      if (!isNaN(n) && n > 0 && n <= 128) userChannel = n
+    }
+  }
+  if (userChannel != null) {
+    const deviceNo = device.deviceNo || device.deviceId || String(device.id)
+    vlog('[VIDEO DEBUG] detectDeviceChannel → 使用用户勾选的通道', userChannel,
+      '(deviceNo=' + deviceNo.replace(/^0+/, '') + ')')
+    return userChannel
+  }
+
+  // 获取设备号（用于查询quality-stats，作为fallback方案）
   const deviceNo = device.deviceNo || device.deviceId || String(device.id)
-  vlog('[VIDEO DEBUG] detectDeviceChannel for device:', deviceNo)
+  vlog('[VIDEO DEBUG] detectDeviceChannel device.channel无效 → fallback quality-stats, device:', deviceNo)
 
   // [P0修复] 归一化设备号：去除前导零，确保与stream_id格式一致
   // stream_id格式：{normalized_phone}_ch{channel}，phone已去除前导零

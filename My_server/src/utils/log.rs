@@ -294,7 +294,9 @@ pub async fn init_logging(config: LogConfig) -> io::Result<()> {
         .with(file_layer)
         .with(error_layer)
         .with(performance_layer)
-        .with(if config.enable_console { Some(console_layer) } else { None });
+        .with(if config.enable_console { Some(console_layer) } else { None })
+        // 内存环形日志缓冲区：供 /api/admin/logs 实时日志流端点读取
+        .with(crate::monitoring::log_buffer::LogBufferLayer);
 
     // 初始化订阅者
     subscriber.try_init().map_err(io::Error::other)?;

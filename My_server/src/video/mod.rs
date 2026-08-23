@@ -256,6 +256,189 @@ pub enum VideoCodec {
     Av1,
 }
 
+/// 码流编码检测置信度
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CodecDetectConfidence {
+    /// 强证据（检测到专属参数集：H.264 SPS/PPS 或 H.265 VPS/SPS/PPS）
+    Strong,
+    /// 弱证据（只检测到普通帧类型，无参数集）
+    Weak,
+    /// 未检测到有效特征
+    None,
+}
+
+/// 基于真实码流数据的双向编码格式自动检测（多数表决 + 强证据优先）
+///
+/// 检测策略（按优先级，绝不依赖不靠谱的厂商标志位）：
+///
+/// **强证据层（决定性）**：
+/// - H.265 强证据：检测到 VPS(32) / SPS(33) / PPS(34) — 这些 NAL 类型是 H.265 独有
+/// - H.264 强证据：检测到 SPS(7) / PPS(8) 且 forbidden_zero_bit=0 — 这些参数集结构为 H.264 标准
+///
+/// **弱证据层（辅助判断）**：
+/// - H.265 弱证据：检测到 IDR_W_RADL(19) / IDR_N_LP(20) / CRA(21) 且 NAL 头结构符合 2 字节格式
+/// - H.264 弱证据：检测到 IDR(5) / NonIDR(1) 且 NAL 头为 1 字节标准格式
+///
+/// **表决逻辑**：
+/// 1. 若 H.265 有强证据 → 直接判 H.265（忽略其他一切）
+/// 2. 若 H.264 有强证据 → 直接判 H.264（忽略其他一切，包括 JT1078 的 bit4 误设）
+/// 3. 若两方都有弱证据 → 以强特征数量多者为准（多数表决）
+/// 4. 若只有一方有弱证据 → 判该方
+/// 5. 都无证据 → 返回 None，由调用方用默认值 H.264 兜底
+pub fn detect_codec_from_bitstream(data: &[u8]) -> Option<(VideoCodec, CodecDetectConfidence)> {
+    if data.len() < 4 {
+        return None;
+    }
+
+    // H.264/H.265 特征计数器
+    let mut h264_strong: u32 = 0;
+    let mut h264_weak: u32 = 0;
+    let mut h265_strong: u32 = 0;
+    let mut h265_weak: u32 = 0;
+    // ★ [沪A88888修复 v6.0] 按参数集类型分别计数，用于判断"组合出现"强证据
+    let mut h264_strong_counter_sps: u32 = 0;   // H.264 SPS(nal_type=7)
+    let mut h264_strong_counter_pps: u32 = 0;   // H.264 PPS(nal_type=8)
+    let mut h265_strong_counter_vps: u32 = 0;   // H.265 VPS(nut=32)
+    let mut h265_strong_counter_sps: u32 = 0;   // H.265 SPS(nut=33)
+    let mut h265_strong_counter_pps: u32 = 0;   // H.265 PPS(nut=34)
+
+    // 扫描整个 payload 中所有 Annex-B 起始码位置（同时支持裸NAL无起始码场景）
+    let mut pos: usize = 0;
+    let data_len = data.len();
+
+    // [模式A] 先尝试按 Annex-B 起始码扫描（绝大多数终端用此格式）
+    while pos + 3 < data_len {
+        // 识别起始码长度
+        let start_len: usize;
+        if pos + 4 <= data_len && data[pos] == 0x00 && data[pos+1] == 0x00 && data[pos+2] == 0x00 && data[pos+3] == 0x01 {
+            start_len = 4;
+        } else if data[pos] == 0x00 && data[pos+1] == 0x00 && data[pos+2] == 0x01 {
+            start_len = 3;
+        } else if pos == 0 {
+            // [模式B] 无起始码的裸NAL场景：把 pos=0 当作隐式起始
+            start_len = 0;
+        } else {
+            pos += 1;
+            continue;
+        }
+
+        let nalu_start = pos + start_len;
+        if nalu_start >= data_len {
+            break;
+        }
+
+        // ================ H.265 特征检测（2 字节 NAL 头）================
+        if nalu_start + 2 <= data_len {
+            let b0 = data[nalu_start];
+            let b1 = data[nalu_start + 1];
+            // H.265 NAL 头校验：forbidden_zero_bit(bit15)=0
+            if (b0 & 0x80) == 0 {
+                let header16: u16 = ((b0 as u16) << 8) | (b1 as u16);
+                let h265_nut = ((header16 >> 9) & 0x3F) as u8;
+                // H.265 强证据：VPS(32) / SPS(33) / PPS(34)
+                if h265_nut == 32 {
+                    h265_strong += 1;
+                    h265_strong_counter_vps += 1;
+                } else if h265_nut == 33 {
+                    h265_strong += 1;
+                    h265_strong_counter_sps += 1;
+                } else if h265_nut == 34 {
+                    h265_strong += 1;
+                    h265_strong_counter_pps += 1;
+                }
+                // H.265 弱证据：IDR_W_RADL(19) / IDR_N_LP(20) / CRA(21)
+                else if h265_nut == 19 || h265_nut == 20 || h265_nut == 21 {
+                    h265_weak += 1;
+                }
+            }
+        }
+
+        // ================ H.264 特征检测（1 字节 NAL 头）================
+        let header_byte = data[nalu_start];
+        let forbidden_zero = (header_byte >> 7) & 0x01;
+        let nal_type = header_byte & 0x1F;
+
+        if forbidden_zero == 0 {
+            // H.264 强证据：SPS(7) / PPS(8)
+            // 注意：H.265 的 VPS/SPS/PPS 头字节 b0 分别是 0x40/0x42/0x44
+            //       对应的 (b0 & 0x1F) = 0/2/4，绝不会等于 7 或 8，因此无冲突！
+            if nal_type == 7 {
+                h264_strong += 1;
+                h264_strong_counter_sps += 1;
+            } else if nal_type == 8 {
+                h264_strong += 1;
+                h264_strong_counter_pps += 1;
+            }
+            // H.264 弱证据：IDR(5) / NonIDR(1) / SEI(6) / AUD(9)
+            // 注意：H.265 IDR 的 b0 = (19<<1)|... = 0x26/0x27... nal_type&0x1F=6/7，非5；
+            //       H.265 TrailR b0 = 0x02/0x03... nal_type&0x1F=2/3，非1；因此冲突概率极低。
+            else if nal_type == 5 || nal_type == 1 || nal_type == 6 || nal_type == 9 {
+                h264_weak += 1;
+            }
+        }
+
+        // 裸 NAL（无起始码）模式只扫描一次 pos=0
+        if start_len == 0 {
+            break;
+        }
+        // 跳到下一个位置（快速推进，避免逐个字节扫描大帧）
+        pos = nalu_start + 1;
+        // 性能优化：一旦累计到足够强的证据，就提前退出
+        if h264_strong >= 1 && h265_strong == 0 {
+            // 已经确定 H.264，后面的无需再扫
+            break;
+        }
+        if h265_strong >= 1 && h264_strong == 0 {
+            // 已经确定 H.265，后面的无需再扫
+            break;
+        }
+    }
+
+    // ======= 表决逻辑 =======
+    // ★ [沪A88888修复 v6.0] Strong 证据必须"参数集组合出现"：
+    //   H.264: 至少 1 个 SPS + 1 个 PPS 同时出现（缺一不可），单有 SPS 或 单有 PPS 都可能是随机字节巧合
+    //   H.265: 至少 2 个不同参数集类型出现（VPS+SPS / VPS+PPS / SPS+PPS），单出现 VPS 不可靠（0x40 太常见）
+    //   这是对"从真实数据分析"的严格执行，彻底消除普通帧数据字节误判风险。
+    let h264_has_sps = h264_strong_counter_sps > 0;
+    let h264_has_pps = h264_strong_counter_pps > 0;
+    let h264_strong_pair = h264_has_sps && h264_has_pps;   // SPS+PPS 都出现
+    let h265_strong_kinds = (h265_strong_counter_vps as u32).min(1)
+        + (h265_strong_counter_sps as u32).min(1)
+        + (h265_strong_counter_pps as u32).min(1);
+    let h265_strong_pair = h265_strong_kinds >= 2;       // 至少 2 种参数集出现
+
+    if h265_strong_pair && !h264_strong_pair {
+        // H.265: 2+ 种参数集，H.264: 未凑齐 SPS+PPS → H.265
+        return Some((VideoCodec::H265, CodecDetectConfidence::Strong));
+    }
+    if h264_strong_pair && !h265_strong_pair {
+        // H.264: SPS+PPS 均出现，H.265: 未凑齐 2+ 种参数集 → H.264
+        return Some((VideoCodec::H264, CodecDetectConfidence::Strong));
+    }
+    if h264_strong_pair && h265_strong_pair {
+        // 双方都满足（极端罕见）→ 看哪个参数集总数量多
+        if h265_strong > h264_strong {
+            return Some((VideoCodec::H265, CodecDetectConfidence::Strong));
+        } else {
+            return Some((VideoCodec::H264, CodecDetectConfidence::Strong));
+        }
+    }
+    // 无强证据，看弱证据合计
+    let h264_total = h264_strong as u64 * 100 + h264_weak as u64;
+    let h265_total = h265_strong as u64 * 100 + h265_weak as u64;
+    if h264_total == 0 && h265_total == 0 {
+        return None;
+    }
+    if h264_total > h265_total {
+        Some((VideoCodec::H264, CodecDetectConfidence::Weak))
+    } else if h265_total > h264_total {
+        Some((VideoCodec::H265, CodecDetectConfidence::Weak))
+    } else {
+        // 弱证据平局 → 默认 H.264
+        Some((VideoCodec::H264, CodecDetectConfidence::Weak))
+    }
+}
+
 /// 音频编解码格式
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum AudioCodec {

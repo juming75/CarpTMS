@@ -1,7 +1,7 @@
 //! JT1078 TCP 推流接入模块 (原 distributors.rs Section 4)
 //! 接收终端设备的 TCP 推流连接，解析 JT1078 协议帧并分发
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -11,9 +11,9 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{mpsc, RwLock};
 use tracing::{debug, error, info, warn};
 
-use crate::protocols::jt1078::VideoDataType;
+use crate::protocols::jt1078::{VideoDataType, parse_wire_header};
 use crate::video::h264_nalu::{parse_h264_nalu_units, FuAReassembler};
-use crate::video::{VideoCodec, VideoFrame, VideoFrameType};
+use crate::video::{detect_codec_from_bitstream, CodecDetectConfidence, VideoCodec, VideoFrame, VideoFrameType};
 
 /// 帧订阅者类型别名 - 简化复杂类型
 type FrameSubscribers = HashMap<String, Vec<mpsc::Sender<VideoFrame>>>;
@@ -34,6 +34,8 @@ pub struct TcpStreamClient {
     pub frame_sender: Option<mpsc::Sender<VideoFrame>>,
     /// FU-A 分片重组器（每个连接独立维护，用于将 RTP 分片重组为完整 H.264 帧）
     pub fu_a_reassembler: FuAReassembler,
+    /// JT1078 subpackage 分包缓冲区（用于拼接多包组成的完整视频帧）
+    pub subpackage_buf: Vec<u8>,
 }
 
 /// TCP推流服务器配置
@@ -204,9 +206,16 @@ impl TcpStreamServer {
         buffer_size: usize,
     ) -> Result<(), String> {
         let mut buffer = vec![0u8; buffer_size];
-        let mut terminal_no = String::new();
+        // 记录本连接注册过的所有 client_key (format: "{sim}:{channel}")，
+        // 用于断连时统一清理 clients map + DB status 为 inactive。
+        // 旧代码硬编码清理 channel=1，导致其他通道永远残留活跃状态 → 平台"通道6伪活跃"。
+        let mut registered_keys: HashSet<String> = HashSet::new();
+        // 同时记录每个 key 对应的 (device_id, channel)，便于更新 DB
+        let mut registered_devices: Vec<(String, u8)> = Vec::new();
         // 🔥 每个 TCP 连接维护独立的 FU-A 重组器（用于将 RTP 分片重组为完整 H.264 帧）
         let mut fu_a_reassembler = FuAReassembler::new();
+        // [P0修复] JT1078 subpackage 分包缓冲区（用于拼接多包组成的完整视频帧）
+        let mut subpackage_buf: Vec<u8> = Vec::new();
 
         loop {
             match stream.read(&mut buffer).await {
@@ -224,11 +233,11 @@ impl TcpStreamServer {
                         stats.total_bytes_received += n as u64;
                     }
 
-                    // 🔥 解析JT1078帧（传入 FU-A 重组器）
+                    // 🔥 解析JT1078帧（传入 FU-A 重组器 + subpackage分包缓冲区）
+                    // [P0修复] 添加 subpackage_buf 参数，支持 JT1078 分包处理
                     if let Some((sim, channel, frame)) =
-                        Self::parse_jt1078_frame(data, &mut fu_a_reassembler)
+                        Self::parse_jt1078_frame(data, &mut fu_a_reassembler, &mut subpackage_buf)
                     {
-                        terminal_no = sim.clone();
                         // 🔧 P0修复：统一 stream_id 格式为 {phone}_ch{channel}，与 list_streams API 保持一致
                         let stream_id = format!("{}_ch{}", sim, channel);
 
@@ -243,8 +252,11 @@ impl TcpStreamServer {
                                 last_active: Instant::now(),
                                 frame_sender: None,
                                 fu_a_reassembler: FuAReassembler::new(),
+                                subpackage_buf: Vec::new(),
                             };
                             clients.write().await.insert(client_key.clone(), client);
+                            registered_keys.insert(client_key.clone());
+                            registered_devices.push((sim.clone(), channel));
 
                             {
                                 let mut stats = stats.write().await;
@@ -310,74 +322,186 @@ impl TcpStreamServer {
             }
         }
 
-        // 清理客户端
-        if !terminal_no.is_empty() {
-            let client_key = format!("{}:{}", terminal_no, "1"); // 简化处理
-            clients.write().await.remove(&client_key);
-
+        // 清理客户端：遍历本连接注册过的所有 (sim, channel)，统一清理内存 + DB
+        if !registered_keys.is_empty() {
+            // 1) 从 clients map 中移除本连接注册的所有条目
             {
-                let mut stats = stats.write().await;
-                stats.current_connections = clients.read().await.len();
+                let mut clients_write = clients.write().await;
+                for key in &registered_keys {
+                    clients_write.remove(key);
+                }
+            }
+            {
+                let mut stats_write = stats.write().await;
+                stats_write.current_connections = clients.read().await.len();
+            }
+
+            // 2) 同步更新 video_streams DB: 对应 device_id + channel → status='inactive'
+            //    避免用户关闭设备端通道后，平台仍显示"活跃通道"的陈旧数据假象。
+            if !registered_devices.is_empty() {
+                let devices = registered_devices.clone();
+                tokio::spawn(async move {
+                    let rw_pool = crate::database::get_read_write_pool();
+                    let pool = rw_pool.get_pool(false);
+                    if let Some(pg_pool) = pool.as_postgres() {
+                        for (device_id, channel) in &devices {
+                            match sqlx::query(
+                                "UPDATE video_streams SET status = 'inactive', updated_at = NOW() \
+                                 WHERE device_id = $1 AND channel = $2 AND status = 'active'"
+                            )
+                            .bind(device_id)
+                            .bind(*channel as i32)
+                            .execute(pg_pool.as_ref())
+                            .await
+                            {
+                                Ok(r) if r.rows_affected() > 0 => info!(
+                                    "[VIDEO-DB] TCP disconnect → marked stream inactive: device={}, channel={}",
+                                    device_id, channel
+                                ),
+                                Ok(_) => debug!(
+                                    "[VIDEO-DB] TCP disconnect → stream already inactive or not exist: device={}, channel={}",
+                                    device_id, channel
+                                ),
+                                Err(e) => error!(
+                                    "[VIDEO-DB] TCP disconnect → failed marking inactive: device={}, channel={}, err={}",
+                                    device_id, channel, e
+                                ),
+                            }
+                        }
+                    } else {
+                        error!("[VIDEO-DB] Only PostgreSQL is supported for video_streams cleanup");
+                    }
+                });
             }
         }
 
         Ok(())
     }
 
-    /// 解析JT1078帧（修复：按JT/T 1078-2016标准20字节帧头解析 + FU-A分片重组）
-    /// 关键修正：data[8..14] 是6字节BCD SIM卡号，不是u32时间戳
-    /// 关键修复：集成FU-A分片重组，将RTP分片重组为完整H.264帧
+    /// JT1078 subpackage 分包处理已内联实现（与 xiaoyu 对齐）
+    /// ATOMIC=0: 完整帧，无需分包
+    /// FIRST=1: 首包，清空缓冲区
+    /// MIDDLE=3: 中间包，追加到缓冲区
+    /// LAST=2: 尾包，追加后返回完整帧
+
+    /// 解析JT1078帧（修复：JT1078 subpackage分包 + FU-A分片重组）
+    /// 关键修复：添加JT1078 subpackage分包处理，与xiaoyu对齐
+    /// 分包流程：首包→中间包→尾包，拼接完整RTP payload后再进入NALU处理
     fn parse_jt1078_frame(
         data: &[u8],
         reassembler: &mut FuAReassembler,
+        subpackage_buf: &mut Vec<u8>,
     ) -> Option<(String, u8, VideoFrame)> {
-        // 检查起始标识符 "01cd" (0x30 0x31 0x63 0x64)
-        // P0修复: 标准帧头至少20字节（非16字节）
-        if data.len() < 20 || data[0..4] != [0x30, 0x31, 0x63, 0x64] {
+        // [P0修复] 使用统一帧头解析器（支持国标30B/26B/18B + 厂商20B/17B变体）
+        let wire = parse_wire_header(data)?;
+
+        // 获取帧头长度和payload（帧头长度由解析器确定，不再硬编码20字节）
+        let header_len = wire.header_length;
+        if data.len() < header_len {
             return None;
         }
+        let body = &data[header_len..];
+
+        // [P0修复] JT1078 subpackage 分包处理（与xiaoyu对齐）
+        // 只有完整帧（尾包到达）才进入后续NALU处理
+        let rtp_payload = match (wire.is_start, wire.is_end) {
+            (true, true) => {
+                // 首+尾同包（单帧完整），直接使用body
+                body.to_vec()
+            }
+            (true, false) => {
+                // FIRST: 首包，清空旧缓冲区并缓存
+                subpackage_buf.clear();
+                subpackage_buf.extend_from_slice(body);
+                debug!(
+                    "[TCP-JT1078] SUBPACKAGE FIRST: sim={}, ch={}, body={}B",
+                    wire.sim_card_no, wire.logic_channel, body.len()
+                );
+                return None;
+            }
+            (false, false) => {
+                // 无分包标记：可能是 ATOMIC（完整帧）或 MIDDLE（中间包）
+                // 判断依据：如果有活跃缓冲区，则视为 MIDDLE；否则视为 ATOMIC
+                if !subpackage_buf.is_empty() {
+                    // MIDDLE: 中间包，追加到缓冲区
+                    subpackage_buf.extend_from_slice(body);
+                    debug!(
+                        "[TCP-JT1078] SUBPACKAGE MIDDLE: sim={}, ch={}, body={}B, accumulated={}B",
+                        wire.sim_card_no, wire.logic_channel, body.len(), subpackage_buf.len()
+                    );
+                    return None;
+                } else {
+                    // ATOMIC: 无分包标记且无活跃缓冲区，直接使用body
+                    body.to_vec()
+                }
+            }
+            (false, true) => {
+                // LAST: 尾包，追加后返回完整帧
+                subpackage_buf.extend_from_slice(body);
+                let complete = std::mem::take(subpackage_buf);
+                debug!(
+                    "[TCP-JT1078] SUBPACKAGE LAST: sim={}, ch={}, complete={}B",
+                    wire.sim_card_no, wire.logic_channel, complete.len()
+                );
+                complete
+            }
+        };
 
         // 数据类型
-        let data_type = VideoDataType::from(data[4]);
+        let data_type = VideoDataType::from(wire.data_type);
 
-        // 逻辑通道号(完整1字节，不截取低5位)
-        let channel_id = data[5];
+        // [H.265检测 v2.0] 真实码流证据优先策略
+        let mut detected_codec = VideoCodec::H264;
+        let vendor_hint_h265 = (wire.data_type & 0x10) != 0;
+        let payload = &rtp_payload;
 
-        // 🔧 P0修复: data[8..14] 是6字节BCD SIM卡号，不是u32时间戳
-        let sim = crate::protocols::jt1078::bcd_to_string(&data[8..14]);
+        // 第一步：真实码流双向检测（决定性）
+        let (stream_codec, stream_confidence) = detect_codec_from_bitstream(payload)
+            .unwrap_or((VideoCodec::H264, CodecDetectConfidence::None));
 
-        // 上一I帧间隔 (2字节) — 可用于推算时间
-        let _last_i_frame_interval = u16::from_be_bytes([data[14], data[15]]) as u64;
-        // 上一帧间隔 (2字节)
-        let last_frame_interval = u16::from_be_bytes([data[16], data[17]]) as u64;
-
-        // 使用 last_frame_interval 作为时间戳近似值
-        let timestamp = last_frame_interval;
-
-        // 🔧 P0修复: 负载从 offset 20 开始（20字节标准帧头）
-        let payload = &data[20..];
-
-        // 🔍 JT1078 协议验证：打印完整帧头 hex dump（仅首次）
-        if data.len() >= 20 {
-            tracing::debug!(
-                "\n[TCP-JT1078] {}",
-                crate::protocols::jt1078::hex_dump_jt1078_header(
-                    &data[..20],
-                    Some(&sim),
-                    None::<&str>,
-                )
-            );
+        match stream_confidence {
+            CodecDetectConfidence::Strong => {
+                detected_codec = stream_codec;
+                debug!(
+                    "[TCP-JT1078] Codec STRONG evidence: {:?} (vendor_bit4 hint={} OVERRULED), sim={}",
+                    stream_codec,
+                    vendor_hint_h265,
+                    wire.sim_card_no
+                );
+            },
+            CodecDetectConfidence::Weak => {
+                detected_codec = stream_codec;
+                debug!(
+                    "[TCP-JT1078] Codec WEAK evidence: {:?} (vendor_bit4 hint={}, stream preferred), sim={}",
+                    stream_codec,
+                    vendor_hint_h265,
+                    wire.sim_card_no
+                );
+            },
+            CodecDetectConfidence::None => {
+                if vendor_hint_h265 {
+                    detected_codec = VideoCodec::H265;
+                }
+                debug!(
+                    "[TCP-JT1078] Codec NO stream evidence, fallback to vendor_bit4={:?} (default H264), sim={}",
+                    detected_codec,
+                    wire.sim_card_no
+                );
+            },
         }
 
-        // 🔥 关键修复：FU-A分片重组
-        // 解析H.264 NALU单元
+        let channel_id = wire.logic_channel;
+        let sim = wire.sim_card_no.clone();
+
+        // 使用帧序号或固定值作为时间戳近似值
+        let timestamp = wire.sequence as u64;
+
+        // 🔥 关键修复：FU-A分片重组（在完整RTP payload上操作）
         let nalus = parse_h264_nalu_units(payload);
 
         // 检查是否为FU-A分片
         if nalus.len() == 1 && nalus[0].nalu_type.is_fragment() {
-            // FU-A分片：交给重组器处理
             if let Some(complete_nalu) = reassembler.process_fu_a(&nalus[0]) {
-                // 重组完成，返回完整帧
                 let frame_type = match data_type {
                     VideoDataType::IFrame => VideoFrameType::IFrame,
                     VideoDataType::PFrame => VideoFrameType::PFrame,
@@ -386,12 +510,9 @@ impl TcpStreamServer {
                     _ => VideoFrameType::PFrame,
                 };
 
-                tracing::debug!(
+                debug!(
                     "[TCP-JT1078] FU-A重组完成: sim={}, ch={}, type={:?}, size={} bytes",
-                    sim,
-                    channel_id,
-                    frame_type,
-                    complete_nalu.len()
+                    sim, channel_id, frame_type, complete_nalu.len()
                 );
 
                 return Some((
@@ -401,22 +522,20 @@ impl TcpStreamServer {
                         frame_type,
                         timestamp,
                         data: bytes::Bytes::from(complete_nalu),
-                        sequence: 0,
-                        codec: VideoCodec::H264,
+                        sequence: wire.sequence as u32,
+                        codec: detected_codec,
                     },
                 ));
             } else {
-                // 分片正在重组中，不返回帧
-                tracing::debug!(
+                debug!(
                     "[TCP-JT1078] FU-A分片重组中: sim={}, ch={}, 等待更多分片",
-                    sim,
-                    channel_id
+                    sim, channel_id
                 );
                 return None;
             }
         }
 
-        // 非FU-A分片：直接返回完整帧（可能是单个NALU或已完整的帧）
+        // 非FU-A分片：直接返回完整帧
         let frame_type = match data_type {
             VideoDataType::IFrame => VideoFrameType::IFrame,
             VideoDataType::PFrame => VideoFrameType::PFrame,
@@ -425,13 +544,9 @@ impl TcpStreamServer {
             _ => VideoFrameType::PFrame,
         };
 
-        tracing::debug!(
+        debug!(
             "[TCP-JT1078] 完整帧: sim={}, ch={}, type={:?}, size={} bytes, nalus={}",
-            sim,
-            channel_id,
-            frame_type,
-            payload.len(),
-            nalus.len()
+            sim, channel_id, frame_type, payload.len(), nalus.len()
         );
 
         Some((
@@ -441,8 +556,8 @@ impl TcpStreamServer {
                 frame_type,
                 timestamp,
                 data: bytes::Bytes::from(payload.to_vec()),
-                sequence: 0,
-                codec: VideoCodec::H264,
+                sequence: wire.sequence as u32,
+                codec: detected_codec,
             },
         ))
     }

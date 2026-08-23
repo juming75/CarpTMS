@@ -214,7 +214,9 @@ fn map_vehicle_row(row: &sqlx::postgres::PgRow) -> Vehicle {
         load_capacity: helpers::get_or_default_warn(
             table,
             "load_capacity",
-            row.try_get("load_capacity"),
+            row.try_get::<sqlx::types::BigDecimal, _>("load_capacity")
+                .map(|v| v.to_string().parse::<f64>().unwrap_or(0.0))
+                .or_else(|_| row.try_get("load_capacity")),
         ),
         vehicle_length: helpers::get_or_default_warn(
             table,
@@ -310,7 +312,7 @@ fn map_vehicle_row(row: &sqlx::postgres::PgRow) -> Vehicle {
         operation_status: helpers::get_or_val_warn(
             table,
             "operation_status",
-            row.try_get("operation_status"),
+            row.try_get::<i32, _>("operation_status"),
             1,
         ),
         operation_route: helpers::get_option_warn(
@@ -398,6 +400,22 @@ fn map_vehicle_row(row: &sqlx::postgres::PgRow) -> Vehicle {
             table,
             "service_fee",
             row.try_get("service_fee"),
+        ),
+        video_channel_count: helpers::get_or_val_warn(
+            table,
+            "video_channel_count",
+            row.try_get("video_channel_count"),
+            8,
+        ),
+        enabled_channels: helpers::get_option_warn(
+            table,
+            "enabled_channels",
+            row.try_get("enabled_channels"),
+        ),
+        installation_info: helpers::get_option_warn(
+            table,
+            "installation_info",
+            row.try_get("installation_info"),
         ),
         remark: helpers::get_option_warn(table, "remark", row.try_get("remark")),
         last_gps_time: helpers::get_option_warn(
@@ -702,7 +720,8 @@ impl VehicleRepository for PgVehicleRepository {
                 driver_name, driver_phone, driver_license_no,
                 purchase_price, annual_fee, insurance_fee, service_fee,
                 manufacturer_code, custom_no, service_password,
-                correction_factor, remark, status, create_user_id
+                correction_factor, remark, status, create_user_id,
+                video_channel_count, enabled_channels, installation_info
             ) VALUES (
                 $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,
                 $19,$20,$21,$22,$23,$24,$25,$26,
@@ -711,7 +730,8 @@ impl VehicleRepository for PgVehicleRepository {
                 $39,$40,$41,$42,$43,$44,$45,$46,$47,$48,
                 $49,$50,$51,
                 $52,$53,$54,$55,
-                $56,$57,$58,$59,$60
+                $56,$57,$58,$59,$60,
+                $61,$62,$63
             ) RETURNING *"#,
         )
         .bind(&vehicle.vehicle_name)
@@ -774,6 +794,9 @@ impl VehicleRepository for PgVehicleRepository {
         .bind(vehicle.remark.as_deref())
         .bind(vehicle.status)
         .bind(vehicle.create_user_id)
+        .bind(vehicle.video_channel_count.unwrap_or(8))
+        .bind(vehicle.enabled_channels.as_deref())
+        .bind(vehicle.installation_info.as_deref())
         .fetch_one(&*self.pool)
         .await;
 
@@ -867,8 +890,11 @@ impl VehicleRepository for PgVehicleRepository {
                    remark = COALESCE($58, remark),
                    status = COALESCE($59, status),
                    update_user_id = COALESCE($60, update_user_id),
+                   video_channel_count = COALESCE($61, video_channel_count),
+                   enabled_channels = COALESCE($62, enabled_channels),
+                   installation_info = COALESCE($63, installation_info),
                    update_time = CURRENT_TIMESTAMP
-               WHERE vehicle_id = $61
+               WHERE vehicle_id = $64
                RETURNING *"#,
         )
         // 基本信息
@@ -937,6 +963,9 @@ impl VehicleRepository for PgVehicleRepository {
         .bind(vehicle.remark.as_deref())
         .bind(vehicle.status)
         .bind(vehicle.update_user_id)
+        .bind(vehicle.video_channel_count)
+        .bind(vehicle.enabled_channels.as_deref())
+        .bind(vehicle.installation_info.as_deref())
         .bind(vehicle_id)
         .fetch_optional(&*self.pool)
         .await;

@@ -152,9 +152,15 @@ export function isH265Bitstream(data: Uint8Array): boolean {
   const nalus = parseH265NaluUnits(data)
   for (const nalu of nalus) {
     if (
-      nalu.type === H265NalType.VPS_NUT ||
-      nalu.type === H265NalType.SPS_NUT ||
-      nalu.type === H265NalType.PPS_NUT
+      (nalu.type === H265NalType.VPS_NUT ||
+        nalu.type === H265NalType.SPS_NUT ||
+        nalu.type === H265NalType.PPS_NUT) &&
+      // ★ [P2-2 1:1 xiaoyu L998] HEVC 参数集强证据长度 ≤ 256B
+      //   真实 VPS/SPS/PPS 尺寸极小（H.265 标准参数集 <128B）。
+      //   H.264 P 帧 body 首字节如果是 0x40/0x42/0x44（type 32/33/34）
+      //   且长度 >256B（典型切片 1000B+），会被误判成 HEVC 参数集，
+      //   前端 H.265 初始化后又被 SPS/PPS 推翻 → 重建 decoder，首屏慢 200ms+。
+      nalu.raw.length <= 260 // (≤256B body + 4B Annex-B start code 冗余)
     ) {
       return true
     }

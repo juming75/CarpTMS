@@ -128,6 +128,12 @@ pub struct UpdateVehicleCommand {
     pub insurance_fee: Option<f64>,
     /// 服务费
     pub service_fee: Option<f64>,
+    /// 视频通道总数
+    pub video_channel_count: Option<i32>,
+    /// 启用的视频通道列表
+    pub enabled_channels: Option<String>,
+    /// 中控设备安装配置
+    pub installation_info: Option<String>,
     /// 备注
     pub remark: Option<String>,
     /// 状态
@@ -203,6 +209,9 @@ impl UpdateVehicleCommand {
             annual_fee: self.annual_fee,
             insurance_fee: self.insurance_fee,
             service_fee: self.service_fee,
+            video_channel_count: self.video_channel_count,
+            enabled_channels: self.enabled_channels.clone(),
+            installation_info: self.installation_info.clone(),
             remark: self.remark.clone(),
             status: self.status,
             update_user_id: self.update_user_id,

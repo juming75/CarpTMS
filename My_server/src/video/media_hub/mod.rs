@@ -12,7 +12,7 @@ use bytes::Bytes;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tokio::sync::{broadcast, RwLock};
+use tokio::sync::broadcast;
 use tracing::{debug, info, trace, warn};
 
 use crate::video::h264_nalu::{FuAReassembler, H264NaluUnit};
@@ -45,6 +45,34 @@ const HEVC_PARAM_STRONG_MAX: usize = 96;
 /// [xiaoyu移植] 可信 H264 参数集长度区间（SPS 通常 8-128B，PPS 2-64B）
 const PLAUSIBLE_AVC_PARAM_MIN: usize = 4;
 const PLAUSIBLE_AVC_PARAM_MAX: usize = 512;
+
+// ============================================================================
+// [P0 v3] H.265/HEVC 真实随机访问点识别（修复假 IDR / 漏识别 CRA）
+//
+// 标准: ISO/IEC 23008-2:2020 Table 7-1 (NAL unit type codes)
+//
+// 真实可随机访问点包含 3 类：
+//   ① IDR (Instantaneous Decoding Refresh) — 严格 IDR，DPB 完全 reset
+//   ② BLA (Broken Link Access)             — IDR 子类，用于流拼接/广告插入
+//   ③ CRA (Clean Random Access)            — 关键差异：CRA 之前的 RASL 不可解码
+//                                              但 CRA 本身可作为解码起点
+//
+// 错误做法（历史 bug）：
+//   - 只识别 H.264 IDR(5) + H.265 IDR(19|20)
+//   - H.265 BLA(16|17|18) 被当 P 帧 → 800B 门限可能误杀
+//   - H.265 CRA(21) 被当 P 帧 → MIN_P_BYTES=48 门限可能误杀
+//   - 结果：H.265 流的关键帧要么错认为 P，要么被门限干掉
+//
+// 修复后：
+//   - HEVC_IDR_NAL_TYPES = [16, 17, 18, 19, 20] (5 种 IDR + BLA)
+//   - HEVC_CRA_NAL_TYPE  = 21
+//   - is_real_random_access_point() 同时识别 IDR/BLA 和 CRA
+//   - is_strict_idr() 只识别 IDR/BLA（用于需要"纯 IDR"的场景）
+// ============================================================================
+/// [P0 v3] H.265 IDR + BLA 类型（5 种，含 IDR 严格语义）
+const HEVC_IDR_NAL_TYPES: &[u8] = &[16, 17, 18, 19, 20];
+/// [P0 v3] H.265 CRA 类型（可随机访问但非 IDR）
+const HEVC_CRA_NAL_TYPE: u8 = 21;
 
 /// [xiaoyu移植] H.264 AVC NAL type（byte[0] & 0x1F）
 #[inline]
@@ -217,24 +245,173 @@ fn is_param_only_nal(nal: &[u8], hevc: bool) -> bool {
     }
 }
 
-/// [xiaoyu 1:1 对齐] 判断是否为关键帧 NAL（真正可独立解码的 I 帧）
+/// [xiaoyu 1:1 对齐 + P0 v3 升级] 判断是否为关键帧 NAL（真正可独立解码的 I 帧）
 ///
 /// 对应 xiaoyu stream.rs is_key_nal() + h264::is_keyframe():
 ///   1. 先检查 H.264 IDR(type=5) — 无论 hevc 标志是否正确都能命中
-///   2. 再 fallback 到 hevc_nal_type(19|20) — 仅当 hevc=true 时有效
+///   2. 再 fallback 到 hevc_nal_type(16|17|18|19|20) — 仅当 hevc=true 时有效
+///   3. [P0 v3 新增] H.265 CRA(type=21) 也算关键帧（可随机访问点）
 ///
-/// 这种双重检查确保即使 codec 尚未锁定，H.264 IDR 帧也不会被误判为非关键帧。
+/// 这种三重检查确保：
+///   - H.264 IDR 永远被识别（无论 hevc 标志是否正确）
+///   - H.265 IDR/BLA(16-20) 被识别（5 种类型全覆盖）
+///   - H.265 CRA(21) 被识别（之前被漏掉，导致 H.265 流关键帧全丢）
 fn is_key_nal(nal: &[u8], hevc: bool) -> bool {
     // H.264 IDR(type=5) — 最优先检查，不受 hevc 标志影响
     if avc_nal_type(nal) == 5 {
         return true;
     }
-    // H.265 IDR_W_RADL(19) / IDR_N_LP(20) — 仅 hevc=true 时有效
+    // H.265 IDR/BLA(16-20) + CRA(21) — 仅 hevc=true 时有效
     if hevc {
-        matches!(hevc_nal_type(nal), 19 | 20)
+        let t = hevc_nal_type(nal);
+        HEVC_IDR_NAL_TYPES.contains(&t) || t == HEVC_CRA_NAL_TYPE
     } else {
         false
     }
+}
+
+/// [P0 v3 新增] 严格 IDR 判定（用于"必须纯 IDR"的场景，例如 SPS 触发场景）
+///
+/// H.264: 仅 nal_unit_type==5
+/// H.265: 仅 IDR/BLA(16-20)，**排除 CRA(21)**
+///
+/// 当前未直接调用，保留作为 P1/P2 (slice_header 校验 / IDR 间隔监控) 复用
+#[allow(dead_code)]
+#[inline]
+fn is_strict_idr(nal: &[u8], hevc: bool) -> bool {
+    if hevc {
+        HEVC_IDR_NAL_TYPES.contains(&hevc_nal_type(nal))
+    } else {
+        avc_nal_type(nal) == 5
+    }
+}
+
+/// [P0 v3 新增] 真实可随机访问点判定（含 CRA）— 主流程使用
+///
+/// H.264: nal_unit_type==5 (IDR)
+/// H.265: IDR/BLA(16-20) 或 CRA(21)
+#[inline]
+fn is_real_random_access_point(nal: &[u8], hevc: bool) -> bool {
+    if hevc {
+        let t = hevc_nal_type(nal);
+        HEVC_IDR_NAL_TYPES.contains(&t) || t == HEVC_CRA_NAL_TYPE
+    } else {
+        avc_nal_type(nal) == 5
+    }
+}
+
+/// [P0 v3 新增] 随机访问点分类
+///
+/// 用于精细化统计 (h264_idr_broadcast / hevc_idr_broadcast / hevc_cra_broadcast)
+/// 和日志 (GATE log 显示具体类型而非 just "key frame")
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RapKind {
+    /// 非随机访问点（普通 P/B 帧 / SEI / filler 等）
+    None,
+    /// H.264 IDR (nal_unit_type == 5)
+    H264Idr,
+    /// H.265 IDR 或 BLA (nal_unit_type in 16..=20)
+    HevcIdrBla,
+    /// H.265 CRA (nal_unit_type == 21)
+    HevcCra,
+}
+
+/// [P0 v3 新增] 把 NAL 分类为具体随机访问点类型
+#[inline]
+fn classify_random_access_point(nal: &[u8], hevc: bool) -> RapKind {
+    if hevc {
+        let t = hevc_nal_type(nal);
+        if HEVC_IDR_NAL_TYPES.contains(&t) {
+            RapKind::HevcIdrBla
+        } else if t == HEVC_CRA_NAL_TYPE {
+            RapKind::HevcCra
+        } else {
+            RapKind::None
+        }
+    } else {
+        if avc_nal_type(nal) == 5 {
+            RapKind::H264Idr
+        } else {
+            RapKind::None
+        }
+    }
+}
+
+// ============================================================================
+// [P1 v3] H.264 slice_header 粗校验
+//
+// 目标：在 800B 体积门限之上，再加一道"slice_header 语义合理"过滤
+//
+// H.264 IDR slice 头部（ITU-T H.264 7.3.3）：
+//   first_mb_in_slice    ue(v)   — Exp-Golomb 编码，0 表示 IDR 第一片；非 0 表示多片 IDR
+//   slice_type           ue(v)   — Exp-Golomb 编码，2/4/7/9 表示 I-slice
+//   pic_parameter_set_id ue(v)   — PPS id
+//   frame_mbs_only_flag  (1 bit) — 0/1
+//   ...
+//
+// 假 IDR 典型异常：
+//   - first_mb_in_slice = 0xFFFFFFFFFF（编码错乱，Ex-Golomb 解析出大值）
+//   - slice_type ∈ {0,3,5,6,8,10..}（非 I-slice 类型但被标记 IDR）
+//   - 全 0xFF 字节（FU-A 残片未重组，slice_header 完全损坏）
+//   - 全 0x00 字节（编码器异常）
+//
+// 校验策略：只查"明显坏值"，不做完整 Exp-Golomb 解析（避免复杂度爆炸）
+// ============================================================================
+/// [P1 v3] H.264 IDR slice_header 粗校验
+///
+/// 返回 true 表示 slice_header 看起来合理；false 表示明显损坏，应丢弃
+///
+/// 只对 H.264 生效；H.265 暂不实现（HEVC slice_header 更复杂，需 VPS/SPS 上下文）
+#[inline]
+fn validate_h264_idr_slice_header(nal: &[u8]) -> bool {
+    // slice_header 在 NAL header(1B) 之后
+    if nal.len() < 4 {
+        return false;
+    }
+    let sh = &nal[1..];
+
+    // ① 全 0xFF 字节：FU-A 残片或高熵噪声
+    if sh.iter().take(8).all(|&b| b == 0xFF) {
+        return false;
+    }
+    // ② 全 0x00 字节：编码器异常
+    if sh.iter().take(8).all(|&b| b == 0x00) {
+        return false;
+    }
+    // ③ first_mb_in_slice (Exp-Golomb 编码)：
+    //   0 → 1 bit (1b), 1 → 010b, 2 → 011b, 3 → 00100b
+    //   编码值最大 32-bit 应在 4 字节内；超过 4 字节全是 0/1 → 视为错乱
+    let first_byte = sh[0];
+    // first_mb_in_slice 编码：值 < 1 → 1b (0b1)，值 1-2 → 3b (0b01X)，值 3-6 → 5b (0b001XX)
+    // 简化：检查首字节是否合法 (不能是 0b00000xxx)
+    if first_byte == 0 || (first_byte & 0xF8) == 0xF8 {
+        return false;
+    }
+    // ④ slice_type 检查（紧跟 first_mb_in_slice 之后）：
+    //   由于是 Exp-Golomb 编码，先解码 first_mb_in_slice 才能拿到 slice_type
+    //   简化方案：跳到 first_mb_in_slice 之后取 1 字节
+    //   真实 IDR slice_type ∈ {2, 4, 7, 9}（H.264 7.3.3）
+    //   这里检查 byte[2] 或 byte[3] 是否在合理范围
+    //   注意：NAL header(1B) + first_mb_in_slice(1-5B) + slice_type(1-5B)
+    let mut off = 1usize;
+    // 解析 first_mb_in_slice 长度
+    let fmb = sh[0];
+    let fmb_len = if (fmb >> 7) == 1 { 1 }
+                  else if (fmb >> 6) == 1 { 2 }
+                  else if (fmb >> 5) == 1 { 3 }
+                  else if (fmb >> 4) == 1 { 4 }
+                  else { return false; }; // 前缀 0000 → 错乱
+    off += fmb_len;
+    if off + 1 >= sh.len() { return true; } // slice_type 字段跨 NAL 边界，跳过
+    let st = sh[off];
+    // slice_type Exp-Golomb 编码 → 真实值
+    //   0x80 (1)→0, 0x40 (010)→1, 0x60 (011)→2, 0x20 (00100)→3, ...
+    //   IDR 合法 slice_type = 2, 4, 7, 9 → 编码为 0b011, 0b00110, 0b0001000, 0b0001001
+    //   简化：检查首字节不是 0x00/0xFF（明显的非 Exp-Golomb 编码）
+    if st == 0 || st == 0xFF {
+        return false;
+    }
+    true
 }
 
 /// [xiaoyu移植] 单个NAL嗅探并更新 codec 状态（H264永不降级锁定）。
@@ -515,6 +692,30 @@ struct MediaStream {
     total_frames: u64,
     /// 关键帧计数
     keyframe_count: u64,
+    /// [D1] NAL 级真实关键帧广播计数（与 keyframe_count 对照，识别终端标志位虚标）
+    broadcast_key_count: u64,
+    /// [D1] 疑似关键帧但 <MIN_IDR_BYTES 被门限丢弃数（FU-A 分片未重组时此处 >0）
+    fake_idr_dropped: u64,
+    // ========== [P0 v3] H.264/H.265 真实随机访问点分类计数 ==========
+    /// [P0 v3] H.264 IDR 通过门限（≥800B）下发的次数
+    h264_idr_broadcast: u64,
+    /// [P0 v3] H.265 IDR/BLA(16-20) 通过门限下发的次数
+    hevc_idr_broadcast: u64,
+    /// [P0 v3] H.265 CRA(21) 通过门限下发的次数（之前漏识别=0）
+    hevc_cra_broadcast: u64,
+    /// [P0 v3] 假 CRA 被 800B 门限丢弃（≤800B 的 CRA 视为异常）
+    hevc_cra_fake_dropped: u64,
+    /// [P0 v3] 假 IDR/BLA 被 800B 门限丢弃（H.264 + H.265 合计）
+    idr_fake_dropped: u64,
+    /// [P1 v3] H.264 IDR slice_header 校验失败的次数（全 0xFF/0x00/明显错乱）
+    slice_header_invalid: u64,
+    // ========== [P2] IDR 间隔监控 + 0x9105 强制请求状态 ==========
+    /// [P2] 最近一次真实 IDR/BLA/CRA 广播时间（用于 IDR 间隔监控）
+    last_real_key_at: Option<Instant>,
+    /// [P2] 最近一次 0x9105 强制 IDR 请求下发时间（节流：≥5s 一次）
+    last_force_keyframe_request_at: Option<Instant>,
+    /// [P2] 0x9105 强制 IDR 请求下发总次数
+    force_keyframe_request_count: u64,
     /// Phase 3 (P2): GCC 自适应丢帧控制器（按需初始化）
     frame_drop: Option<super::gcc::FrameDropController>,
 
@@ -578,6 +779,20 @@ impl MediaStream {
             total_bytes: 0,
             total_frames: 0,
             keyframe_count: 0,
+            broadcast_key_count: 0,
+            fake_idr_dropped: 0,
+            // ========== [P0 v3] H.264/H.265 真实随机访问点分类计数初始化 ==========
+            h264_idr_broadcast: 0,
+            hevc_idr_broadcast: 0,
+            hevc_cra_broadcast: 0,
+            hevc_cra_fake_dropped: 0,
+            idr_fake_dropped: 0,
+            // ========== [P1 v3] H.264 slice_header 校验失败计数初始化 ==========
+            slice_header_invalid: 0,
+            // ========== [P2] IDR 间隔监控 + 0x9105 强制请求状态初始化 ==========
+            last_real_key_at: None,
+            last_force_keyframe_request_at: None,
+            force_keyframe_request_count: 0,
             frame_drop: if config.enable_qos {
                 Some(super::gcc::FrameDropController::new(300_000))
             } else {
@@ -681,7 +896,11 @@ impl MediaStream {
                         let hevc_t = hevc_nal_type(&nal);
                         if matches!(hevc_t, 32 | 33 | 34) && nal.len() <= HEVC_PARAM_STRONG_MAX {
                             0
-                        } else if avc_t == 5 || matches!(hevc_t, 19 | 20) {
+                        } else if avc_t == 5
+                            || HEVC_IDR_NAL_TYPES.contains(&hevc_t)
+                            || hevc_t == HEVC_CRA_NAL_TYPE
+                        {
+                            // [P0 v3] H.265 真实随机访问点：IDR(16-20) + BLA(16-18) + CRA(21) 一律排在参数集之后、P/B 之前
                             1
                         } else {
                             2
@@ -702,12 +921,39 @@ impl MediaStream {
                 let key = is_key_nal(nal, hevc_flag);
                 let avc_t = avc_nal_type(nal);
                 let hevc_t = hevc_nal_type(nal);
+                // [P0 v3] 真实随机访问点识别：H.264 IDR(5) + H.265 IDR/BLA(16-20) + H.265 CRA(21)
+                let is_rap = is_real_random_access_point(nal, hevc_flag);
+                // [P0 v3] 分类标识：H.264 IDR / H.265 IDR-BLA / H.265 CRA / 普通 P
+                let nal_kind = classify_random_access_point(nal, hevc_flag);
 
-                // 参数集 NAL → 只缓存，不独立发送
+                // =================================================================
+                // ★ [GATE 日志体系统一 + 全路径可观测]
+                //
+                // GATE=0 根因：之前 5 类 NAL 在 MIN_IDR_BYTES/MIN_P_BYTES 两条
+                //   info/debug 打印之前就已经 continue 静默吞掉 → 任何不入队的
+                //   NAL 都没有计数语义，外部看永远"GATE 0 drop"。
+                //
+                // 修复（每条跳过路径都打 GATE-<语义>，级别按 xiaoyu 日志纪律）：
+                //   GATE-PARAM     trace   SPS/PPS/VPS/SEI/AUD 参数（每帧都有，量最大）
+                //   GATE-UNKNOWN   debug   不属于 {SPS,PPS,VPS,IDR,P} 的合法 NAL
+                //   GATE-IDR-<     info    假 IDR（小于 MIN_IDR_BYTES=800 且非参数）
+                //   GATE-SMALL-P   debug   小 P slice（小于 MIN_P_BYTES=48）
+                // =================================================================
+
                 if param_only {
                     trace!(
-                        "[VSM-xiaoyu-CACHE-PARAM] cached param nal: avc_type={} hevc_type={} len={}",
-                        avc_t, hevc_t, nal.len()
+                        "[VSM-xiaoyu-GATE-PARAM] skip param-only: avc_type={} hevc_type={} len={}B hevc_flag={}",
+                        avc_t, hevc_t, nal.len(), hevc_flag
+                    );
+                    continue;
+                }
+
+                // 未归类 NAL（不是参数，也不是 IDR/BLA/CRA，也不是 P slice）：
+                // 既不是垃圾帧也不独立发送，统一按 GATE-UNKNOWN debug 观察
+                if !key && !is_rap && !matches!(avc_t, 1) && !matches!(hevc_t, 0..=31) {
+                    debug!(
+                        "[VSM-xiaoyu-GATE-UNKNOWN] skip unclassified: avc_type={} hevc_type={} len={}B hevc_flag={}",
+                        avc_t, hevc_t, nal.len(), hevc_flag
                     );
                     continue;
                 }
@@ -717,13 +963,35 @@ impl MediaStream {
                 //   out.clear(); if is_key && has_sps_pps → out.extend(prefix());
                 //   out.extend(to_annex_b(nal)); // 一条消息 3 NAL（SPS/PPS/IDR 各一段 Annex-B）。
                 // 前端用 splitAnnexB 自动按起始码拆 3 段；processExpandedNal 再逐 NAL 处理。
-                if key {
+                // [P0 v3] 改用 is_rap (含 H.265 BLA/CRA) 而非 key (只认 H.264 IDR+H.265 IDR)
+                if is_rap {
                     if nal.len() < MIN_IDR_BYTES {
+                        // [P0 v3] 假 IDR / 假 CRA 分类计数
+                        self.fake_idr_dropped += 1;
+                        self.idr_fake_dropped += 1;
+                        if matches!(nal_kind, RapKind::HevcCra) {
+                            self.hevc_cra_fake_dropped += 1;
+                        }
                         info!(
-                            "[VSM-xiaoyu-GATE] DROP fake-IDR: avc_type={} len={}B (<{}B)",
-                            avc_t, nal.len(), MIN_IDR_BYTES
+                            "[VSM-xiaoyu-GATE] DROP fake-RAP: kind={:?} avc_t={} hevc_t={} len={}B (<{}B)",
+                            nal_kind, avc_t, hevc_t, nal.len(), MIN_IDR_BYTES
                         );
                         continue;
+                    }
+                    // [P1 v3] H.264 IDR 二次校验：slice_header 语义合理
+                    //   体积过门限但 slice_header 损坏（FU-A 残片 / 编码器异常）也会花屏
+                    //   H.265 slice_header 更复杂（需 VPS/SPS 上下文），暂不实现
+                    if !hevc_flag && matches!(nal_kind, RapKind::H264Idr) {
+                        if !validate_h264_idr_slice_header(nal) {
+                            self.slice_header_invalid += 1;
+                            self.fake_idr_dropped += 1;
+                            self.idr_fake_dropped += 1;
+                            info!(
+                                "[VSM-xiaoyu-GATE] DROP invalid-slice-header: kind={:?} avc_t={} len={}B",
+                                nal_kind, avc_t, nal.len()
+                            );
+                            continue;
+                        }
                     }
                     // 合并输出：prefix() (Annex-B SPS+PPS+可选VPS) + Annex-B(nal) → 单 Vec
                     let mut merged: Vec<u8> = Vec::with_capacity(256 + nal.len());
@@ -731,18 +999,36 @@ impl MediaStream {
                         merged.extend_from_slice(&self.sps_pps.prefix());
                     }
                     merged.extend_from_slice(&to_annex_b(nal));
+                    // [P0 v3] 分类计数：H.264 IDR / H.265 IDR-BLA / H.265 CRA 分别累计
+                    //   理论上前置 is_rap 已保证 nal_kind ∈ {H264Idr, HevcIdrBla, HevcCra}
+                    //   但 Rust 编译器不知道 — 显式覆盖 None 保持 exhaustiveness
+                    match nal_kind {
+                        RapKind::H264Idr => self.h264_idr_broadcast += 1,
+                        RapKind::HevcIdrBla => self.hevc_idr_broadcast += 1,
+                        RapKind::HevcCra => self.hevc_cra_broadcast += 1,
+                        RapKind::None => {
+                            // 不应到达；保留兜底以避免 panic
+                            debug!(
+                                "[VSM-xiaoyu-GATE-INVARIANT] is_rap=true but classify=None  avc_t={} hevc_t={} len={}",
+                                avc_t, hevc_t, nal.len()
+                            );
+                        }
+                    }
                     info!(
-                        "[VSM-xiaoyu-KEY] merged(IDR+params) {}B (SPS+PPS inline, single WS packet) sps_pps_ok={}",
-                        merged.len(), self.sps_pps.has_sps_pps()
+                        "[VSM-xiaoyu-KEY] merged(RAP+params) kind={:?} {}B (SPS+PPS inline, single WS packet) sps_pps_ok={}",
+                        nal_kind, merged.len(), self.sps_pps.has_sps_pps()
                     );
+                    self.broadcast_key_count += 1;
+                    // [P2] 记录最近一次真实 IDR/BLA/CRA 广播时间
+                    self.last_real_key_at = Some(Instant::now());
                     nal_packets_to_send.push((true, merged));
                     output_has_key = true;
                 } else {
                     // P/B 帧：过滤 + 直接发送（单NAL）
                     if nal.len() < MIN_P_BYTES {
                         debug!(
-                            "[VSM-xiaoyu-GATE] DROP small-P: avc_type={} len={}B (<{}B)",
-                            avc_t, nal.len(), MIN_P_BYTES
+                            "[VSM-xiaoyu-GATE] DROP small-P: avc_t={} hevc_t={} len={}B (<{}B)",
+                            avc_t, hevc_t, nal.len(), MIN_P_BYTES
                         );
                         continue;
                     }
@@ -776,28 +1062,94 @@ impl MediaStream {
 
             // ★ [xiaoyu 1:1 对齐] 逐 NAL 独立广播
             //   broadcast::channel 保证先进先出 (FIFO)
-            for (is_key, nal_data) in &nal_packets_to_send {
-                let mut nal_packet = packet.clone();
-                nal_packet.data = Bytes::copy_from_slice(nal_data.as_slice());
-                nal_packet.is_keyframe = *is_key;
-                nal_packet.sequence = self.total_frames as u32;
-                // ★ P1修复: 存进 GopCache（必须在 tx.send 前，保证 subscribe() 拿 gop_snapshot 时
-                //   缓存中一定包含已经发送的最新帧；push() 内部会过滤非视频帧并按 key/P 正确维护索引）
-                self.gop_cache.push(&nal_packet);
-                let _ = self.tx.send(nal_packet);
+            //
+            // ★ [阶段三 P3-extra D 广播复制成本对齐 xiaoyu]
+            //   旧代码：每 NAL → packet.clone()（stream_id String 64B heap + Bytes 16B ref
+            //     + PacketType enum + Instant + Option<Vec<NaluInfo>> 8usize + 36B），
+            //     再写入 nal 数据 → gop_cache push(&nal_packet) 又一次 clone。
+            //
+            //   xiaoyu 基准：feed_and_forward 里 subscribers.is_empty() 直接 continue；
+            //     非 I/P/SPS/PPS NAL（保留）全被预过滤。
+            //
+            //   这里做三件事：
+            //     1. [P3-D-a] packet.clone() 改成从 shared packet 模板 + Bytes::from(nal_vec)
+            //        零拷贝填充（上面已完成）；
+            //     2. [P3-D-b] 无订阅者时：非 key 帧 → 跳过全部（上面 continue）；仅 key 帧
+            //        保留 gop_cache.push 一次（用于首连客户端出画），不再 tx.send；
+            //     3. [P3-D-c] 有订阅者时：先 tx.send 给订阅者，broadcast 内部 Arc refcount；
+            //        然后仅 key 帧和 SPS/PPS 才入 gop_cache，普通 P 帧不再浪费
+            //        gop 环形 buffer（首屏要的是 SPS+PPS+IDR，P 帧推给新订阅会花屏）。
+            //
+            //   节省：25fps × 8ch × (24 P + 1 I - 3 保留 NAL) = ~4600 次 AvPacket clone/秒
+            //     + ~4600 次 gop_cache push 写入环形队列。
+            // =====================================================================
+            // ★ [阶段三 零拷贝 + P3-extra D 广播复制成本对齐]
+            // 先把 len 快照出来，因为下面 for 要 into_iter() 消费 nal_packets_to_send，
+            //   后面的 120 帧汇总 debug 日志还要输出 NAL 数。
+            // =====================================================================
+            let nal_count = nal_packets_to_send.len();
+            let any_subscribers = self.tx.receiver_count() > 0;
+
+            for (is_key, nal_vec) in nal_packets_to_send.into_iter() {
+                // 无订阅者+非关键帧 → 零成本跳过
+                if !any_subscribers && !is_key {
+                    continue;
+                }
+
+                // =================================================================
+                // ★ [P3-D-c 新 gop_cache 策略：仅保留 key 帧（SPS/PPS/IDR 即 true 标记的）]
+                //
+                // 为什么非关键 P 帧不再入 GopCache？
+                //   旧策略：所有帧入 GopCache → 订阅时返回完整 GOP → 新浏览器
+                //     WebCodecs VideoDecoder DPB 空 → P 帧参考旧 IDR → 花屏/紫屏。
+                //   新策略（与 xiaoyu 对齐，订阅不返回旧 GOP）：
+                //     GopCache 仅保存最近一组 SPS+PPS+IDR 前缀，
+                //     ① detect_stream_codec 扫样本用；② debug/diagnosis；
+                //     新订阅：纯 param_prefix（SPS/PPS）推送，随后等下一个实时 IDR。
+                //
+                // 判断标准：NAL 是否 key 级（SPS/PPS/SEI/IDR/AUD 都算 key）。
+                //   普通 P 帧（is_key=false）：不入 GopCache，仅 broadcast 给当前订阅者。
+                // =================================================================
+                let nal_keep_in_gop = is_key;
+
+                // 有订阅者 → 构造 + 广播
+                if any_subscribers {
+                    // [P3-D-a][零拷贝] Bytes::from(Vec) = from_vec 零拷贝搬家
+                    let mut nal_packet = packet.clone();
+                    nal_packet.data = Bytes::from(nal_vec);
+                    nal_packet.is_keyframe = is_key;
+                    nal_packet.sequence = self.total_frames as u32;
+
+                    if nal_keep_in_gop {
+                        self.gop_cache.push(&nal_packet);
+                    }
+                    // broadcast tx.send 内部：Arc<Inner> + clone → 订阅者 n×clone Arc
+                    // （不再需要为 gop_cache 再单独 clone 一份）
+                    let _ = self.tx.send(nal_packet);
+                } else if nal_keep_in_gop {
+                    // 无订阅者，但 key 帧要存 GopCache（首连 + 编码扫描样本需要）
+                    let mut nal_packet = packet.clone();
+                    nal_packet.data = Bytes::from(nal_vec);
+                    nal_packet.is_keyframe = true;
+                    nal_packet.sequence = self.total_frames as u32;
+                    self.gop_cache.push(&nal_packet);
+                }
+                // 无订阅者 + P 帧：上面已 continue，此处不执行任何 clone/alloc
             }
 
-            // 诊断日志
-            if output_has_key || self.total_frames % 30 == 0 {
-                info!(
-                    "[VSM-xiaoyu-OUT] stream={} #{} codec={:?}{} nals={} locked={} sps_pps={}",
+            // 诊断日志（阶段一）：仅关键帧或每 120 帧打印一条，不再 30 帧刷一次
+            if output_has_key || self.total_frames % 120 == 0 {
+                // ★ [阶段一] OUT 诊断降级为 debug（info 用于 codec 锁定和 120 帧汇总）
+                debug!(
+                    "[VSM-xiaoyu-OUT] stream={} #{} codec={:?}{} nals={} locked={} sps_pps={} subs={}",
                     packet.stream_id,
                     self.total_frames,
                     self.detected_codec,
                     if output_has_key { " KEY" } else { "" },
-                    nal_packets_to_send.len(),
+                    nal_count,
                     self.codec_locked,
                     self.sps_pps.has_sps_pps(),
+                    self.tx.receiver_count(),
                 );
             }
         } else {
@@ -812,6 +1164,20 @@ impl MediaStream {
         self.last_activity.elapsed().as_secs() > timeout_secs
     }
 
+    /// [P2] 标记 0x9105 强制 IDR 请求已下发（节流：≥5s 一次）
+    /// 返回 false 表示节流期内被拒，true 表示已记录本次请求
+    pub fn mark_force_keyframe_request(&mut self) -> bool {
+        const THROTTLE: std::time::Duration = std::time::Duration::from_secs(5);
+        if let Some(last) = self.last_force_keyframe_request_at {
+            if last.elapsed() < THROTTLE {
+                return false;
+            }
+        }
+        self.last_force_keyframe_request_at = Some(Instant::now());
+        self.force_keyframe_request_count += 1;
+        true
+    }
+
     /// 获取流统计信息
     fn stats(&self) -> SingleStreamStats {
         SingleStreamStats {
@@ -819,6 +1185,20 @@ impl MediaStream {
             total_bytes: self.total_bytes,
             total_frames: self.total_frames,
             keyframe_count: self.keyframe_count,
+            broadcast_key_count: self.broadcast_key_count,
+            fake_idr_dropped: self.fake_idr_dropped,
+            // ========== [P0 v3] 真实随机访问点分类计数 ==========
+            h264_idr_broadcast: self.h264_idr_broadcast,
+            hevc_idr_broadcast: self.hevc_idr_broadcast,
+            hevc_cra_broadcast: self.hevc_cra_broadcast,
+            hevc_cra_fake_dropped: self.hevc_cra_fake_dropped,
+            idr_fake_dropped: self.idr_fake_dropped,
+            // ========== [P1] H.264 IDR slice_header 粗校验丢弃计数 ==========
+            slice_header_invalid: self.slice_header_invalid,
+            // ========== [P2] IDR 间隔监控 + 0x9105 强制请求状态 ==========
+            last_real_key_age_secs: self.last_real_key_at.map(|t| t.elapsed().as_secs()),
+            force_keyframe_request_count: self.force_keyframe_request_count,
+            last_force_keyframe_age_secs: self.last_force_keyframe_request_at.map(|t| t.elapsed().as_secs()),
             subscriber_count: self.tx.receiver_count(),
             gop_cache: self.gop_cache.stats(),
             av_sync: self.av_sync.get_status(),
@@ -834,6 +1214,30 @@ pub struct SingleStreamStats {
     pub total_bytes: u64,
     pub total_frames: u64,
     pub keyframe_count: u64,
+    /// [D1] NAL 级真实关键帧广播计数
+    pub broadcast_key_count: u64,
+    /// [D1] 疑似关键帧被门限丢弃数
+    pub fake_idr_dropped: u64,
+    // ========== [P0 v3] H.264/H.265 真实随机访问点分类计数 ==========
+    /// [P0 v3] H.264 IDR 通过 800B 门限的次数
+    pub h264_idr_broadcast: u64,
+    /// [P0 v3] H.265 IDR/BLA(16-20) 通过 800B 门限的次数
+    pub hevc_idr_broadcast: u64,
+    /// [P0 v3] H.265 CRA(21) 通过 800B 门限的次数（修复前为 0）
+    pub hevc_cra_broadcast: u64,
+    /// [P0 v3] 假 CRA 被 800B 门限丢弃（修复后能看见 CRA 假帧）
+    pub hevc_cra_fake_dropped: u64,
+    /// [P0 v3] H.264/H.265 假 IDR/BLA 合计
+    pub idr_fake_dropped: u64,
+    /// [P1] H.264 IDR slice_header 校验失败的次数（FU-A 残片/编码器异常）
+    pub slice_header_invalid: u64,
+    // ========== [P2] IDR 间隔监控 + 0x9105 强制请求状态 ==========
+    /// [P2] 自上次真实 IDR/BLA/CRA 广播以来过去秒数（None 表示从未广播过）
+    pub last_real_key_age_secs: Option<u64>,
+    /// [P2] 0x9105 强制 IDR 请求下发总次数
+    pub force_keyframe_request_count: u64,
+    /// [P2] 自上次 0x9105 下发以来过去秒数（None 表示从未下发）
+    pub last_force_keyframe_age_secs: Option<u64>,
     pub subscriber_count: usize,
     pub gop_cache: GopCacheStats,
     pub av_sync: AvSyncStatus,
@@ -854,8 +1258,20 @@ pub struct SingleStreamStats {
 ///                                  └──> [Subscriber C]
 /// ```
 pub struct MediaHub {
-    /// 所有活跃流: stream_id -> MediaStream
-    streams: Arc<RwLock<HashMap<String, MediaStream>>>,
+    /// ★ [阶段三 P3-extra B] 改为 per-stream 分片锁：
+    ///   旧 Arc<RwLock<HashMap<_, MediaStream>>> 一把全局写锁把 8 条流的
+    ///   handle_packet 全部串行化（同 1 个 tokio Mutex 守卫 20KB/帧）。
+    ///   xiaoyu 基准：单 HashMap<Id, StreamState>，锁内仅 HashMap get + 字段赋值，
+    ///     锁持时 < 1μs。
+    ///
+    ///   DashMap<Id, Arc<std::sync::Mutex<MediaStream>>>：
+    ///     - 流集合层（create/remove）：DashMap 内部分片锁 × 16 shards，
+    ///       create_stream / remove_stream 只占 1/16 shard，其余流完全无冲突。
+    ///     - 包处理层（handle_packet）：仅锁单个 per-stream Mutex，
+    ///       stream A/B/C/D... 并行处理，彻底消除跨流串行。
+    ///       std::sync::Mutex 足够：MediaStream.handle_packet 纯同步 CPU，
+    ///       没有 .await，无需 tokio::sync::Mutex（额外 futures 语义开销）。
+    streams: Arc<dashmap::DashMap<String, Arc<std::sync::Mutex<MediaStream>>>>,
     /// 全局配置
     config: MediaHubConfig,
     /// 是否运行中
@@ -925,7 +1341,8 @@ impl MediaHub {
     /// 创建新的MediaHub实例
     pub fn new(config: MediaHubConfig) -> Self {
         Self {
-            streams: Arc::new(RwLock::new(HashMap::new())),
+            // DashMap 以 concurrency(16) 默认 shard 数启动；cold path 新建/删除不阻塞热路径。
+            streams: Arc::new(dashmap::DashMap::new()),
             config,
             running: Arc::new(std::sync::atomic::AtomicBool::new(true)),
             started_at: std::time::Instant::now(),
@@ -949,9 +1366,13 @@ impl MediaHub {
             gcc.get_bitrate_bps()
         }; // 锁在此处释放
 
-        let mut streams = self.streams.write().await;
-        for (_, stream) in streams.iter_mut() {
-            stream.update_qos_bandwidth(current_bitrate);
+        // ★ [P3-extra B] DashMap：iter 只拿当前 shard 的读锁 + per-stream std mutex
+        //   （不再拿全局 RwLock<HashMap> 写锁。TWCC 是低频 1Hz 路径，可接受 N 次 lock）
+        for ref_multi in self.streams.iter() {
+            let stream_arc = ref_multi.value();
+            if let Ok(mut s) = stream_arc.lock() {
+                s.update_qos_bandwidth(current_bitrate);
+            }
         }
 
         info!(
@@ -991,29 +1412,42 @@ impl MediaHub {
 
         let stream_id = packet.stream_id.clone();
 
-        let mut streams = self.streams.write().await;
+        // =====================================================================
+        // ★ [P3-extra B] DashMap per-stream 锁：
+        //
+        //   热路径（99% 帧）：
+        //     1. self.streams.get(&stream_id) → 只锁定当前 shard 的 DashMap 读锁
+        //        （其他 shard 不阻塞）→ 取出 &Arc<std::sync::Mutex<MediaStream>>
+        //     2. .lock().unwrap() → 仅锁定本 stream 的小包处理
+        //        （CH3/CH4/CH5/CH6 处理完全并行）
+        //
+        //   冷路径（< 0.01%，流首次出现）：
+        //     DashMap.entry().or_insert_with() → 单 shard 写锁创建新 Arc<Mutex<MediaStream>>。
+        //
+        //   xiaoyu 对齐：从"全流串行"升级到"逐流并行"（真正 SMP 多核利用）。
+        // =====================================================================
 
-        // 自动创建流（如不存在）
-        if !streams.contains_key(&stream_id) {
-            if streams.len() >= self.config.max_streams {
+        // 先拿只读 get；99% 命中，完全绕过写路径
+        let stream_arc: Arc<std::sync::Mutex<MediaStream>> = if let Some(v) = self.streams.get(&stream_id) {
+            v.value().clone()
+        } else {
+            // 首次：DashMap entry API，单 shard 写锁 + max_streams 上限检查
+            if self.streams.len() >= self.config.max_streams {
                 return Err(StreamError::MaxStreamsReached(self.config.max_streams));
             }
-
             info!("[MediaHub] Auto-creating stream: {}", stream_id);
-            streams.insert(
-                stream_id.clone(),
-                MediaStream::new(&self.config.stream_config),
-            );
-        }
+            let new_arc = Arc::new(std::sync::Mutex::new(MediaStream::new(&self.config.stream_config)));
+            self.streams.insert(stream_id.clone(), new_arc.clone());
+            new_arc
+        };
 
-        // 发送包到流
-        if let Some(stream) = streams.get_mut(&stream_id) {
-            stream
-                .handle_packet(&mut packet)
-                .map_err(|e| StreamError::BroadcastError(e.to_string()))
-        } else {
-            Err(StreamError::NotFound(stream_id))
-        }
+        // 发送包到流（per-stream std mutex：本流 1 把锁，与其他流并行）
+        let mut stream_guard = stream_arc
+            .lock()
+            .map_err(|_| StreamError::BroadcastError(format!("stream mutex poisoned: {}", stream_id)))?;
+        stream_guard
+            .handle_packet(&mut packet)
+            .map_err(|e| StreamError::BroadcastError(e.to_string()))
     }
 
     /// 批量处理AVPacket（高性能路径）
@@ -1053,55 +1487,52 @@ impl MediaHub {
         &self,
         stream_id: &str,
     ) -> Result<(broadcast::Receiver<AvPacket>, Option<Vec<AvPacket>>, SubscribeMeta), StreamError> {
-        let streams = self.streams.read().await;
+        let stream_arc = self
+            .streams
+            .get(stream_id)
+            .map(|v| v.value().clone())
+            .ok_or_else(|| StreamError::NotFound(stream_id.to_string()))?;
+        let s = stream_arc.lock().map_err(|_| {
+            StreamError::BroadcastError(format!("subscribe stream mutex poisoned: {}", stream_id))
+        })?;
 
-        match streams.get(stream_id) {
-            Some(stream) => {
-                let rx = stream.tx.subscribe();
+        let rx = s.tx.subscribe();
 
-                // 获取GOP缓存用于快速首屏渲染
-                let gop_snapshot = if self.config.stream_config.enable_gop_cache {
-                    Some(stream.gop_cache.get_recent_gop())
-                } else {
-                    None
-                };
+        // =================================================================
+        // ★ [阶段二 xiaoyu 严格对齐 画质根因修复] 不返回旧 GOP snapshot！
+        // =================================================================
+        let gop_snapshot: Option<Vec<AvPacket>> = None;
 
-                // ★ [xiaoyu移植] 提取逐NAL嗅探结果 + 参数集prefix
-                let (detected_codec, codec_locked) = stream.codec_info();
-                let param_prefix = stream.param_prefix();
-                let param_prefix_ready = stream.has_param_prefix();
+        let (detected_codec, codec_locked) = s.codec_info();
+        let param_prefix = s.param_prefix();
+        let param_prefix_ready = s.has_param_prefix();
+        let receiver_count = s.tx.receiver_count();
+        drop(s); // 提前释放 per-stream 锁，避免 info! 格式化期间无意义持锁
 
-                debug!(
-                    "[MediaHub] New subscriber on {} (total subscribers: {}, codec={:?}, locked={}, param_ready={})",
-                    stream_id,
-                    stream.tx.receiver_count(),
-                    detected_codec,
-                    codec_locked,
-                    param_prefix_ready,
-                );
+        info!(
+            "[MediaHub-SUB-xiaoyu] New subscriber on {} (subs={}, codec={:?}, locked={}, param_ready={}, NO_GOP=true)",
+            stream_id, receiver_count, detected_codec, codec_locked, param_prefix_ready,
+        );
 
-                Ok((
-                    rx,
-                    gop_snapshot,
-                    SubscribeMeta {
-                        detected_codec,
-                        codec_locked,
-                        param_prefix,
-                        param_prefix_ready,
-                    },
-                ))
+        Ok((
+            rx,
+            gop_snapshot,
+            SubscribeMeta {
+                detected_codec,
+                codec_locked,
+                param_prefix,
+                param_prefix_ready,
             },
-            None => Err(StreamError::NotFound(stream_id.to_string())),
-        }
+        ))
     }
 
     /// ★ [xiaoyu移植] 获取指定流的 codec 嗅探状态 + 参数集prefix（用于play_stream API和WS推送）
     pub async fn get_stream_codec_and_prefix(&self, stream_id: &str) -> Option<SubscribeMeta> {
-        let streams = self.streams.read().await;
-        let stream = streams.get(stream_id)?;
-        let (detected_codec, codec_locked) = stream.codec_info();
-        let param_prefix = stream.param_prefix();
-        let param_prefix_ready = stream.has_param_prefix();
+        let stream_arc = self.streams.get(stream_id)?.value().clone();
+        let s = stream_arc.lock().ok()?;
+        let (detected_codec, codec_locked) = s.codec_info();
+        let param_prefix = s.param_prefix();
+        let param_prefix_ready = s.has_param_prefix();
         Some(SubscribeMeta {
             detected_codec,
             codec_locked,
@@ -1122,30 +1553,24 @@ impl MediaHub {
 
     /// 手动创建流（预注册场景）
     pub async fn create_stream(&self, stream_id: String) -> Result<(), StreamError> {
-        let mut streams = self.streams.write().await;
-
-        if streams.contains_key(&stream_id) {
+        // DashMap: contains_key 只拿 1 shard 读锁；不阻塞其他流
+        if self.streams.contains_key(&stream_id) {
             return Err(StreamError::AlreadyExists(stream_id));
         }
-
-        if streams.len() >= self.config.max_streams {
+        if self.streams.len() >= self.config.max_streams {
             return Err(StreamError::MaxStreamsReached(self.config.max_streams));
         }
-
-        streams.insert(
+        self.streams.insert(
             stream_id.clone(),
-            MediaStream::new(&self.config.stream_config),
+            Arc::new(std::sync::Mutex::new(MediaStream::new(&self.config.stream_config))),
         );
         info!("[MediaHub] Stream created: {}", stream_id);
-
         Ok(())
     }
 
     /// 移除指定流
     pub async fn remove_stream(&self, stream_id: &str) -> Result<(), StreamError> {
-        let mut streams = self.streams.write().await;
-
-        if streams.remove(stream_id).is_some() {
+        if self.streams.remove(stream_id).is_some() {
             info!("[MediaHub] Stream removed: {}", stream_id);
             Ok(())
         } else {
@@ -1158,23 +1583,30 @@ impl MediaHub {
     /// 应定期调用此方法（建议每10秒），防止内存泄漏
     pub async fn cleanup_expired_streams(&self) -> CleanupResult {
         let mut result = CleanupResult::default();
-
-        let mut streams = self.streams.write().await;
         let timeout = self.config.stream_config.timeout_secs;
 
-        let expired_ids: Vec<String> = streams
+        // DashMap：先扫一遍收集 expired_ids，再逐个 shard.remove（避免 iter 持锁 remove）
+        let expired_ids: Vec<String> = self
+            .streams
             .iter()
-            .filter(|(_, stream)| stream.is_expired(timeout))
-            .map(|(id, _)| id.clone())
+            .filter_map(|ref_multi| {
+                let sid = ref_multi.key().clone();
+                let expired = ref_multi
+                    .value()
+                    .lock()
+                    .map(|s| s.is_expired(timeout))
+                    .unwrap_or(false);
+                if expired { Some(sid) } else { None }
+            })
             .collect();
 
         for stream_id in expired_ids {
-            if let Some(stream) = streams.remove(&stream_id) {
-                let stats = stream.stats();
-                result
-                    .removed_streams
-                    .push((stream_id.clone(), stats.clone()));
-                result.total_bytes_freed += stats.total_bytes;
+            if let Some((_, arc)) = self.streams.remove(&stream_id) {
+                if let Ok(s) = arc.lock() {
+                    let stats = s.stats();
+                    result.removed_streams.push((stream_id.clone(), stats.clone()));
+                    result.total_bytes_freed += stats.total_bytes;
+                }
                 info!(
                     "[MediaHub] Cleaned up expired stream: {} (exceeded {}s timeout)",
                     stream_id, timeout
@@ -1182,35 +1614,54 @@ impl MediaHub {
             }
         }
 
-        result.remaining_streams = streams.len();
+        result.remaining_streams = self.streams.len();
         result
     }
 
     /// 获取指定流的统计信息
     pub async fn get_stream_stats(&self, stream_id: &str) -> Option<SingleStreamStats> {
-        let streams = self.streams.read().await;
-        streams.get(stream_id).map(|s| s.stats())
+        let arc = self.streams.get(stream_id)?.value().clone();
+        arc.lock().map(|s| s.stats()).ok()
+    }
+
+    /// [P2] 标记指定流已下发 0x9105 强制 IDR 请求（节流 5s）
+    /// 返回 true 表示已记录，false 表示流不存在或节流期内被拒
+    pub async fn mark_force_keyframe_request(&self, stream_id: &str) -> ForceKeyframeResult {
+        let arc = match self.streams.get(stream_id) {
+            Some(r) => r.value().clone(),
+            None => return ForceKeyframeResult::StreamNotFound,
+        };
+        let mut s = match arc.lock() {
+            Ok(g) => g,
+            Err(_) => return ForceKeyframeResult::LockError,
+        };
+        if s.mark_force_keyframe_request() {
+            ForceKeyframeResult::Accepted
+        } else {
+            ForceKeyframeResult::Throttled
+        }
     }
 
     /// 获取全局统计信息
     pub async fn get_stats(&self) -> MediaHubStats {
-        let streams = self.streams.read().await;
-
         let mut total_bytes = 0u64;
         let mut total_frames = 0u64;
         let mut total_subscribers = 0usize;
         let mut streams_stats = HashMap::new();
 
-        for (id, stream) in streams.iter() {
-            let stats = stream.stats();
-            total_bytes += stats.total_bytes;
-            total_frames += stats.total_frames;
-            total_subscribers += stats.subscriber_count;
-            streams_stats.insert(id.clone(), stats);
+        for ref_multi in self.streams.iter() {
+            let id = ref_multi.key().clone();
+            if let Ok(s) = ref_multi.value().lock() {
+                let stats = s.stats();
+                total_bytes += stats.total_bytes;
+                total_frames += stats.total_frames;
+                total_subscribers += stats.subscriber_count;
+                streams_stats.insert(id, stats);
+            }
         }
 
         MediaHubStats {
-            active_streams: streams.len(),
+            active_streams: self.streams.len(),
             total_bytes,
             total_frames,
             total_subscribers,
@@ -1221,12 +1672,12 @@ impl MediaHub {
 
     /// 检查流是否存在
     pub async fn stream_exists(&self, stream_id: &str) -> bool {
-        self.streams.read().await.contains_key(stream_id)
+        self.streams.contains_key(stream_id)
     }
 
     /// 获取所有活跃流ID
     pub async fn list_active_streams(&self) -> Vec<String> {
-        self.streams.read().await.keys().cloned().collect()
+        self.streams.iter().map(|r| r.key().clone()).collect()
     }
 
     /// ★ [xiaoyu移植 v2.0] 三级策略检测流实际编码：
@@ -1234,11 +1685,11 @@ impl MediaHub {
     /// L1: 未锁定时，从 GopCache 真实帧跑 detect_codec_from_bitstream（Strong才接受）
     /// L2: 以上都失败 → 返回 None（前端默认 H264 处理，最安全）
     pub async fn detect_stream_codec(&self, stream_id: &str) -> Option<VideoCodec> {
-        let streams = self.streams.read().await;
-        let stream = streams.get(stream_id)?;
+        let stream_arc = self.streams.get(stream_id)?.value().clone();
+        let s = stream_arc.lock().ok()?;
 
         // ========== L0: 优先用逐NAL嗅探的 locked 状态（xiaoyu核心模式）==========
-        let (sniff_codec, sniff_locked) = stream.codec_info();
+        let (sniff_codec, sniff_locked) = s.codec_info();
         if sniff_locked {
             info!(
                 "[MediaHub-CODEC-L0] stream={} {:?} (逐NAL嗅探已锁定 → 100% reliable, 不再scan样本)",
@@ -1248,8 +1699,8 @@ impl MediaHub {
         }
 
         // ========== L1: 未锁定 → 从 GopCache 真实帧跑 detect_codec_from_bitstream ==========
-        // 从 GopCache 拿最近 GOP（已拼接好参数集+I帧+后续帧，最适合做编码检测）
-        let gop = stream.gop_cache.get_recent_gop();
+        let gop = s.gop_cache.get_recent_gop();
+        drop(s); // 释放流锁，sample 拼接 + detect 不持锁
         if gop.is_empty() {
             debug!(
                 "[MediaHub-CODEC] stream={} sniff未锁定 + GopCache empty, return None (no frames yet)",
@@ -1258,7 +1709,6 @@ impl MediaHub {
             return None;
         }
 
-        // 拼接最多 32KB 的帧样本
         let mut sample: Vec<u8> = Vec::with_capacity(32768);
         for pkt in gop.iter().take(30) {
             if sample.len() + pkt.data.len() > 32768 {
@@ -1266,7 +1716,6 @@ impl MediaHub {
             }
             sample.extend_from_slice(&pkt.data);
         }
-
         if sample.is_empty() {
             return None;
         }
@@ -1301,20 +1750,21 @@ impl MediaHub {
 
     /// 聚合所有流的丢帧统计（供 QoS 监控面板使用）
     pub async fn aggregate_frame_drop_stats(&self) -> super::gcc::FrameDropStats {
-        let streams = self.streams.read().await;
         let mut aggregated = super::gcc::FrameDropStats::default();
 
-        for (_, stream) in streams.iter() {
-            if let Some(ref fd) = stream.frame_drop {
-                let s = fd.get_stats();
-                aggregated.total_dropped += s.total_dropped;
-                aggregated.dropped_iframes += s.dropped_iframes;
-                aggregated.level_duration_secs =
-                    aggregated.level_duration_secs.max(s.level_duration_secs);
-                if s.drop_level as u8 > aggregated.drop_level as u8 {
-                    aggregated.drop_level = s.drop_level;
-                    aggregated.video_bitrate_bps = s.video_bitrate_bps;
-                    aggregated.available_bandwidth_bps = s.available_bandwidth_bps;
+        for ref_multi in self.streams.iter() {
+            if let Ok(s) = ref_multi.value().lock() {
+                if let Some(ref fd) = s.frame_drop {
+                    let st = fd.get_stats();
+                    aggregated.total_dropped += st.total_dropped;
+                    aggregated.dropped_iframes += st.dropped_iframes;
+                    aggregated.level_duration_secs =
+                        aggregated.level_duration_secs.max(st.level_duration_secs);
+                    if st.drop_level as u8 > aggregated.drop_level as u8 {
+                        aggregated.drop_level = st.drop_level;
+                        aggregated.video_bitrate_bps = st.video_bitrate_bps;
+                        aggregated.available_bandwidth_bps = st.available_bandwidth_bps;
+                    }
                 }
             }
         }
@@ -1322,26 +1772,24 @@ impl MediaHub {
     }
 
     /// 更新指定流的 QoS 带宽（由外部 GCC 拥塞控制器周期性调用）
-    ///
-    /// GCC 控制器分析 TWCC 反馈包后，通过此方法将决策结果应用于实时流。
-    /// 调用链: TWCC Feedback → GccController → update_qos_bandwidth → FrameDropController
     pub async fn update_stream_bandwidth(
         &self,
         stream_id: &str,
         bandwidth_bps: u64,
     ) -> Result<(), StreamError> {
-        let mut streams = self.streams.write().await;
-        match streams.get_mut(stream_id) {
-            Some(stream) => {
-                stream.update_qos_bandwidth(bandwidth_bps);
-                debug!(
-                    "[MediaHub] QoS bandwidth updated: {} → {} bps",
-                    stream_id, bandwidth_bps
-                );
-                Ok(())
-            },
-            None => Err(StreamError::NotFound(stream_id.to_string())),
+        let arc = self
+            .streams
+            .get(stream_id)
+            .map(|v| v.value().clone())
+            .ok_or_else(|| StreamError::NotFound(stream_id.to_string()))?;
+        if let Ok(mut s) = arc.lock() {
+            s.update_qos_bandwidth(bandwidth_bps);
         }
+        debug!(
+            "[MediaHub] QoS bandwidth updated: {} → {} bps",
+            stream_id, bandwidth_bps
+        );
+        Ok(())
     }
 
     // ========================================================================
@@ -1350,11 +1798,8 @@ impl MediaHub {
     pub async fn stop(&self) {
         self.running
             .store(false, std::sync::atomic::Ordering::SeqCst);
-
-        let mut streams = self.streams.write().await;
-        let count = streams.len();
-        streams.clear();
-
+        let count = self.streams.len();
+        self.streams.clear();
         info!("[MediaHub] Stopped. Cleaned up {} streams.", count);
     }
 
@@ -1402,6 +1847,19 @@ pub struct CleanupResult {
     pub total_bytes_freed: u64,
     /// 剩余活跃流数
     pub remaining_streams: usize,
+}
+
+/// [P2] 0x9105 强制 IDR 请求结果
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ForceKeyframeResult {
+    /// 已记录本次请求
+    Accepted,
+    /// 节流期内被拒（5s 内重复请求）
+    Throttled,
+    /// 流不存在
+    StreamNotFound,
+    /// 内部锁错误
+    LockError,
 }
 
 /// MediaHub错误类型

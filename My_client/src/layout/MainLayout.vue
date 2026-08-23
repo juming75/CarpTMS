@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <el-container class="main-layout">
     <!-- 顶部导航栏 -->
     <el-header :class="['top-header', { 'top-nav-mode': layoutMode === 'topnav' }]">
@@ -43,6 +43,7 @@
                 <el-menu-item index="/safety-dashboard">企业运营安全大屏</el-menu-item>
                 <el-menu-item index="/global-dashboard">全域安全数据大屏</el-menu-item>
                 <el-menu-item index="/dashboard">业务管理数据大屏</el-menu-item>
+                <el-menu-item index="/system-monitor">系统监控</el-menu-item>
               </el-sub-menu>
 
               <el-sub-menu index="business-group">
@@ -183,6 +184,10 @@
           </el-menu-item>
           <el-menu-item v-if="hasPermission('dashboard')" index="/dashboard">
             <span>业务管理数据大屏</span>
+          </el-menu-item>
+          <el-menu-item v-if="hasPermission('dashboard')" index="/system-monitor">
+            <el-icon><Monitor /></el-icon>
+            <span>系统监控</span>
           </el-menu-item>
 
           <!-- 业务管理（平铺子项） -->
@@ -539,7 +544,13 @@ const updateBreadcrumb = () => {
   const items: { title: string; path?: string }[] = []
 
   // 数据大屏类页面：不以"首页"为父级，直接以"数据大屏"为根
-  const dashboardPaths = ['/realtime', '/safety-dashboard', '/global-dashboard', '/dashboard']
+  const dashboardPaths = [
+    '/realtime',
+    '/safety-dashboard',
+    '/global-dashboard',
+    '/dashboard',
+    '/system-monitor',
+  ]
   const isDashboardPage = dashboardPaths.includes(path)
 
   if (path === '/home') {
@@ -675,6 +686,9 @@ const updateBreadcrumb = () => {
   } else if (path === '/dashboard') {
     items.push({ title: '数据大屏', path: '/realtime-group' })
     items.push({ title: '业务管理数据大屏' })
+  } else if (path === '/system-monitor') {
+    items.push({ title: '数据大屏', path: '/realtime-group' })
+    items.push({ title: '系统监控' })
   } else if (path === '/help') {
     items.push({ title: '帮助' })
   } else if (path === '/tracking') {

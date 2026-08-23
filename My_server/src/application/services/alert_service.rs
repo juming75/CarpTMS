@@ -96,8 +96,9 @@ impl AlertApplicationService {
     }
 
     pub async fn get_alerts(&self, query: AlertQuery) -> AppResult<PagedAlertResponse> {
-        let page = query.page.unwrap_or(1);
-        let page_size = query.page_size.unwrap_or(20);
+        // ★ [团队CR强制清单 P1] 分页除零防护：page_size必须.max(1)
+        let page = query.page.unwrap_or(1).max(1);
+        let page_size = query.page_size.unwrap_or(20).clamp(1, 500);
         let offset = (page - 1) * page_size;
 
         let total: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM alerts")
@@ -127,7 +128,10 @@ impl AlertApplicationService {
             })
             .collect();
 
-        let pages = if total % page_size == 0 {
+        // ★ [团队CR强制清单 P1] pages计算除零防护：page_size已clamp≥1，total非负
+        let pages = if total == 0 {
+            1
+        } else if total % page_size == 0 {
             total / page_size
         } else {
             total / page_size + 1

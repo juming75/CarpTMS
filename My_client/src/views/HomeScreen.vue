@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="home-screen">
     <!-- 页面标题 -->
     <div class="screen-header">
@@ -425,8 +425,49 @@ const updateStatsData = () => {
   // 统计车辆总数
   statsData.value.vehicleCount = vehicles.value.length
 
-  // 这里可以根据实际需求更新其他统计数据
-  // 例如，统计在线车辆数、风险等级等
+  // 从车辆列表统计在线状态
+  const now = new Date()
+  const threeDaysAgo = new Date(now.getTime() - 3 * 24 * 60 * 60 * 1000)
+  const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000)
+  const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000)
+
+  let realTimeOnline = 0
+  let todayOnline = 0
+  let threeDaysOffline = 0
+  let sevenDaysOffline = 0
+  let thirtyDaysOffline = 0
+
+  for (const v of vehicles.value) {
+    // 实时在线：online_status 不是 offline
+    const isOnline = v.online_status && v.online_status !== 'offline'
+    if (isOnline) realTimeOnline++
+
+    // 今日上线：last_gps_time 或 create_time 在今天
+    const lastGps = v.last_gps_time ? new Date(v.last_gps_time) : null
+    const createTime = v.create_time ? new Date(v.create_time) : null
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+    const isToday = (lastGps && lastGps >= todayStart) || (createTime && createTime >= todayStart)
+    if (isToday) todayOnline++
+
+    // 离线天数判断
+    const refTime = lastGps || createTime
+    if (refTime) {
+      if (refTime < thirtyDaysAgo) thirtyDaysOffline++
+      else if (refTime < sevenDaysAgo) sevenDaysOffline++
+      else if (refTime < threeDaysAgo) threeDaysOffline++
+    } else {
+      // 无时间记录的车辆视为长期离线
+      thirtyDaysOffline++
+    }
+  }
+
+  statsData.value.onlineStatus = {
+    realTime: realTimeOnline,
+    today: todayOnline,
+    threeDaysOffline,
+    sevenDaysOffline,
+    thirtyDaysOffline,
+  }
 }
 
 // 刷新数据

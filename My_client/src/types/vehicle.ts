@@ -72,6 +72,11 @@ export interface Vehicle {
   is_synced: boolean
   last_gps_time: string | null
   online_status: 'online' | 'offline' | 'moving' | 'stopped'
+  // 视频通道信息
+  video_channel_count: number
+  enabled_channels?: string
+  // 中控配置
+  installation_info?: string
   // 实时GPS数据（来自 vehicle_locations JOIN，后端 VehicleResponse 填充）
   speed?: number
   latitude?: number
@@ -146,6 +151,11 @@ export interface VehicleForm {
   remark?: string
   status?: number
   create_user_id?: number
+  // 视频通道信息
+  video_channel_count?: number
+  enabled_channels?: string
+  // 中控配置
+  installation_info?: string
 }
 
 // 车辆API响应（与后端 ApiResponse<Vehicle> 对齐）

@@ -1,6 +1,6 @@
 [package]
 name = "carptms_server"
-version = "1.9.0"
+version = "1.91.0"
 edition = "2021"
 authors = ["CarpTMS Team"]
 description = "CarpTMS 车联网运输管理系统 - 货运版稳定版"

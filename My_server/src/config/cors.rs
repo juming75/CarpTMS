@@ -54,8 +54,23 @@ pub fn build_cors(allowed_origins: &[String]) -> actix_cors::Cors {
             // 允许所有内网IP（192.168.x.x, 10.x.x.x, 172.16-31.x.x）
             if origin_str.starts_with(b"http://192.168.")
                 || origin_str.starts_with(b"http://10.")
+                || origin_str.starts_with(b"http://172.16.")
+                || origin_str.starts_with(b"http://172.17.")
+                || origin_str.starts_with(b"http://172.18.")
+                || origin_str.starts_with(b"http://172.19.")
+                || origin_str.starts_with(b"http://172.2")
+                || origin_str.starts_with(b"http://172.30.")
+                || origin_str.starts_with(b"http://172.31.")
             {
                 return true;
+            }
+            // 允许公网IP访问（云服务器通过公网IP访问自身）
+            if origin_str.starts_with(b"http://") && origin_str.len() > 7 {
+                let rest = &origin_str[7..];
+                // IP:port 或 IP 格式
+                if rest.iter().all(|b| b.is_ascii_digit() || *b == b'.' || *b == b':') {
+                    return true;
+                }
             }
             // 允许配置的 origins
             for allowed in &all_origins {

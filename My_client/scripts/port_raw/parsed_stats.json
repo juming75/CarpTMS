@@ -1,0 +1,115 @@
+{
+  "files": 3001,
+  "total_bytes": 2546954,
+  "by_type": {
+    "0": 0,
+    "1": 3000,
+    "2": 0,
+    "3": 0,
+    "4": 0,
+    "other": 1
+  },
+  "by_header_len": {
+    "30": 3001
+  },
+  "by_sim": {
+    "078044090363": 3000,
+    "090363000100": 1
+  },
+  "by_channel": {
+    "7": 1,
+    "98": 2105,
+    "134": 450,
+    "226": 445
+  },
+  "body_format": {
+    "h264": 223,
+    "h265": 0,
+    "g711a": 523,
+    "g711u": 108,
+    "aac": 1,
+    "unknown": 2146,
+    "empty": 0
+  },
+  "first_nal_types": {
+    "1": 203,
+    "7": 20
+  },
+  "header_probe": {
+    "vendor_30": 3001
+  },
+  "samples": [
+    {
+      "file": "raw_78044090363_00000.bin",
+      "len": 980,
+      "headerLen": 30,
+      "isStd": false,
+      "dataType": 1,
+      "sim": "078044090363",
+      "ch": 226,
+      "bodyLen": 950,
+      "bodyFmt": "h264",
+      "first24": "3031636481e2000007804409036301010000000000000000"
+    },
+    {
+      "file": "raw_78044090363_00001.bin",
+      "len": 980,
+      "headerLen": 30,
+      "isStd": false,
+      "dataType": 1,
+      "sim": "078044090363",
+      "ch": 98,
+      "bodyLen": 950,
+      "bodyFmt": "unknown",
+      "first24": "303163648162000107804409036301030000000000000000"
+    },
+    {
+      "file": "raw_78044090363_00002.bin",
+      "len": 980,
+      "headerLen": 30,
+      "isStd": false,
+      "dataType": 1,
+      "sim": "078044090363",
+      "ch": 98,
+      "bodyLen": 950,
+      "bodyFmt": "unknown",
+      "first24": "303163648162000207804409036301030000000000000000"
+    },
+    {
+      "file": "raw_78044090363_00003.bin",
+      "len": 980,
+      "headerLen": 30,
+      "isStd": false,
+      "dataType": 1,
+      "sim": "078044090363",
+      "ch": 98,
+      "bodyLen": 950,
+      "bodyFmt": "unknown",
+      "first24": "303163648162000307804409036301030000000000000000"
+    },
+    {
+      "file": "raw_78044090363_00004.bin",
+      "len": 980,
+      "headerLen": 30,
+      "isStd": false,
+      "dataType": 1,
+      "sim": "078044090363",
+      "ch": 98,
+      "bodyLen": 950,
+      "bodyFmt": "unknown",
+      "first24": "303163648162000407804409036301030000000000000000"
+    },
+    {
+      "file": "raw_78044090363_00005.bin",
+      "len": 980,
+      "headerLen": 30,
+      "isStd": false,
+      "dataType": 1,
+      "sim": "078044090363",
+      "ch": 98,
+      "bodyLen": 950,
+      "bodyFmt": "unknown",
+      "first24": "303163648162000507804409036301030000000000000000"
+    }
+  ]
+}

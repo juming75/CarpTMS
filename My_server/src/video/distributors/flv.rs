@@ -9,7 +9,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll};
 use tokio::sync::{mpsc, Mutex, RwLock};
-use tracing::{debug, info, warn};
+use tracing::{debug, info, trace, warn};
 
 use crate::video::transcoders::{FlvTranscoder, StreamOutput, StreamTranscoder, TranscodeConfig};
 use crate::video::VideoFrame;
@@ -253,6 +253,7 @@ impl FlvStreamManager {
                 };
 
                 // v3.2 fix: 只在读取订阅者列表时持锁，发送数据时不持锁
+                // ★ [阶段三 零开销快出] 订阅者为零：跳过 clone/for-loop/stats write，继续消费队列
                 let subscriber_txs: Vec<mpsc::Sender<FlvData>> = {
                     let subs_guard = subs.read().await;
                     subs_guard
@@ -261,6 +262,14 @@ impl FlvStreamManager {
                         .unwrap_or_default()
                 };
                 let subscriber_count = subscriber_txs.len();
+                // [阶段三] 无订阅者：不再做 FlvData N×clone / tx.send / stats write
+                if subscriber_count == 0 {
+                    trace!(
+                        "[FLV-v3.6] Forwarder drop frame #{} ({}B, key={}) — zero subscribers for stream {}",
+                        frame_count, flv.tag.len(), flv.is_keyframe, sid_clone
+                    );
+                    continue;
+                }
                 if frame_count <= 3 || frame_count % 100 == 0 {
                     info!("[FLV-v3.2] Forwarding frame #{} ({}B, key={}) to {} subscribers for stream {}",
                         frame_count, flv.tag.len(), flv.is_keyframe, subscriber_count, sid_clone);
@@ -292,8 +301,30 @@ impl FlvStreamManager {
         );
     }
 
-    /// 推送FLV数据到订阅者（v3.0: 通过 process_frames() 完整管线）
+    /// 推送FLV数据到订阅者（v3.6: 阶段三对齐xiaoyu 无订阅者直接跳过）
+    ///
+    ///   xiaoyu 基准（stream.rs feed_and_forward）：
+    ///     if self.subscribers.is_empty() { continue; }
+    ///
+    ///   节省成本：无订阅者时跳过 frame.clone() + tx.send(Clone 序列化) +
+    ///     process_frames_impl 全量FLV转码（SPS/PPS缓存命中/序列头构建/Tag封装）。
     pub async fn push_frame(&self, stream_id: &str, frame: &VideoFrame) -> Result<(), String> {
+        // =====================================================================
+        // ★ [阶段三 热路径快出] 无订阅者 → 管线不启动、不clone、不转码、不发送。
+        // 只在关键帧上保证“有订阅者时可出画面”，与xiaoyu行为严格一致。
+        // =====================================================================
+        let has_subscribers = {
+            let subs = self.subscribers.read().await;
+            subs.get(stream_id).map_or(false, |v| !v.is_empty())
+        };
+        if !has_subscribers {
+            trace!(
+                "[FLV-v3.6] SKIP no subscribers stream={} frame_type={:?} len={}",
+                stream_id, frame.frame_type, frame.data.len()
+            );
+            return Ok(());
+        }
+
         // 确保管线已启动
         {
             let started = self.pipeline_started.read().await;
@@ -306,21 +337,12 @@ impl FlvStreamManager {
         // 通过 frame_channel 向 process_frames() 管线喂帧
         let frame_txs = self.frame_txs.read().await;
         if let Some(tx) = frame_txs.get(stream_id) {
-            crate::utils::log::debug_event(
-                "D",
-                "FLV push_frame send",
-                serde_json::json!({
-                    "stream_id": stream_id,
-                    "frame_type": format!("{:?}", frame.frame_type),
-                    "frame_len": frame.data.len(),
-                }),
-            );
             tx.send(frame.clone())
                 .await
-                .map_err(|e| format!("[FLV-v3.0] Failed to send frame to pipeline: {}", e))
+                .map_err(|e| format!("[FLV-v3.6] Failed to send frame to pipeline: {}", e))
         } else {
             Err(format!(
-                "[FLV-v3.0] Pipeline not started for stream {}",
+                "[FLV-v3.6] Pipeline not started for stream {}",
                 stream_id
             ))
         }
@@ -455,9 +477,13 @@ pub async fn get_flv_stats(flv_manager: web::Data<Arc<FlvStreamManager>>) -> Htt
 }
 
 /// 配置FLV路由
+/// [P0修复] 挂载到 /live scope 下，与 video_service.rs 生成的 flv_url=/live/{stream_id}.flv 完全对齐
 pub fn configure_flv_routes(cfg: &mut web::ServiceConfig) {
-    cfg.route("/{stream_id}.flv", web::get().to(play_flv))
-        .route("/api/flv/stats", web::get().to(get_flv_stats));
+    cfg.service(
+        web::scope("/live")
+            .route("/{stream_id}.flv", web::get().to(play_flv))
+    )
+    .route("/api/flv/stats", web::get().to(get_flv_stats));
 }
 
 /// 创建FLV流管理器（便捷函数）

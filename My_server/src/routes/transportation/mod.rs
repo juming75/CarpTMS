@@ -17,9 +17,8 @@ pub fn configure_transportation_routes(cfg: &mut web::ServiceConfig) {
     cfg.configure(vehicles::configure_vehicle_routes)
         .configure(vehicle_groups::configure_vehicle_group_routes)
         .configure(drivers::configure_driver_routes)
-        // 位置域路由：同时暴露 /location/* 前缀（前端 Location.vue/Logistics.vue 契约）
-        // 与裸路径（向后兼容），两者指向同一组 handler
-        .service(web::scope("/location").configure(locations::configure_location_routes))
+        // 位置域路由：configure_location_routes 内部已包含 /location scope
+        // 注册后路径为 /api/location/fences 等
         .configure(locations::configure_location_routes)
         // 排班管理（前端 Scheduling.vue 契约）
         .configure(schedules::configure_schedule_routes);

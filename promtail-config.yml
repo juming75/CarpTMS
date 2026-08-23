@@ -1,0 +1,36 @@
+# Promtail 配置（日志收集 -> Loki）
+# 采集 ./logs/*.log 文件，正则解析时间戳/级别/消息，并附加 app=carptms service=server 标签
+
+server:
+  http_listen_port: 9080
+  grpc_listen_port: 0
+
+positions:
+  filename: /tmp/positions.yaml
+
+clients:
+  - url: http://loki:3100/loki/api/v1/push
+
+scrape_configs:
+  # CarpTMS 服务端日志采集
+  - job_name: carptms-server
+    static_configs:
+      - targets:
+          - localhost
+        labels:
+          app: carptms
+          service: server
+          __path__: /logs/*.log
+    pipeline_stages:
+      # 正则解析：时间戳、级别、消息
+      # 匹配形如：2024-01-01T12:00:00.123Z INFO 消息内容...
+      - regex:
+          expression: '^(?P<timestamp>\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?Z?)\s+(?P<level>\w+)\s+(?P<message>.*)$'
+      # 将 level 提取为标签，便于按级别过滤
+      - labels:
+          level:
+      # 将解析出的时间戳作为日志条目时间
+      - timestamp:
+          source: timestamp
+          format: RFC3339
+          on_failure: fallback_now

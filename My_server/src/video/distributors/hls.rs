@@ -927,11 +927,15 @@ pub async fn get_recordings(
 }
 
 /// 配置HLS路由
+/// [P0修复] 挂载到 /hls scope 下，与 video_service.rs 生成的 hls_url=/hls/{stream_id}/index.m3u8 完全对齐
 pub fn configure_hls_routes(cfg: &mut web::ServiceConfig) {
-    cfg.route("/{stream_id}/index.m3u8", web::get().to(get_hls_playlist))
-        .route("/{stream_id}/{segment}", web::get().to(get_hls_segment))
-        .route("/api/hls/stats", web::get().to(get_hls_stats))
-        .route(
+    cfg.service(
+        web::scope("/hls")
+            .route("/{stream_id}/index.m3u8", web::get().to(get_hls_playlist))
+            .route("/{stream_id}/{segment}", web::get().to(get_hls_segment))
+    )
+    .route("/api/hls/stats", web::get().to(get_hls_stats))
+    .route(
             "/api/hls/stream-info/{stream_id}",
             web::get().to(get_hls_stream_info),
         )

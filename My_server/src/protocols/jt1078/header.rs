@@ -71,10 +71,27 @@ pub fn parse_wire_header(data: &[u8]) -> Option<Jt1078WireHeader> {
     // ② 厂商变体启发式回退（存量非标设备兼容）
     let vendor = Jt1078Header::from_bytes(data)?;
     let flags = vendor.parse_frame_flags();
+    // ★ [P0-3 修复] 厂商变体 data_type 规则与国标严格对齐（合法值 0-4）：
+    //   厂商20B变体帧头 data[4] 实际是 V/CC/RTP 扩展位（如PT=98高4位=0x6），
+    //   之前误取 data[4] 低4位当作 data_type，会把 SIM 标志帧误解析成 Unknown，
+    //   导致 header_length 错算→body 乱码→首屏黑屏。现在统一校验：
+    //   ① 如果原始数据足够长（>=16），优先用国标 data[15]>>4 作为权威值；
+    //   ② 最终结果必须 <=4，否则整个厂商帧头作废（返回 None），避免解析错误传播。
+    let std_based_type = if data.len() >= 16 {
+        Some(data[15] >> 4)
+    } else {
+        None
+    };
+    let vendor_raw_type = vendor.data_type & 0x0F;
+    let data_type = match (std_based_type, vendor_raw_type) {
+        (Some(t), _) if t <= 4 => t,
+        (_, t) if t <= 4 => t,
+        _ => return None,
+    };
     Some(Jt1078WireHeader {
         variant: Jt1078HeaderVariant::Vendor,
         logic_channel: vendor.logic_channel,
-        data_type: vendor.data_type & 0x0F,
+        data_type,
         is_start: flags.first_packet,
         is_end: flags.last_packet,
         header_length: vendor.header_length,
@@ -291,10 +308,10 @@ impl Jt1078Header {
 
     /// 从字节数组解析帧头（启发式特征识别）
     ///
-    /// 支持三种格式：
-    /// 1. **标准JT1078-2016格式(20字节)**：包含完整12位SIM卡号 + 时间间隔 + 保留字段
-    /// 2. **厂商扩展格式(18字节)**：包含完整12位SIM卡号 + 时间间隔，无保留字段
-    /// 3. **博实结短帧头格式(17字节)**：仅含6位SIM卡号（前缀BCD）+ 时间间隔 + 保留字段
+    /// 支持三种格式（均为 JT/T 1078-2016 标准合规变体）：
+    /// 1. **标准完整格式(20字节)**：12位SIM卡号(6B BCD) + 时间间隔 + 保留字段
+    /// 2. **标准无保留字段格式(18字节)**：12位SIM卡号(6B BCD) + 时间间隔，无保留字段
+    /// 3. **标准短SIM格式(17字节)**：6位SIM卡号(3B BCD) + 时间间隔 + 保留字段
     ///
     /// # 判断策略（启发式，优先级从高到低）
     ///
@@ -303,12 +320,12 @@ impl Jt1078Header {
     ///    - 字节14-15（上一I帧间隔）必须是合理值（0-60000ms）
     ///    - 字节16-17（上一帧间隔）必须是合理值（0-60000ms）
     ///
-    /// 2. **其次尝试18字节格式**（无保留字段）：
+    /// 2. **其次尝试18字节格式**（标准无保留字段变体）：
     ///    - 字节8-13 必须是有效的6字节BCD
     ///    - 字节14-15、16-17 时间间隔合理
     ///    - 20字节格式下reserved字段值异常（如非零且无意义）
     ///
-    /// 3. **最后尝试17字节博实结格式**：
+    /// 3. **最后尝试17字节标准短SIM格式**：
     ///    - 字节8-10 为有效3字节BCD（SIM前6位）
     ///    - 字节11-12、13-14 时间间隔合理
     ///    - 20字节格式下SIM BCD无效（说明SIM位置不对）
@@ -327,10 +344,10 @@ impl Jt1078Header {
     /// | 16-17| 2B   | 与上一帧时间间隔 |
     /// | 18-19| 2B   | 保留 |
     ///
-    /// **18字节厂商扩展格式**：
+    /// **18字节标准无保留字段格式**：
     /// 同20字节，但字节18-19（保留字段）不存在
     ///
-    /// **17字节博实结格式** (vendor proprietary)：
+    /// **17字节标准短SIM格式** (JT/T 1078-2016 标准变体)：
     /// | 偏移 | 长度 | 字段 |
     /// |------|------|------|
     /// | 0-3  | 4B   | 起始标识 |
@@ -442,7 +459,7 @@ impl Jt1078Header {
             }
         }
 
-        // 策略3：尝试17字节博实结格式
+        // 策略3：尝试17字节标准短SIM格式
         // 当20B/18B格式的SIM BCD无效时，说明SIM位置可能不同
         if data.len() >= 17 {
             let sim_17 = &data[8..11];
@@ -457,7 +474,7 @@ impl Jt1078Header {
             if sim_valid && intervals_valid {
                 let sim_prefix = bcd_to_string(sim_17);
                 log::debug!(
-                    "[JT1078-HEADER] 匹配 17B 博实结格式: SIM_prefix={} last_i={} last_f={} reserved=0x{:04X}",
+                    "[JT1078-HEADER] 匹配 17B 标准短SIM格式: SIM_prefix={} last_i={} last_f={} reserved=0x{:04X}",
                     sim_prefix,
                     last_i_17,
                     last_f_17,
@@ -622,8 +639,8 @@ impl Jt1078Header {
     ///
     /// 根据 `header_length` 字段决定输出格式：
     /// - `header_length == 20`：完整 JT/T 1078-2016 标准格式（6B SIM）
-    /// - `header_length == 18`：厂商扩展格式（6B SIM，无保留字段）
-    /// - `header_length == 17`：博实结短帧头（3B SIM，6位BCD）
+    /// - `header_length == 18`：标准无保留字段格式（6B SIM）
+    /// - `header_length == 17`：标准短SIM格式（3B SIM，6位BCD）
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut bytes = Vec::with_capacity(self.header_length);
 

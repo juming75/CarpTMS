@@ -1,0 +1,258 @@
+{
+  "ch7": {
+    "frames": 1,
+    "hasStartCode": 0,
+    "avccPrefix": 0,
+    "entropyRange": "2.95 ~ 2.95 (bits/byte)",
+    "topBodyLen": [
+      [
+        "24946",
+        1
+      ]
+    ],
+    "topFirstByte": [
+      [
+        "0",
+        1
+      ]
+    ],
+    "samples": [
+      {
+        "file": "raw_conn0.bin",
+        "len": 60,
+        "bodyLen": 24946,
+        "head": "00000000000000000000000034303930"
+      }
+    ]
+  },
+  "ch98": {
+    "frames": 2105,
+    "hasStartCode": 0,
+    "avccPrefix": 0,
+    "entropyRange": "5.57 ~ 5.88 (bits/byte)",
+    "topBodyLen": [
+      [
+        "950",
+        2105
+      ]
+    ],
+    "topFirstByte": [
+      [
+        "44",
+        16
+      ],
+      [
+        "152",
+        16
+      ],
+      [
+        "9",
+        15
+      ],
+      [
+        "16",
+        15
+      ],
+      [
+        "129",
+        15
+      ],
+      [
+        "167",
+        15
+      ],
+      [
+        "207",
+        15
+      ],
+      [
+        "241",
+        15
+      ]
+    ],
+    "samples": [
+      {
+        "file": "raw_78044090363_00001.bin",
+        "len": 980,
+        "bodyLen": 950,
+        "head": "59bc68fbb38b6c99e1ff39cba8039a7f"
+      },
+      {
+        "file": "raw_78044090363_00002.bin",
+        "len": 980,
+        "bodyLen": 950,
+        "head": "f314303a3da0d8e34da9f2c1a24ffc59"
+      },
+      {
+        "file": "raw_78044090363_00003.bin",
+        "len": 980,
+        "bodyLen": 950,
+        "head": "81a7913732b93a8a2131e1c1f880ac43"
+      }
+    ]
+  },
+  "ch134": {
+    "frames": 450,
+    "hasStartCode": 0,
+    "avccPrefix": 0,
+    "entropyRange": "2.75 ~ 4.42 (bits/byte)",
+    "topBodyLen": [
+      [
+        "55254",
+        21
+      ],
+      [
+        "53981",
+        18
+      ],
+      [
+        "54484",
+        18
+      ],
+      [
+        "54226",
+        17
+      ],
+      [
+        "54227",
+        16
+      ]
+    ],
+    "topFirstByte": [
+      [
+        "208",
+        39
+      ],
+      [
+        "221",
+        37
+      ],
+      [
+        "211",
+        36
+      ],
+      [
+        "215",
+        33
+      ],
+      [
+        "209",
+        30
+      ],
+      [
+        "210",
+        30
+      ],
+      [
+        "220",
+        29
+      ],
+      [
+        "223",
+        27
+      ]
+    ],
+    "samples": [
+      {
+        "file": "raw_78044090363_00170.bin",
+        "len": 346,
+        "bodyLen": 54740,
+        "head": "d4d5d4d7d7d7d4d7d7d7d7d7d6d1d6d1"
+      },
+      {
+        "file": "raw_78044090363_00171.bin",
+        "len": 346,
+        "bodyLen": 55254,
+        "head": "d6d1d1d1d0d3d3d2d2ddd2ddd2d2d2d2"
+      },
+      {
+        "file": "raw_78044090363_00172.bin",
+        "len": 346,
+        "bodyLen": 57049,
+        "head": "d8dbc5c5c4c7c7c7c7c7c6c1c6c6c6c7"
+      }
+    ]
+  },
+  "ch226": {
+    "frames": 445,
+    "hasStartCode": 223,
+    "avccPrefix": 0,
+    "entropyRange": "4.97 ~ 5.81 (bits/byte)",
+    "topBodyLen": [
+      [
+        "950",
+        224
+      ],
+      [
+        "64",
+        4
+      ],
+      [
+        "80",
+        4
+      ],
+      [
+        "112",
+        4
+      ],
+      [
+        "128",
+        4
+      ]
+    ],
+    "topFirstByte": [
+      [
+        "0",
+        225
+      ],
+      [
+        "172",
+        4
+      ],
+      [
+        "8",
+        3
+      ],
+      [
+        "57",
+        3
+      ],
+      [
+        "58",
+        3
+      ],
+      [
+        "92",
+        3
+      ],
+      [
+        "96",
+        3
+      ],
+      [
+        "101",
+        3
+      ]
+    ],
+    "samples": [
+      {
+        "file": "raw_78044090363_00000.bin",
+        "len": 980,
+        "bodyLen": 950,
+        "head": "0000000167640016acb40501ed290506"
+      },
+      {
+        "file": "raw_78044090363_00023.bin",
+        "len": 370,
+        "bodyLen": 340,
+        "head": "a95ac4c211cc18ce7114ba6d9c2999cb"
+      },
+      {
+        "file": "raw_78044090363_00024.bin",
+        "len": 980,
+        "bodyLen": 950,
+        "head": "0000000141e2113fe30e029923111b78"
+      }
+    ]
+  }
+}

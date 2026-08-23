@@ -40,10 +40,11 @@ const layoutOptions = [
   { count: 1, cols: 1, rows: 1, label: '1路' },
   { count: 4, cols: 2, rows: 2, label: '4路（2×2）' },
   { count: 6, cols: 3, rows: 2, label: '6路（2×3）' },
+  { count: 8, cols: 4, rows: 2, label: '8路（2×4）' },
   { count: 9, cols: 3, rows: 3, label: '9路（3×3）' },
   { count: 16, cols: 4, rows: 4, label: '16路（4×4）' },
-  { count: 25, cols: 5, rows: 5, label: '25路（5×5）' },
-  { count: 36, cols: 6, rows: 6, label: '36路（6×6）' },
+  { count: 24, cols: 6, rows: 4, label: '24路（4×6）' },
+  { count: 32, cols: 8, rows: 4, label: '32路（4×8）' },
 ]
 
 /** 在 20×20 viewBox 内按 cols×rows 生成等分网格（单元格间距 1） */

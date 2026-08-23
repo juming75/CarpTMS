@@ -25,26 +25,101 @@ use carptms::init;
 use carptms::logging::init_log_manager;
 use carptms::tracing::shutdown_tracing;
 use carptms::utils::log::{init_logging, load_log_config_from_env};
+use futures::FutureExt;
+use std::io::Write;
+use std::panic::AssertUnwindSafe;
+use std::sync::OnceLock;
+
+/// 崩溃日志目录（独立于 tracing 日志系统，panic 时 tracing 可能不可写）
+static CRASH_LOG_DIR: OnceLock<std::path::PathBuf> = OnceLock::new();
+
+/// 写崩溃日志到独立文件（永不失败，原子 append）
+fn write_crash_log(panic_info: &std::panic::PanicHookInfo<'_>, backtrace: &str) {
+    let msg = if let Some(s) = panic_info.payload().downcast_ref::<&str>() {
+        s.to_string()
+    } else if let Some(s) = panic_info.payload().downcast_ref::<String>() {
+        s.clone()
+    } else {
+        "<non-string panic>".to_string()
+    };
+    let location = panic_info
+        .location()
+        .map(|l| format!("{}:{}:{}", l.file(), l.line(), l.column()))
+        .unwrap_or_else(|| "unknown".to_string());
+    let thread = std::thread::current();
+    let thread_name = thread.name().unwrap_or("<unnamed>");
+    let ts = chrono::Local::now().format("%Y-%m-%d %H:%M:%S%.3f");
+
+    // 1) 永远刷 stderr（即使 tracing 全挂也能在命令行看到）
+    eprintln!("\n========================================");
+    eprintln!("❌ PANIC [{ts}] thread={thread_name}");
+    eprintln!("  location: {location}");
+    eprintln!("  message:  {msg}");
+    eprintln!("========================================");
+    eprintln!("{backtrace}");
+    eprintln!("========================================");
+
+    // 2) 写独立 crash 文件（和 tracing 日志目录解耦）
+    let dir = CRASH_LOG_DIR
+        .get()
+        .cloned()
+        .unwrap_or_else(|| std::path::PathBuf::from("."));
+    let _ = std::fs::create_dir_all(&dir);
+    let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S%.3f");
+    let path = dir.join(format!("crash-{stamp}.log"));
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&path)
+    {
+        let _ = writeln!(f, "=== CARPTMS CRASH LOG [{ts}] ===");
+        let _ = writeln!(f, "thread: {thread_name}");
+        let _ = writeln!(f, "location: {location}");
+        let _ = writeln!(f, "message: {msg}");
+        let _ = writeln!(f, "backtrace:");
+        let _ = writeln!(f, "{backtrace}");
+        let _ = writeln!(f, "=== END ===");
+        let _ = f.flush();
+    }
+    // 3) 同样写入主 logs/carptms-panic.log（tail -f 一眼看到）
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(dir.join("carptms-panic.log"))
+    {
+        let _ = writeln!(f, "[{ts}] thread={thread_name} loc={location} msg={msg}");
+        let _ = writeln!(f, "{backtrace}");
+        let _ = f.flush();
+    }
+}
 
 /// 主函数 - 启动CarpTMS服务器
 #[actix_rt::main]
 async fn main() -> std::io::Result<()> {
     // ===== 步骤0: 全局 panic 钩子 =====
-    // 捕获未处理的 panic，记录日志后优雅退出
-    std::panic::set_hook(Box::new(|panic_info| {
-        let msg = if let Some(s) = panic_info.payload().downcast_ref::<&str>() {
-            s.to_string()
-        } else if let Some(s) = panic_info.payload().downcast_ref::<String>() {
-            s.clone()
-        } else {
-            "Unknown panic".to_string()
-        };
-        let location = panic_info
-            .location()
-            .map(|l| format!("{}:{}:{}", l.file(), l.line(), l.column()))
-            .unwrap_or_else(|| "unknown location".to_string());
-        eprintln!("[PANIC] {} at {}", msg, location);
-        tracing::error!("[PANIC] {} at {}", msg, location);
+    // 【关键修复】即使 tracing/actix/tokio runtime 已死，也要把 panic 完整地写出去：
+    //   - eprintln!（进程 stdout/stderr 重定向可捕获）
+    //   - logs/carptms-panic.log（持续追加，一眼可见）
+    //   - logs/crash-YYYYMMDD-HHMMSS.log（单次崩溃完整栈）
+    // 并且强制 RUST_BACKTRACE=1 拿完整栈。
+    if std::env::var("RUST_BACKTRACE").is_err() {
+        std::env::set_var("RUST_BACKTRACE", "1");
+    }
+    // 设置 crash 日志目录：和实际写日志目录保持一致 — ./logs 优先（因为 WriteSide 默认写这里），否则回退 LOG_DIRECTORY
+    let cwd_logs = std::env::current_dir().unwrap_or_default().join("logs");
+    let log_dir = if cwd_logs.exists() {
+        cwd_logs
+    } else {
+        std::env::var("LOG_DIRECTORY")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|_| std::path::PathBuf::from("./logs"))
+    };
+    let _ = std::fs::create_dir_all(&log_dir);
+    let _ = CRASH_LOG_DIR.set(log_dir);
+
+    std::panic::set_hook(Box::new(|info| {
+        let bt = std::backtrace::Backtrace::force_capture().to_string();
+        write_crash_log(info, &bt);
     }));
 
     // ===== 步骤1: 加载 .env 文件 =====
@@ -86,9 +161,20 @@ async fn main() -> std::io::Result<()> {
     }
 
     if std::env::var("LOG_DIRECTORY").is_err() {
-        eprintln!("[INFO] LOG_DIRECTORY not set, forcing to 'D:/CarpTMS/My_server/logs'");
-        std::env::set_var("LOG_DIRECTORY", "D:/CarpTMS/My_server/logs");
+        // 优先使用当前工作目录下的 logs（与 binary 同路径），避免硬编码 D:\CarpTMS
+        // 导致部署到不同目录或沙箱环境下 panic exit(101)
+        let fallback = std::env::current_dir()
+            .map(|d| d.join("logs").to_string_lossy().to_string())
+            .unwrap_or_else(|_| "./logs".to_string());
+        eprintln!("[INFO] LOG_DIRECTORY not set, defaulting to CWD/logs: {}", fallback);
+        std::env::set_var("LOG_DIRECTORY", fallback);
     }
+
+    // ===== 步骤1.5: 安装优雅关闭信号处理器 (SLA #8) =====
+    // 捕获 SIGTERM/SIGINT(Unix) 或 Ctrl-C(Windows)，触发连接排空 + 状态持久化
+    let shutdown_manager =
+        carptms::infrastructure::graceful_shutdown::GracefulShutdownManager::global();
+    shutdown_manager.install_signal_handlers();
 
     // ===== 步骤2: 初始化追踪和日志 =====
     let log_config = load_log_config_from_env();
@@ -141,8 +227,21 @@ async fn main() -> std::io::Result<()> {
 
     let resource_alert_service =
         carptms::performance::ResourceAlertService::new(resource_alert_config);
+    // 【关键修复】所有后台 spawn 统一包 AssertUnwindSafe + catch_unwind，
+    // 单个服务 panic 绝不拖垮整个 actix/tokio runtime。
+    let safe_alert = async move { resource_alert_service.start().await };
     tokio::spawn(async move {
-        resource_alert_service.start().await;
+        if let Err(payload) = AssertUnwindSafe(safe_alert).catch_unwind().await {
+            let msg = payload
+                .downcast_ref::<&'static str>()
+                .copied()
+                .unwrap_or("<non-string panic>");
+            eprintln!("[PANIC-spawn] resource_alert_service panicked: {}", msg);
+            tracing::error!(
+                "[PANIC-spawn] resource_alert_service panicked: {}",
+                msg
+            );
+        }
     });
     tracing::info!("Resource alert service started");
 
@@ -179,11 +278,34 @@ async fn main() -> std::io::Result<()> {
         .await
         .map_err(|e| std::io::Error::other(format!("Failed to initialize: {}", e)))?;
 
+    // 注入资源到优雅关闭管理器 — 关闭时用于保存流状态快照与释放连接池 (SLA #8)
+    shutdown_manager.set_redis_client(redis_client.clone());
+    shutdown_manager.set_db_pool(app_config.pool.as_ref().clone());
+
     // ===== 步骤6-14: 委托给 startup 模块 =====
     // 包含：监控系统、自愈引擎、JWT检查、基础设施、ServiceContainer、
     // 服务注册表、蓝绿部署、后台任务、边缘计算、传感器、服务网格、
     // 缓存预热、平台服务总线、HTTPS检查、API Gateway
-    init::startup::run(&app_config, &redis_client).await?;
+    // 【关键修复】启动流程整块 AssertUnwindSafe + catch_unwind，
+    // 任意服务启动 panic 不再悄悄把整个进程 abort，而是写错误并返回。
+    let startup_fut = init::startup::run(&app_config, &redis_client);
+    match AssertUnwindSafe(startup_fut).catch_unwind().await {
+        Ok(Ok(_services)) => {}
+        Ok(Err(e)) => {
+            tracing::error!("[Startup] init::startup::run returned Err: {}", e);
+            return Err(e);
+        }
+        Err(payload) => {
+            let msg = payload
+                .downcast_ref::<&'static str>()
+                .copied()
+                .unwrap_or("<non-string panic>");
+            let err_msg = format!("[Startup PANIC] init::startup::run panicked: {}", msg);
+            tracing::error!("{}", err_msg);
+            eprintln!("{}", err_msg);
+            return Err(std::io::Error::other(err_msg));
+        }
+    }
 
     // ===== 步骤15: 关闭 — 保存连接快照 =====
     tracing::info!("Server shutting down, saving connection snapshot...");

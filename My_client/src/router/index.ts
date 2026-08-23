@@ -52,6 +52,12 @@ const routes = [
         component: () => import('@/views/monitoring/GlobalSafetyDashboard.vue'),
       },
       {
+        path: 'system-monitor',
+        name: 'SystemMonitor',
+        component: () => import('@/views/SystemMonitor.vue'),
+        meta: { title: '系统监控', icon: 'Monitor' },
+      },
+      {
         path: 'business/orders',
         name: 'Orders',
         component: () => import('@/views/Order.vue'),
@@ -117,9 +123,14 @@ const routes = [
         component: () => import('@/views/supervision/TransportStatistics.vue'),
       },
       {
-        path: 'supervision/event-query',
-        name: 'EventQuery',
-        component: () => import('@/views/supervision/EventQuery.vue'),
+        path: 'supervision/load-analysis',
+        name: 'LoadAnalysis',
+        component: () => import('@/views/LoadAnalysis.vue'),
+      },
+      {
+        path: 'supervision/calibration',
+        name: 'Calibration',
+        component: () => import('@/views/Calibration.vue'),
       },
       {
         path: 'reports',

@@ -100,6 +100,7 @@ pub async fn get_weighing_data(
 )]
 pub async fn create_weighing_data(
     weighing_data_service: web::Data<Arc<WeighingDataServiceImpl>>,
+    pool: web::Data<sqlx::PgPool>,
     data: web::Json<SchemaWeighingDataCreate>,
 ) -> AppResult<HttpResponse> {
     // Validate input data
@@ -134,6 +135,31 @@ pub async fn create_weighing_data(
     let created_data = weighing_data_service
         .create_weighing_data(domain_data)
         .await?;
+
+    // 超载判断：对比车辆核定总重（approved_total_weight，单位kg）与称重总重（gross_weight，单位通常为kg）
+    // 如果 gross_weight > approved_total_weight，判定为超载并记录日志/事件
+    if let Some(approved) = sqlx::query_scalar::<_, Option<f64>>(
+        "SELECT approved_total_weight FROM vehicles WHERE vehicle_id = $1 AND status = 1",
+    )
+    .bind(data.vehicle_id)
+    .fetch_optional(pool.get_ref())
+    .await
+    .ok()
+    .flatten()
+    .flatten()
+    {
+        if approved > 0.0 && created_data.gross_weight > approved {
+            let overload_pct = ((created_data.gross_weight - approved) / approved) * 100.0;
+            tracing::warn!(
+                "[OVERLOAD] vehicle_id={}, plate={}, gross={}kg, approved={}kg, overload={:.2}%",
+                created_data.vehicle_id,
+                created_data.vehicle_name,
+                created_data.gross_weight,
+                approved,
+                overload_pct
+            );
+        }
+    }
 
     // Convert to response format
     let response = WeighingDataResponse {

@@ -39,6 +39,50 @@ use tokio::sync::RwLock;
 // v2.0: MediaHub
 use super::{media_hub::MediaHub, metrics::VideoGatewayMetrics};
 
+// ============================================================
+// v3.1: PTS 透传二进制帧头（替换旧的"裸 Annex-B NAL"格式）
+//
+// 协议约定（前端 webSocketStream.ts 同步实现）：
+// - 0xAA (1B) + 音频数据       → 音频帧（兼容旧协议）
+// - 0xCC (1B) + Annex-B SPS/PPS → 参数集 prefix（兼容旧 sub_meta.param_prefix）
+// - 0xBB (1B) + pts (8B BE) + 视频数据 → 视频帧（携带 90kHz PTS）
+//
+// 引入 0xBB tag 避免与 Annex-B 起始码 0x00000001/0x000001 冲突。
+// 视频数据首字节是 pts 高位（90kHz 计数 < 2^32 ≈ 13.3h 无溢出），
+//   实际上 0xBB 不会出现于纯视频数据中。
+// ============================================================
+
+/// 二进制帧类型 tag
+pub mod frame_tag {
+    /// 音频帧
+    pub const AUDIO: u8 = 0xAA;
+    /// SPS/PPS prefix (无 PTS)
+    pub const PARAM_PREFIX: u8 = 0xCC;
+    /// 视频帧（携带 8B 90kHz PTS）
+    pub const VIDEO: u8 = 0xBB;
+}
+
+/// 构造携带 PTS 的视频 binary 帧
+/// 返回 `[0xBB, pts_be_8B, ...annexb_data]`
+#[inline]
+pub fn make_video_frame_with_pts(annexb_data: &[u8], pts_90k: u64) -> Bytes {
+    let mut out = Vec::with_capacity(9 + annexb_data.len());
+    out.push(frame_tag::VIDEO);
+    out.extend_from_slice(&pts_90k.to_be_bytes());
+    out.extend_from_slice(annexb_data);
+    Bytes::from(out)
+}
+
+/// 构造 SPS/PPS prefix 帧（无 PTS，pts=0）
+/// 返回 `[0xCC, ...annexb_data]`
+#[inline]
+pub fn make_param_prefix_frame(annexb_data: &[u8]) -> Bytes {
+    let mut out = Vec::with_capacity(1 + annexb_data.len());
+    out.push(frame_tag::PARAM_PREFIX);
+    out.extend_from_slice(annexb_data);
+    Bytes::from(out)
+}
+
 // v3.0: WebSocket 优化模块 — 全局连接池 + 心跳管理
 use crate::websocket::optimized::WsPushOptimizer;
 
@@ -280,7 +324,7 @@ impl Actor for VideoWsHandler {
             // 克隆需要的数据
             let media_hub = self.media_hub.clone();
             let client_id = self.client_id.clone();
-            let metrics = self.metrics.clone();
+            // metrics: 在下方订阅成功闭包内单独通过 metrics_sub 捕获(L587)，此处不预clone
             let addr = ctx.address();
 
             // 异步执行订阅
@@ -351,8 +395,29 @@ impl Actor for VideoWsHandler {
                             gop_snapshot.as_ref().map_or(0, |g| g.len())
                         );
 
-                        // [xiaoyu 1:1 对齐] 订阅时发送 codec_meta + param_prefix
-                        // 1. 发送 codec_meta（如果已锁定）
+                        // ★ [P0-1 严格 1:1 xiaoyu] 订阅首包推送顺序：
+                        //   xiaoyu stream.rs subscribe() 顺序：
+                        //     L364-367 先  Binary(prefix)      → param_prefix
+                        //     L370-373 后  Text(codec_meta_json) → 若 locked 才发
+                        //   顺序很关键：前端 processExpandedNal 先收 SPS/PPS 才能 configure decoder，
+                        //   codec JSON 仅用于 UI 显示（不是解码依赖）。carptms 之前顺序反了，
+                        //   导致极端慢链路（每包>50ms RTT）下 JSON 先到、Binary 延迟，
+                        //   codec locked=true 但前端 player 还没 params→wait 空转。
+
+                        // 1. 先发 param_prefix（Annex-B SPS+PPS+可选VPS 合并一条 Binary）
+                        //    对应 xiaoyu L364: if st.sps_pps.has_sps_pps() { tx.send(Binary(prefix)) }
+                        if sub_meta.param_prefix_ready && !sub_meta.param_prefix.is_empty() {
+                            info!(
+                                "[WS-xiaoyu] Sending param_prefix({}B, merged) → new subscriber {}",
+                                sub_meta.param_prefix.len(), actual_stream_id
+                            );
+                            // [v3.1 PTS透传] param_prefix 用 0xCC tag（无 PTS），前端识别为 SPS/PPS
+                            addr.do_send(WsBinaryMessage(make_param_prefix_frame(
+                                sub_meta.param_prefix.as_ref(),
+                            )));
+                        }
+
+                        // 2. 再发 codec_meta（仅当已锁定时才发，对齐 xiaoyu L370: if locked）
                         if sub_meta.codec_locked {
                             let codec_name = match sub_meta.detected_codec {
                                 crate::video::VideoCodec::H264 => "H264",
@@ -370,33 +435,36 @@ impl Actor for VideoWsHandler {
                             }
                         }
 
-                        // 2. ★ [xiaoyu 1:1 对齐] 发送 param_prefix（订阅立即可解码）
-                        //    完全对齐 xiaoyu stream.rs subscribe L364-367：
-                        //      if has_sps_pps { tx.send(Message::Binary(prefix.into())) }
-                        //    prefix() = Annex-B(SPS) + Annex-B(PPS) + 可选 Annex-B(VPS)
-                        //    整段作为 1 条 WS Binary。前端 splitAnnexB 会自动按起始码拆多段。
-                        //    「拆成 2 条独立 WS 发送 param」自创逻辑永久删除。
-                        if sub_meta.param_prefix_ready && !sub_meta.param_prefix.is_empty() {
-                            info!(
-                                "[WS-xiaoyu] Sending param_prefix({}B, merged) → new subscriber {}",
-                                sub_meta.param_prefix.len(), actual_stream_id
-                            );
-                            let pkt = Bytes::copy_from_slice(sub_meta.param_prefix.as_ref());
-                            addr.do_send(WsBinaryMessage(pkt));
-                        }
-
-                        // 记录指标
-                        if gop_snapshot.is_some() {
-                            metrics.gop_cache_hits.inc();
+                        // ★ [P1-3 严格对齐 xiaoyu subscribe 首屏加速路径]
+                        //   xiaoyu 不依赖外部 GOP snapshot：仅发 cached SPS/PPS prefix（已发），
+                        //   首屏靠下一 IDR 起解。carptms 有 GOP snapshot 优化，
+                        //   但必须做"无 IDR 则不发裸 P 帧"保护：
+                        //     坏 case：GOP 缓存开始时间刚在某 IDR 之后，快照存的是
+                        //     几十张 P 帧（无 SPS/PPS/IDR）→ 一次发送 50+ 条 P 帧 Binary，
+                        //     前端 WebCodecs waitingKey=true 全塞到 decodeQueue，
+                        //     等真正 live 流 IDR 到达时，队列阈值 >8 触发丢帧重置，
+                        //     首屏反而比不用 snapshot 慢。
+                        //
+                        //   修复方案：
+                        //   ① 先扫描 gop_frames 是否含视频关键帧；
+                        //   ② 没有 → 整段视频快照全部跳过（相当于无 snapshot），
+                        //      音频仍照常发送（独立解码通道，不依赖 IDR）；
+                        //   ③ 有关键帧 → 从「第一个视频关键帧（IDR）」开始发送，
+                        //      丢弃该关键帧之前的"残 P"（来自上一轮 GOP 尾段残留）。
+                        let (has_video_key, first_key_idx) = if let Some(ref gop_frames) = gop_snapshot {
+                            let idx = gop_frames.iter().position(|f| {
+                                f.is_keyframe && matches!(f.packet_type, super::media_hub::PacketType::Video(_))
+                            });
+                            (idx.is_some(), idx.unwrap_or(usize::MAX))
                         } else {
-                            metrics.gop_cache_misses.inc();
-                        }
+                            (false, usize::MAX)
+                        };
+                        // waiting_video_key：有完整 IDR 在快照中才为 false，否则继续等 live IDR
+                        let mut waiting_video_key = !has_video_key;
 
-                        // 推送 GOP 缓存（首屏加速）
-                        // 关键修复：GOP 缓存中的帧是 TCP 服务器 parse_jt1078_frame 返回的裸 NALU（无起始码），
-                        // 必须经过 sanitize_h264_payload 添加 Annex-B 起始码，否则前端无法解析 → 黑屏
+                        // 推送 GOP 缓存（首屏加速）——严格按上面的 IDR 裁剪规则
                         if let Some(ref gop_frames) = gop_snapshot {
-                            for frame in gop_frames {
+                            for (i, frame) in gop_frames.iter().enumerate() {
                                 match &frame.packet_type {
                                     super::media_hub::PacketType::Audio(codec) => {
                                         let codec_name = match codec {
@@ -423,10 +491,19 @@ impl Actor for VideoWsHandler {
                                         addr.do_send(WsBinaryMessage(Bytes::from(audio_data)));
                                     },
                                     super::media_hub::PacketType::Video(_) => {
-                                        // [xiaoyu 1:1 对齐] GOP快照视频帧直接透传
-                                        // media_hub 已完成：单NAL拆分 + Annex-B格式
+                                        // [P1-3 修复] 发视频GOP必须两个条件：
+                                        //   a) 当前GOP快照整体含 IDR
+                                        //   b) 该帧位置在第一个 IDR 及其之后
+                                        // 不满足直接丢弃（残尾 P 帧毫无价值，只会堵队列）
+                                        if !has_video_key || i < first_key_idx {
+                                            continue;
+                                        }
+                                        // [v3.1 PTS透传] 视频帧加 0xBB tag + 8B 90kHz pts
                                         if !frame.data.is_empty() {
-                                            addr.do_send(WsBinaryMessage(frame.data.clone()));
+                                            addr.do_send(WsBinaryMessage(make_video_frame_with_pts(
+                                                frame.data.as_ref(),
+                                                frame.pts,
+                                            )));
                                         }
                                     },
                                 }
@@ -435,13 +512,8 @@ impl Actor for VideoWsHandler {
 
                         // 持续接收实时帧（带broadcast滞后检测）
                         let mut lagged_count = 0u64;
-                        // ★ P0修复: 等待首个视频关键帧后才放行 live 流 P 帧
-                        //   gop_snapshot 已在前面推（含完整三合并 IDR），但如果 gop_snapshot 为空
-                        //   或 broadcast 刚好在订阅后立刻塞下一批 P 帧进来，waiting_key 兜底跳过直到下一个 IDR。
-                        let mut waiting_video_key = gop_snapshot.as_ref().map_or(true, |g| {
-                            !g.iter().any(|f| f.is_keyframe
-                                && matches!(f.packet_type, super::media_hub::PacketType::Video(_)))
-                        });
+                        // waiting_video_key 已在 GOP 发送前计算（P1-3 修复：有完整 IDR → false，等 live IDR → true）
+                        // 原 P0 兜底逻辑已合并："GOP 无 IDR 时 waiting_video_key=true，直到下一个 live IDR"
                         let mut skipped_pre_key_p = 0u64;
                         loop {
                             match rx.recv().await {
@@ -495,9 +567,14 @@ impl Actor for VideoWsHandler {
                                 },
                                 Err(tokio::sync::broadcast::error::RecvError::Lagged(n)) => {
                                     lagged_count += 1;
-                                    if lagged_count <= 3 || lagged_count % 10 == 0 {
+                                    // ★ [阶段一] 收紧 lag 日志：≤3 次首次、每 100 次、最后一次才 WARN；
+                                    //   中间常态 lag 降为 debug，避免刷屏触发日志同步 flush。
+                                    if lagged_count <= 3 || lagged_count % 100 == 0 {
                                         warn!("[WS-v3] Auto-subscribe recv LAGGED: {} frames dropped for {} (lag_count={})",
                                               n, actual_stream_id, lagged_count);
+                                    } else {
+                                        debug!("[WS-v3] Auto-subscribe recv LAGGED (sampled): {} frames dropped for {} (lag_count={})",
+                                               n, actual_stream_id, lagged_count);
                                     }
                                 },
                                 Err(tokio::sync::broadcast::error::RecvError::Closed) => {
@@ -676,8 +753,12 @@ impl StreamHandler<Result<ws::Message, ws::ProtocolError>> for VideoWsHandler {
                                                     },
                                                     super::media_hub::PacketType::Video(_) => {
                                                         // [xiaoyu 1:1 对齐] GOP快照视频帧直接透传
+                                                        // [v3.1 PTS透传] 视频帧加 0xBB tag + 8B 90kHz pts
                                                         if !frame.data.is_empty() {
-                                                            addr.do_send(WsBinaryMessage(frame.data.clone()));
+                                                            addr.do_send(WsBinaryMessage(make_video_frame_with_pts(
+                                                                frame.data.as_ref(),
+                                                                frame.pts,
+                                                            )));
                                                         }
                                                     },
                                                 }
@@ -736,8 +817,12 @@ impl StreamHandler<Result<ws::Message, ws::ProtocolError>> for VideoWsHandler {
                                                                 waiting_video_key = false;
                                                             }
                                                             // [xiaoyu 1:1 对齐] 实时流视频帧直接透传
+                                                            // [v3.1 PTS透传] 视频帧加 0xBB tag + 8B 90kHz pts
                                                             if !packet.data.is_empty() {
-                                                                addr.do_send(WsBinaryMessage(packet.data.clone()));
+                                                                addr.do_send(WsBinaryMessage(make_video_frame_with_pts(
+                                                                    packet.data.as_ref(),
+                                                                    packet.pts,
+                                                                )));
                                                             }
                                                             metrics_sub.ws_frames_pushed.inc();
                                                             metrics_sub.frame_e2e_latency_ms.observe(
@@ -748,9 +833,13 @@ impl StreamHandler<Result<ws::Message, ws::ProtocolError>> for VideoWsHandler {
                                                 }
                                                 Err(tokio::sync::broadcast::error::RecvError::Lagged(n)) => {
                                                     lagged_count += 1;
-                                                    if lagged_count <= 3 || lagged_count % 10 == 0 {
+                                                    // ★ [阶段一] 收紧 lag 日志：≤3、%100 → WARN；否则 → DEBUG
+                                                    if lagged_count <= 3 || lagged_count % 100 == 0 {
                                                         warn!("[WS-v2] Handle-subscribe recv LAGGED: {} frames dropped for {} (lag_count={})",
                                                               n, actual_stream_id, lagged_count);
+                                                    } else {
+                                                        debug!("[WS-v2] Handle-subscribe recv LAGGED (sampled): {} frames dropped for {} (lag_count={})",
+                                                               n, actual_stream_id, lagged_count);
                                                     }
                                                 }
                                                 Err(tokio::sync::broadcast::error::RecvError::Closed) => {

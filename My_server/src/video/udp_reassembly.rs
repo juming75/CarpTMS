@@ -39,10 +39,13 @@ pub struct ReassemblyConfig {
 impl Default for ReassemblyConfig {
     fn default() -> Self {
         Self {
-            buffer_timeout_ms: 5000,                     // 5秒超时
+            // ★ [P1-2 xiaoyu对齐] 分片缓冲超时 5s → 2s（UDP网络瞬断超过2s就不应再hold旧分帧，
+            //   避免首屏卡顿。xiaoyu take_rtp_payload 遇到 FIRST 立即清空 buffer，不会永久hold。
+            buffer_timeout_ms: 2000,
             max_buffer_size_per_stream: 4 * 1024 * 1024, // 4MB/流
             max_buffers_global: 10000,                   // 最多1万缓冲区
-            cleanup_interval_ms: 10000,                  // 10秒清理一次
+            // 清理间隔 10s → 2s（及时回收过期资源）
+            cleanup_interval_ms: 2000,
         }
     }
 }

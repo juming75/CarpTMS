@@ -334,14 +334,30 @@ async fn send_play_stream_command(
         return Err(format!("Invalid terminal_no: {}", terminal_no));
     }
 
-    // 获取服务器IP（优先从环境变量，否则使用默认）
-    let server_ip = std::env::var("JT1078_SERVER_IP").unwrap_or_else(|_| "0.0.0.0".to_string());
+    // 获取服务器IP（优先从环境变量 JT1078_SERVER_IP / SERVER_HOST，否则自动检测公网IP）
+    let server_ip = std::env::var("JT1078_SERVER_IP")
+        .or_else(|_| std::env::var("SERVER_HOST"))
+        .or_else(|_| std::env::var("BIND_ADDRESS"))
+        .unwrap_or_else(|_| {
+            // 自动检测公网IP（通过 ipify.org 等服务）
+            crate::video::jt1078::get_server_ip_public()
+        });
 
-    // UDP 推流端口默认 9788（专用视频端口），支持环境变量覆盖
+    if server_ip == "0.0.0.0" || server_ip.is_empty() {
+        warn!("[Signaling] Server IP is invalid ({}), terminal cannot push stream!", server_ip);
+    }
+
+    // UDP 推流端口：优先使用环境变量配置，默认使用 8988（统一管理GPS+视频流的端口）
+    // 当未配置 JT1078_UDP_PORT 时，检查是否配置了 JT1078_COMMAND_TCP_PORT
     let udp_port: u16 = std::env::var("JT1078_UDP_PORT")
         .ok()
         .and_then(|s| s.parse().ok())
-        .unwrap_or(crate::protocols::jt1078::DEFAULT_JT1078_UDP_PUSH_PORT);
+        .or_else(|| {
+            std::env::var("JT1078_COMMAND_TCP_PORT")
+                .ok()
+                .and_then(|s| s.parse().ok())
+        })
+        .unwrap_or(8988);
 
     // 构建标准 12 字节 0x9101 请求体
     let req = Jt808VideoRequest {
@@ -639,11 +655,11 @@ pub fn build_jt808_9101_request(req: &Jt808VideoRequest) -> Result<Vec<u8>, Stri
     let ip_bytes = ip.as_bytes();
     let ip_len = ip_bytes.len() as u8;
 
-    // TCP端口：默认 9788 专用视频端口（通过 0x9101 告知终端推流目标）
+    // TCP端口：默认 8988（统一管理GPS+视频流的端口），支持环境变量覆盖
     let tcp_port: u16 = std::env::var("JT1078_COMMAND_TCP_PORT")
         .ok()
         .and_then(|s| s.parse::<u16>().ok())
-        .unwrap_or(crate::protocols::jt1078::DEFAULT_JT1078_TCP_PUSH_PORT);
+        .unwrap_or(8988);
 
     let mut body = Vec::with_capacity(1 + ip_len as usize + 2 + 2 + 1 + 1 + 1);
     body.push(ip_len);

@@ -243,5 +243,258 @@ async fn run_auto_migrations(pool: &sqlx::PgPool) {
         Err(e) => warn!("[AUTO-MIGRATE] Failed to create index: {}", e),
     }
 
+    // 3. [问题B修复] 补齐 terminal_no_stripped / sim_card_no_stripped 生成列 + 索引
+    //    背景：migration 20260807000000 因历史迁移(20240101000003 driver_name)失败被中断，
+    //    导致这两列在库中不存在 → JT1078 命令下发查 terminal_no_stripped 报
+    //    `column "terminal_no_stripped" does not exist` → 0x9101 无法下发 → 视频不通。
+    //    这里在启动时幂等补建。注意：sqlx::query 只接受单条语句，必须逐条 execute；
+    //    DO $$ 块整体算一条语句，可单独执行。
+    info!("[AUTO-MIGRATE] Ensuring phone lookup generated columns (terminal_no_stripped/sim_card_no_stripped)...");
+
+    // 3a. 用单个 DO 块补建 4 个生成列（幂等，判断存在才建）
+    let do_cols_sql = r#"
+DO $$
+BEGIN
+    -- 先确保原列存在
+    ALTER TABLE vehicles ADD COLUMN IF NOT EXISTS terminal_no VARCHAR(100);
+    ALTER TABLE vehicles ADD COLUMN IF NOT EXISTS sim_card_no VARCHAR(50);
+    ALTER TABLE vehicle_terminals ADD COLUMN IF NOT EXISTS terminal_no VARCHAR(100);
+    ALTER TABLE vehicle_terminals ADD COLUMN IF NOT EXISTS sim_card_no VARCHAR(30);
+
+    -- vehicles 生成列
+    IF NOT EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_name='vehicles' AND column_name='terminal_no_stripped'
+    ) THEN
+        ALTER TABLE vehicles ADD COLUMN terminal_no_stripped VARCHAR(100)
+            GENERATED ALWAYS AS (ltrim(terminal_no, '0')) STORED;
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_name='vehicles' AND column_name='sim_card_no_stripped'
+    ) THEN
+        ALTER TABLE vehicles ADD COLUMN sim_card_no_stripped VARCHAR(50)
+            GENERATED ALWAYS AS (ltrim(REPLACE(REPLACE(sim_card_no, '-', ''), ' ', ''), '0')) STORED;
+    END IF;
+
+    -- vehicle_terminals 生成列
+    IF NOT EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_name='vehicle_terminals' AND column_name='terminal_no_stripped'
+    ) THEN
+        ALTER TABLE vehicle_terminals ADD COLUMN terminal_no_stripped VARCHAR(100)
+            GENERATED ALWAYS AS (ltrim(terminal_no, '0')) STORED;
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_name='vehicle_terminals' AND column_name='sim_card_no_stripped'
+    ) THEN
+        ALTER TABLE vehicle_terminals ADD COLUMN sim_card_no_stripped VARCHAR(30)
+            GENERATED ALWAYS AS (ltrim(REPLACE(REPLACE(sim_card_no, '-', ''), ' ', ''), '0')) STORED;
+    END IF;
+END $$;
+"#;
+    match sqlx::query(do_cols_sql).execute(pool).await {
+        Ok(_) => info!("[AUTO-MIGRATE] Phone lookup generated columns ensured"),
+        Err(e) => warn!("[AUTO-MIGRATE] Failed to ensure generated columns: {}", e),
+    }
+
+    // 3b. 逐条创建索引（幂等）
+    let indexes = [
+        "CREATE INDEX IF NOT EXISTS idx_vehicles_terminal_no_stripped ON vehicles(terminal_no_stripped)",
+        "CREATE INDEX IF NOT EXISTS idx_vehicles_sim_card_no_stripped ON vehicles(sim_card_no_stripped)",
+        "CREATE INDEX IF NOT EXISTS idx_vehicle_terminals_terminal_no_stripped ON vehicle_terminals(terminal_no_stripped)",
+        "CREATE INDEX IF NOT EXISTS idx_vehicle_terminals_sim_card_no_stripped ON vehicle_terminals(sim_card_no_stripped)",
+    ];
+    let mut all_ok = true;
+    for sql in indexes {
+        if let Err(e) = sqlx::query(sql).execute(pool).await {
+            all_ok = false;
+            warn!("[AUTO-MIGRATE] Failed to create index: {} | {}", e, sql);
+        }
+    }
+    if all_ok {
+        info!("[AUTO-MIGRATE] Phone lookup indexes ensured");
+    }
+
+    // 4. 修复 SMALLINT → INTEGER 类型不匹配问题
+    //    问题：vehicle_locations.direction 和 vehicles.status 列在旧迁移中定义为 SMALLINT
+    //    但 Rust 代码期望 i32 (INT4)，导致 GPS 实时接口报类型不匹配错误
+    info!("[AUTO-MIGRATE] Fixing SMALLINT → INTEGER column types...");
+    let fix_column_types = r#"
+DO $$
+BEGIN
+    -- 修复 vehicle_locations.direction 列
+    IF EXISTS (
+        SELECT 1 
+        FROM information_schema.columns 
+        WHERE table_name = 'vehicle_locations' 
+        AND column_name = 'direction'
+        AND data_type = 'smallint'
+    ) THEN
+        ALTER TABLE vehicle_locations ALTER COLUMN direction TYPE INTEGER USING direction::INTEGER;
+        RAISE NOTICE 'Fixed vehicle_locations.direction from SMALLINT to INTEGER';
+    END IF;
+    
+    -- 修复 vehicles.status 列
+    IF EXISTS (
+        SELECT 1 
+        FROM information_schema.columns 
+        WHERE table_name = 'vehicles' 
+        AND column_name = 'status'
+        AND data_type = 'smallint'
+    ) THEN
+        ALTER TABLE vehicles ALTER COLUMN status TYPE INTEGER USING status::INTEGER;
+        RAISE NOTICE 'Fixed vehicles.status from SMALLINT to INTEGER';
+    END IF;
+    
+    -- 修复 vehicle_terminals.status 列
+    IF EXISTS (
+        SELECT 1 
+        FROM information_schema.columns 
+        WHERE table_name = 'vehicle_terminals' 
+        AND column_name = 'status'
+        AND data_type = 'smallint'
+    ) THEN
+        ALTER TABLE vehicle_terminals ALTER COLUMN status TYPE INTEGER USING status::INTEGER;
+        RAISE NOTICE 'Fixed vehicle_terminals.status from SMALLINT to INTEGER';
+    END IF;
+    
+    -- 同时确保 vehicle_locations.created_at 列存在
+    IF NOT EXISTS (
+        SELECT 1 
+        FROM information_schema.columns 
+        WHERE table_name = 'vehicle_locations' 
+        AND column_name = 'created_at'
+    ) THEN
+        ALTER TABLE vehicle_locations ADD COLUMN created_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+        RAISE NOTICE 'Added vehicle_locations.created_at column';
+    END IF;
+    
+    -- 确保 vehicle_locations.update_time 列存在
+    IF NOT EXISTS (
+        SELECT 1 
+        FROM information_schema.columns 
+        WHERE table_name = 'vehicle_locations' 
+        AND column_name = 'update_time'
+    ) THEN
+        ALTER TABLE vehicle_locations ADD COLUMN update_time TIMESTAMPTZ NOT NULL DEFAULT NOW();
+        RAISE NOTICE 'Added vehicle_locations.update_time column';
+    END IF;
+EXCEPTION WHEN undefined_table THEN NULL;
+END $$;
+"#;
+    match sqlx::query(fix_column_types).execute(pool).await {
+        Ok(_) => info!("[AUTO-MIGRATE] Column types ensured (direction, status, created_at)"),
+        Err(e) => warn!("[AUTO-MIGRATE] Failed to fix column types: {}", e),
+    }
+
+    // 5. 创建 openapi_platforms 表（如果不存在）
+    info!("[AUTO-MIGRATE] Ensuring openapi_platforms table exists...");
+    let create_openapi_table = r#"
+CREATE TABLE IF NOT EXISTS openapi_platforms (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(100) NOT NULL,
+    url VARCHAR(255) NOT NULL,
+    api_key VARCHAR(255) NOT NULL,
+    app_secret VARCHAR(255) NOT NULL DEFAULT '',
+    auth_type VARCHAR(50) NOT NULL DEFAULT 'bearer',
+    push_endpoint VARCHAR(500) NOT NULL DEFAULT '',
+    event_types TEXT NOT NULL DEFAULT '[]',
+    status VARCHAR(50) NOT NULL DEFAULT 'active',
+    push_mode VARCHAR(50) NOT NULL DEFAULT 'scheduled',
+    vehicle_ids TEXT NOT NULL DEFAULT '[]',
+    push_time VARCHAR(20) NOT NULL DEFAULT '23:00',
+    push_interval_minutes INTEGER NOT NULL DEFAULT 60,
+    test_days INTEGER NOT NULL DEFAULT 1,
+    test_end_date DATE,
+    last_push_time TIMESTAMP,
+    push_status VARCHAR(50) NOT NULL DEFAULT 'idle',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP
+);
+"#;
+    match sqlx::query(create_openapi_table).execute(pool).await {
+        Ok(_) => {
+            info!("[AUTO-MIGRATE] openapi_platforms table ensured");
+            // 创建索引
+            let idx_sqls = [
+                "CREATE INDEX IF NOT EXISTS idx_openapi_platforms_auth_type ON openapi_platforms(auth_type)",
+                "CREATE INDEX IF NOT EXISTS idx_openapi_platforms_push_mode ON openapi_platforms(push_mode)",
+                "CREATE INDEX IF NOT EXISTS idx_openapi_platforms_status_push_status ON openapi_platforms(status, push_status)",
+            ];
+            for idx_sql in idx_sqls {
+                if let Err(e) = sqlx::query(idx_sql).execute(pool).await {
+                    warn!("[AUTO-MIGRATE] Failed to create openapi_platforms index: {}", e);
+                }
+            }
+        },
+        Err(e) => warn!("[AUTO-MIGRATE] Failed to create openapi_platforms table: {}", e),
+    }
+
+    // 6. 确保 drivers.driver_name 列存在（处理迁移幂等性）
+    info!("[AUTO-MIGRATE] Ensuring drivers.driver_name column exists...");
+    let ensure_driver_name = r#"
+DO $$
+BEGIN
+    -- 确保 drivers 表存在
+    IF NOT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'drivers') THEN
+        CREATE TABLE drivers (
+            driver_id SERIAL PRIMARY KEY,
+            driver_name VARCHAR(100) NOT NULL DEFAULT '',
+            phone_number VARCHAR(20),
+            email VARCHAR(255),
+            license_number VARCHAR(50) NOT NULL DEFAULT '',
+            license_no VARCHAR(50),
+            license_type VARCHAR(50),
+            license_expiry DATE,
+            id_card VARCHAR(50),
+            address TEXT,
+            emergency_contact VARCHAR(100),
+            emergency_phone VARCHAR(20),
+            hire_date DATE,
+            status INTEGER NOT NULL DEFAULT 1,
+            organization_id INTEGER,
+            create_time TIMESTAMP NOT NULL DEFAULT NOW(),
+            update_time TIMESTAMP,
+            CONSTRAINT uq_drivers_license UNIQUE (license_number)
+        );
+        RAISE NOTICE 'Created drivers table';
+    END IF;
+    
+    -- 确保 driver_name 列存在
+    IF NOT EXISTS (
+        SELECT 1 FROM information_schema.columns 
+        WHERE table_name = 'drivers' AND column_name = 'driver_name'
+    ) THEN
+        ALTER TABLE drivers ADD COLUMN driver_name VARCHAR(100) NOT NULL DEFAULT '';
+        RAISE NOTICE 'Added driver_name column to drivers';
+    END IF;
+    
+    -- 确保 license_number 列存在
+    IF NOT EXISTS (
+        SELECT 1 FROM information_schema.columns 
+        WHERE table_name = 'drivers' AND column_name = 'license_number'
+    ) THEN
+        ALTER TABLE drivers ADD COLUMN license_number VARCHAR(50) NOT NULL DEFAULT '';
+        RAISE NOTICE 'Added license_number column to drivers';
+    END IF;
+    
+    -- 确保 create_time 列存在
+    IF NOT EXISTS (
+        SELECT 1 FROM information_schema.columns 
+        WHERE table_name = 'drivers' AND column_name = 'create_time'
+    ) THEN
+        ALTER TABLE drivers ADD COLUMN create_time TIMESTAMP NOT NULL DEFAULT NOW();
+        RAISE NOTICE 'Added create_time column to drivers';
+    END IF;
+EXCEPTION WHEN undefined_table THEN NULL;
+END $$;
+"#;
+    match sqlx::query(ensure_driver_name).execute(pool).await {
+        Ok(_) => info!("[AUTO-MIGRATE] drivers table columns ensured"),
+        Err(e) => warn!("[AUTO-MIGRATE] Failed to ensure drivers columns: {}", e),
+    }
+
     info!("[AUTO-MIGRATE] Auto-migrations completed");
 }

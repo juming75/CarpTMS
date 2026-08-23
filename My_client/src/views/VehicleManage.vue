@@ -89,8 +89,23 @@
                   </div>
                   <span v-else style="color: #c0c4cc">未绑定</span>
                 </template>
+                <template #column-enabled_channels="{ row }">
+                  <span v-if="row.enabled_channels">
+                    <el-tag
+                      v-for="ch in row.enabled_channels.split(',').map((s: string) => s.trim()).filter(Boolean)"
+                      :key="ch"
+                      size="small"
+                      type="success"
+                      style="margin-right: 2px"
+                    >
+                      ch{{ ch }}
+                    </el-tag>
+                  </span>
+                  <span v-else style="color: #c0c4cc">—</span>
+                </template>
                 <template #column-actions="{ row }">
                   <el-button size="small" @click="handleEdit(row)">编辑</el-button>
+                  <el-button size="small" type="primary" @click="handleSendInstallation(row)">下发安装配置</el-button>
                   <el-button size="small" type="danger" @click="handleDelete(row)">删除</el-button>
                 </template>
               </VirtualTable>
@@ -420,6 +435,15 @@
                 <el-form-item label="运营区域" prop="operation_area">
                   <el-input v-model="formData.operation_area" placeholder="请输入运营区域" />
                 </el-form-item>
+                <el-form-item label="核定总重(kg)" prop="approved_total_weight">
+                  <el-input-number
+                    v-model="formData.approved_total_weight"
+                    :min="0"
+                    :precision="2"
+                    placeholder="请输入核定总重（公斤），用于超载判断"
+                    style="width: 100%"
+                  />
+                </el-form-item>
               </el-col>
               <el-col :span="12">
                 <el-form-item label="运营公司" prop="operation_company">
@@ -436,6 +460,14 @@
                 </el-form-item>
                 <el-form-item label="服务费" prop="service_fee">
                   <el-input v-model.number="formData.service_fee" placeholder="请输入服务费金额" />
+                </el-form-item>
+                <el-form-item label="安装信息(传感器)" prop="installation_info">
+                  <el-input
+                    v-model="formData.installation_info"
+                    type="textarea"
+                    :rows="3"
+                    placeholder="格式：空车重(kg),传感器1编号,传感器2编号,... 例如：12000,3637,3755,3575,3624,3745,3608"
+                  />
                 </el-form-item>
               </el-col>
             </el-row>
@@ -469,6 +501,126 @@
                     type="textarea"
                     rows="3"
                   />
+                </el-form-item>
+              </el-col>
+            </el-row>
+          </el-tab-pane>
+
+          <!-- 视频通道信息 -->
+          <el-tab-pane label="视频通道" name="video">
+            <el-row :gutter="20">
+              <el-col :span="12">
+                <el-form-item label="视频通道数" prop="video_channel_count">
+                  <el-input-number
+                    v-model="formData.video_channel_count"
+                    :min="0"
+                    :max="32"
+                    placeholder="视频通道总数，填 0 表示纯 GPS/BD 终端无视频"
+                    style="width: 100%"
+                    @change="onVideoChannelCountChange"
+                  />
+                </el-form-item>
+              </el-col>
+              <el-col :span="12">
+                <el-form-item label="无视频模式" prop="video_enabled">
+                  <el-switch
+                    :model-value="formData.video_channel_count === 0"
+                    @update:model-value="(val: boolean) => {
+                      if (val) {
+                        formData.video_channel_count = 0
+                        formData.enabled_channels = ''
+                      } else if (formData.video_channel_count === 0) {
+                        formData.video_channel_count = 8
+                        if (!formData.enabled_channels) {
+                          formData.enabled_channels = '1,2,3,4,5,6,7,8'
+                        }
+                      }
+                    }"
+                    active-text="GPS-Only 终端（仅拍照/定位，无视频流）"
+                    inactive-text="有视频终端"
+                  />
+                </el-form-item>
+              </el-col>
+            </el-row>
+            <el-row :gutter="20">
+              <el-col :span="24">
+                <el-form-item
+                  label="启用通道"
+                  prop="enabled_channels"
+                  :disabled="formData.video_channel_count === 0"
+                >
+                  <template #label>
+                    <span>
+                      启用通道
+                      <el-tag
+                        size="small"
+                        type="info"
+                        style="margin-left: 6px"
+                        @click="toggleAllChannels(true)"
+                        class="hint-tag"
+                        >全选</el-tag
+                      >
+                      <el-tag
+                        size="small"
+                        type="info"
+                        style="margin-left: 4px"
+                        @click="toggleAllChannels(false)"
+                        class="hint-tag"
+                        >清空</el-tag
+                      >
+                    </span>
+                  </template>
+                  <div
+                    v-if="formData.video_channel_count === 0"
+                    style="
+                      color: #909399;
+                      font-size: 12px;
+                      padding: 4px 8px;
+                      background: #f4f4f5;
+                      border-radius: 4px;
+                    "
+                  >
+                    🛰️ 当前为「纯 GPS/北斗 终端」模式，不启用任何视频通道。终端可通过 JT808
+                    拍照指令上传图片，但不会推送实时视频流。
+                  </div>
+                  <div v-else class="channel-checkboxes">
+                    <el-checkbox
+                      v-for="n in buildChannelCheckboxRange()"
+                      :key="n"
+                      :label="String(n)"
+                      :model-value="isChannelChecked(n)"
+                      @change="onChannelToggle(n, $event)"
+                    >
+                      通道{{ n }}
+                    </el-checkbox>
+                  </div>
+                </el-form-item>
+              </el-col>
+            </el-row>
+            <el-row :gutter="20">
+              <el-col :span="12">
+                <el-form-item label="启用通道（原始）">
+                  <el-input
+                    v-model="formData.enabled_channels"
+                    placeholder="可手动编辑，格式 1,2,3,4,5,6,7,8"
+                    :disabled="formData.video_channel_count === 0"
+                  />
+                </el-form-item>
+              </el-col>
+              <el-col :span="12">
+                <el-form-item label="终端类型（视频）">
+                  <el-select
+                    v-model="formData.terminal_type"
+                    placeholder="请选择或输入终端类型"
+                    style="width: 100%"
+                    filterable
+                    allow-create
+                    default-first-option
+                  >
+                    <el-option label="GPRS_GB北斗型（纯GPS，无视频）" value="GPRS_GB北斗型" />
+                    <el-option label="北斗部标视频（JT1078 4/6/8路）" value="北斗部标视频" />
+                    <el-option label="国标视频机（JT1078 多通道）" value="国标视频机" />
+                  </el-select>
                 </el-form-item>
               </el-col>
             </el-row>
@@ -521,10 +673,15 @@
             <el-form-item label="终端类型" prop="terminal_type">
               <el-select
                 v-model="terminalForm.terminal_type"
-                placeholder="请选择终端类型"
+                placeholder="请选择或输入终端类型"
                 style="width: 100%"
+                filterable
+                allow-create
+                default-first-option
               >
                 <el-option label="GPRS_GB北斗型" value="GPRS_GB北斗型" />
+                <el-option label="北斗部标视频" value="北斗部标视频" />
+                <el-option label="国标视频机" value="国标视频机" />
               </el-select>
             </el-form-item>
             <el-form-item label="通信方式" prop="communication_type">
@@ -877,7 +1034,7 @@ const handleRowClick = (row: Vehicle) => {
   }
 }
 
-import { vehicleApi } from '@/api'
+import { vehicleApi, videoApi } from '@/api'
 
 const loading = ref(false)
 const syncing = ref(false)
@@ -939,6 +1096,8 @@ const columns = ref<VirtualTableColumn<Vehicle>[]>([
   { prop: 'terminal_no', label: '终端手机号', width: 150 },
   { prop: 'license_plate', label: '车牌号', width: 120 },
   { prop: 'terminal_info', label: '终端信息', minWidth: 180 },
+  { prop: 'video_channel_count', label: '视频通道数', width: 100, align: 'center' },
+  { prop: 'enabled_channels', label: '启用通道', width: 140 },
   { prop: 'own_name', label: '车主', width: 120 },
   { prop: 'own_phone', label: '联系电话', width: 130 },
   { prop: 'online_status', label: '同步状态', width: 100, align: 'center' },
@@ -997,6 +1156,7 @@ const formData = reactive<Partial<Vehicle>>({
   driver_phone: '',
   driver_license_no: '',
   service_fee: 0,
+  approved_total_weight: undefined as number | undefined,
 
   // 财务信息
   purchase_price: 0,
@@ -1007,6 +1167,11 @@ const formData = reactive<Partial<Vehicle>>({
   remark: '',
   status: 1,
   create_user_id: 1,
+
+  // 视频通道信息
+  video_channel_count: 8,
+  enabled_channels: '1,2,3,4,5,6,7,8',
+  installation_info: '',
 })
 
 const formRules = {
@@ -1155,6 +1320,7 @@ const handleAdd = () => {
     driver_phone: '',
     driver_license_no: '',
     service_fee: 0,
+    approved_total_weight: undefined as number | undefined,
 
     // 财务信息
     purchase_price: 0,
@@ -1165,6 +1331,11 @@ const handleAdd = () => {
     remark: '',
     status: 1,
     create_user_id: 1,
+
+    // 视频通道信息
+    video_channel_count: 8,
+    enabled_channels: '1,2,3,4,5,6,7,8',
+    installation_info: '',
   })
   dialogVisible.value = true
 }
@@ -1236,6 +1407,9 @@ const handleEdit = (row: Vehicle) => {
     'remark',
     'status',
     'create_user_id',
+    'video_channel_count',
+    'enabled_channels',
+    'installation_info',
   ]
   for (const f of fields) {
     if ((row as Record<string, unknown>)[f] !== undefined) {
@@ -1333,6 +1507,86 @@ const handleSync = async () => {
   }
 }
 
+// 下发安装配置（中控设备安装信息）
+const handleSendInstallation = async (row: Vehicle) => {
+  // 获取终端编号：优先使用主终端，否则使用车辆绑定的第一个终端
+  let terminalNo = row.primary_terminal_no || row.terminal_no
+  if (!terminalNo && row.terminals && row.terminals.length > 0) {
+    const primary = row.terminals.find((t) => t.is_primary)
+    terminalNo = primary?.terminal_no || row.terminals[0].terminal_no
+  }
+
+  if (!terminalNo) {
+    ElMessageBox.alert(
+      '该车辆尚未绑定终端，请先在车辆编辑中添加终端信息。',
+      '无法下发',
+    )
+    return
+  }
+
+  if (!row.installation_info) {
+    const { value } = await ElMessageBox.prompt(
+      `请输入安装信息（格式：空车重(kg),传感器1编号,传感器2编号,...）`,
+      '下发安装配置',
+      {
+        confirmButtonText: '下发',
+        cancelButtonText: '取消',
+        inputPattern: /^\d+(\s*,\s*\d+)*$/,
+        inputErrorMessage: '格式不正确，请输入数字，用逗号分隔',
+        inputValue: '',
+      },
+    ).catch(() => ({ value: null as string | null }))
+
+    if (!value) return
+
+    try {
+      ElMessage({ message: '正在下发安装配置...', type: 'info', duration: 0 })
+      await videoApi.sendInstallationInfo({
+        terminal_no: terminalNo,
+        installation_info: value,
+      })
+      ElMessage.closeAll()
+      ElMessage.success('安装配置下发成功')
+    } catch (e) {
+      ElMessage.closeAll()
+      const err = e as { message?: string }
+      logger.error('下发安装配置失败:', err)
+      ElMessage.error(`下发失败: ${err.message || '未知错误'}`)
+    }
+    return
+  }
+
+  // 已有安装信息，直接确认并下发
+  try {
+    await ElMessageBox.confirm(
+      `将以下安装配置下发到终端 ${terminalNo}:\n\n${row.installation_info}`,
+      '确认下发安装配置',
+      {
+        confirmButtonText: '下发',
+        cancelButtonText: '取消',
+        type: 'warning',
+      },
+    )
+  } catch {
+    return
+  }
+
+  try {
+    ElMessage({ message: '正在下发安装配置...', type: 'info', duration: 0 })
+    await videoApi.sendInstallationInfo({
+      terminal_no: terminalNo,
+      installation_info: row.installation_info,
+    })
+    ElMessage.closeAll()
+    ElMessage.success('安装配置下发成功')
+  } catch (e) {
+    ElMessage.closeAll()
+    const err = e as { message?: string }
+    logger.error('下发安装配置失败:', err)
+    ElMessage.error(`下发失败: ${err.message || '未知错误'}`)
+  }
+}
+
 // 提交表单
 const handleSubmit = async () => {
   if (!formRef.value) return
@@ -1407,11 +1661,20 @@ const handleSubmit = async () => {
         'remark',
         'status',
         'create_user_id',
+        'video_channel_count',
+        'enabled_channels',
+        'installation_info',
       ]
       for (const f of allowedFields) {
         const v = (formData as Record<string, unknown>)[f]
-        // 清洗：空字符串转为 undefined，避免后端 Option 字段反序列化失败
-        if (v !== undefined && v !== null && v !== '') {
+        // [0路支持] enabled_channels 保留空字符串（表示用户明确清空所有通道，
+        // 与 video_channel_count=0 组合触发"显式无视频"判定）；
+        // 其余字段保持原来的清洗规则（空串→undefined，避免后端 Option 空串歧义）。
+        if (f === 'enabled_channels') {
+          if (v !== undefined && v !== null) {
+            cleanData[f] = typeof v === 'string' ? v : String(v ?? '')
+          }
+        } else if (v !== undefined && v !== null && v !== '') {
           cleanData[f] = v
         }
       }
@@ -1467,6 +1730,85 @@ const handleSizeChange = (size: number) => {
   pageSize.value = size
   currentPage.value = 1
   loadVehicles()
+}
+
+// ============== 视频通道0路支持 / 复选框操作 ==============
+
+/**
+ * 解析 enabled_channels 字符串为 number[]
+ */
+function parseEnabledChannels(): number[] {
+  const raw = String(formData.enabled_channels ?? '').trim()
+  if (!raw) return []
+  return raw
+    .replace(/，/g, ',')
+    .replace(/[／/]/g, ',')
+    .split(',')
+    .map((s) => {
+      const digits = s.trim().replace(/[^0-9]/g, '')
+      return digits ? Number(digits) : NaN
+    })
+    .filter((n: number) => !isNaN(n) && n >= 1 && n <= 16)
+}
+
+/**
+ * 根据 video_channel_count + 已启用通道，决定 checkbox 上限范围。
+ * 取 max(video_channel_count, 最大已启用通道号)，至少1，最大16
+ */
+function buildChannelCheckboxRange(): number[] {
+  const count = Math.max(0, Math.min(16, Number(formData.video_channel_count) || 0))
+  const enabled = parseEnabledChannels()
+  const maxEnabled = enabled.length > 0 ? Math.max(...enabled) : 0
+  const upper = Math.max(count, maxEnabled, 1)
+  return Array.from({ length: Math.min(16, upper) }, (_, i) => i + 1)
+}
+
+/** 某通道是否启用（含对video_channel_count=0快速返回假） */
+function isChannelChecked(n: number): boolean {
+  if ((formData.video_channel_count ?? 0) === 0) return false
+  return parseEnabledChannels().includes(n)
+}
+
+/** 单个通道勾选/取消勾选 → 更新enabled_channels字符串 */
+function onChannelToggle(n: number, checked: boolean | string | number) {
+  const isOn = checked === true || checked === 'true' || Number(checked) === 1
+  const cur = parseEnabledChannels()
+  const set = new Set(cur)
+  if (isOn) set.add(n)
+  else set.delete(n)
+  const normalized = Array.from(set).sort((a, b) => a - b)
+  formData.enabled_channels = normalized.length ? normalized.join(',') : ''
+}
+
+/** 全选/清空所有在range内的通道 */
+function toggleAllChannels(on: boolean) {
+  if ((formData.video_channel_count ?? 0) === 0) return
+  if (on) {
+    const range = buildChannelCheckboxRange()
+    // video_channel_count>0时至少选到count范围，若count>range则补到count
+    const count = Math.max(1, Number(formData.video_channel_count) || 0)
+    const max = Math.min(16, Math.max(count, range.length ? range[range.length - 1] : count))
+    formData.enabled_channels = Array.from({ length: max }, (_, i) => i + 1).join(',')
+  } else {
+    formData.enabled_channels = ''
+  }
+}
+
+/** 视频通道数变化时，自动修正 enabled_channels（超出范围的去掉 / 0路时清空） */
+function onVideoChannelCountChange(newVal: number) {
+  const n = Math.max(0, Math.min(32, Number(newVal) || 0))
+  if (n === 0) {
+    formData.enabled_channels = ''
+    return
+  }
+  const cur = parseEnabledChannels().filter((c) => c <= n)
+  // 如果原来有通道号、现在范围更大，自动填充新范围新增的（保持用户原有选择）
+  if (cur.length === 0) {
+    // 原来没选任何通道，默认选1..n
+    formData.enabled_channels = Array.from({ length: n }, (_, i) => i + 1).join(',')
+  } else {
+    formData.enabled_channels = cur.sort((a, b) => a - b).join(',')
+  }
 }
 
 // ============== 终端管理方法 ==============

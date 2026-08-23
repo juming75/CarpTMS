@@ -738,7 +738,7 @@ pub async fn send_video_command_to_terminal(
                 } else {
                     &[]
                 };
-                let ip_str_val = if ip_bytes_val.len() == 4 {
+                let _ip_str_val = if ip_bytes_val.len() == 4 {
                     format!(
                         "{}.{}.{}.{}",
                         ip_bytes_val[0], ip_bytes_val[1], ip_bytes_val[2], ip_bytes_val[3]
@@ -746,38 +746,31 @@ pub async fn send_video_command_to_terminal(
                 } else {
                     String::new()
                 };
-                let tcp_port_val = if cmd_body.len() >= 6 {
+                let _tcp_port_val = if cmd_body.len() >= 6 {
                     u16::from_be_bytes([cmd_body[4], cmd_body[5]])
                 } else {
                     0
                 };
-                let udp_port_val = if cmd_body.len() >= 8 {
+                let _udp_port_val = if cmd_body.len() >= 8 {
                     u16::from_be_bytes([cmd_body[6], cmd_body[7]])
                 } else {
                     0
                 };
-                let channel_val = if cmd_body.len() >= 9 { cmd_body[8] } else { 0 };
-                let av_type_val = if cmd_body.len() >= 10 { cmd_body[9] } else { 0 };
-                let stream_type_val = if cmd_body.len() >= 11 {
+                let _channel_val = if cmd_body.len() >= 9 { cmd_body[8] } else { 0 };
+                let _av_type_val = if cmd_body.len() >= 10 { cmd_body[9] } else { 0 };
+                let _stream_type_val = if cmd_body.len() >= 11 {
                     cmd_body[10]
                 } else {
                     0
                 };
 
-                info!(
-                    "[JT1078-PLAY] 0x9101 cmd_body ({}B): ip={} tcp_port={} udp_port={} channel={} av_type={} stream_type={}",
-                    cmd_body.len(),
-                    ip_str_val,
-                    tcp_port_val, udp_port_val,
-                    channel_val, av_type_val, stream_type_val
-                );
-
+                // ★ [阶段一] 0x9101 完整 hex dump info→debug（每次命令几百字节，只在debug开启时打印）
                 let hex_dump: String = frame_data
                     .iter()
                     .map(|b| format!("{:02X}", b))
                     .collect::<Vec<_>>()
                     .join(" ");
-                info!(
+                debug!(
                     "[JT1078-PLAY-0x9101-DUMP] >>> 完整报文 ({}B): {}",
                     frame_data.len(),
                     hex_dump
@@ -806,12 +799,12 @@ pub async fn send_video_command_to_terminal(
                     } else {
                         0
                     };
-                    info!("[JT1078-PLAY-0x9101-PARSE] msg_id=0x{:04X} body_len={} phone_bcd={} flow_no={} cmd_body_len={}", 
+                    debug!("[JT1078-PLAY-0x9101-PARSE] msg_id=0x{:04X} body_len={} phone_bcd={} flow_no={} cmd_body_len={}", 
                         msg_id, body_len, phone_bcd_str, flow_no_val, cmd_body.len());
                 }
 
                 let all_connected = dcm.connected_devices();
-                info!(
+                debug!(
                     "[JT1078-PLAY-DIAG] DCM中所有已连接设备 (共{}个): {:?}",
                     all_connected.len(),
                     all_connected
@@ -1051,9 +1044,9 @@ pub async fn list_video_streams(pool: &PgPool, host: &str, ws_scheme: &str) -> H
     // Step 1: 查询车辆基本信息 + GPS 在线状态（与首页 is_synced 保持同步）
     // [P0修复] 同时查询 vehicle_terminals.sim_card_no 作为 device_no 的备用来源
     // [P0修复] 明确查询UTC时间，避免时区混乱：last_gps_time是TIMESTAMP，需要转换为UTC比较
-    let vehicles: Vec<(i32, String, String, Option<String>, Option<String>, Option<chrono::NaiveDateTime>)> = match sqlx::query_as(
+    let vehicles: Vec<(i32, String, String, Option<String>, Option<String>, Option<chrono::NaiveDateTime>, i32, Option<String>)> = match sqlx::query_as(
         "SELECT v.vehicle_id, COALESCE(v.license_plate, '') AS plate, v.vehicle_type, v.terminal_no, vt.sim_card_no,
-         v.last_gps_time
+         v.last_gps_time, COALESCE(v.video_channel_count, 8) AS video_channel_count, v.enabled_channels
          FROM vehicles v
          LEFT JOIN vehicle_terminals vt ON v.vehicle_id = vt.vehicle_id AND vt.is_primary = true
          ORDER BY v.license_plate LIMIT 100"
@@ -1099,20 +1092,10 @@ pub async fn list_video_streams(pool: &PgPool, host: &str, ws_scheme: &str) -> H
             .collect()
     };
 
-    // Step 3: 查询 video_streams 表获取所有实际存在的流记录（支持多通道）
-    // [P0修复] 不再硬编码 _ch1，而是查询实际存在的流记录
-    // v13: schema 已添加 channel 列，COALESCE 保证旧数据兼容
-    // [通道数修复] 仅取 24 小时内有活动记录的通道（历史测试请求产生的陈旧通道不再回显），
-    // status 陈旧问题由下方惰性清理保证：超过 5 分钟未刷新的 active 记录视为已失效。
-    let stream_records: Vec<(String, i32, String)> = sqlx::query_as(
-        "SELECT device_id, COALESCE(channel, CAST(SUBSTRING(stream_id FROM '_ch([0-9]+)$') AS INT), 1) AS channel, status FROM video_streams WHERE updated_at > NOW() - INTERVAL '24 hours'"
-    )
-    .fetch_all(pool)
-    .await
-    .unwrap_or_default();
-
     // [通道数修复] 惰性清理：play_stream 只写 active 从不清理，导致"8 路活跃"假象。
     // 超过 5 分钟未刷新（无新的播放请求）的记录标记为 inactive，真实活跃性以 MediaHub/VSM 实时流为准。
+    // [P0修复] 必须先清理再查询，否则陈旧 active 先被查询加入 active_channels，
+    //           之后的清理要等到下一次 list_streams 调用才生效 → 平台持续出现"伪活跃通道"（如通道 6）。
     if let Err(e) = sqlx::query(
         "UPDATE video_streams SET status = 'inactive' WHERE status = 'active' AND updated_at < NOW() - INTERVAL '5 minutes'"
     )
@@ -1121,6 +1104,18 @@ pub async fn list_video_streams(pool: &PgPool, host: &str, ws_scheme: &str) -> H
     {
         debug!("[VIDEO-LIST] stale video_streams cleanup failed: {}", e);
     }
+
+    // Step 3: 查询 video_streams 表获取所有实际存在的流记录（支持多通道）
+    // [P0修复] 不再硬编码 _ch1，而是查询实际存在的流记录
+    // v13: schema 已添加 channel 列，COALESCE 保证旧数据兼容
+    // [通道数修复] 仅取 24 小时内有活动记录的通道（历史测试请求产生的陈旧通道不再回显），
+    // status 陈旧问题由上方惰性清理保证。
+    let stream_records: Vec<(String, i32, String)> = sqlx::query_as(
+        "SELECT device_id, COALESCE(channel, CAST(SUBSTRING(stream_id FROM '_ch([0-9]+)$') AS INT), 1) AS channel, status FROM video_streams WHERE updated_at > NOW() - INTERVAL '24 hours'"
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap_or_default();
 
     // 构建 terminal_no -> channels 映射
     let mut device_channels: std::collections::HashMap<String, Vec<(i32, String)>> =
@@ -1135,7 +1130,7 @@ pub async fn list_video_streams(pool: &PgPool, host: &str, ws_scheme: &str) -> H
     // Step 4: 合并数据
     let mut items: Vec<StreamInfo> = Vec::new();
 
-    for (vid, plate, vtype, dev_id, sim_card_no, _last_gps) in &vehicles {
+    for (vid, plate, vtype, dev_id, sim_card_no, _last_gps, video_channel_count, enabled_channels) in &vehicles {
         // [P0全链路贯通] phone 必须与 play_stream 使用相同来源：优先 vehicle_terminals.sim_card_no
         // 因为 play_stream 通过 vehicle_id 查 vehicle_terminals 获取手机号
         let phone = sim_card_no
@@ -1222,20 +1217,79 @@ pub async fn list_video_streams(pool: &PgPool, host: &str, ws_scheme: &str) -> H
             }
         }
 
-        // [通道数修复] 不再固定生成 8 通道：通道集合 = 实时活跃通道 ∪ 24h 内已知通道（video_streams 表）。
+        // [通道数修复] 通道集合 = 实时活跃通道 ∪ 24h 内已知通道（video_streams 表）∪ 数据库配置通道。
         // 真实活跃性仅由 MediaHub/VideoStreamManager 实时流决定（active_channels），
         // video_streams 表的 status 仅作"该通道存在过"的回显依据，避免陈旧 active 造成全绿假象。
+        // [P0修复] 优先使用数据库中通过 0x1205 探测到的实际通道数，无记录时回退到车辆配置的通道数。
         let mut known_channels: std::collections::HashSet<i32> = active_channels.clone();
         if let Some(db_ch) = device_channels.get(&norm_phone) {
             for (ch, _status) in db_ch {
-                if *ch >= 1 && *ch <= 8 {
+                if *ch >= 1 && *ch <= 16 {
                     known_channels.insert(*ch);
                 }
             }
         }
-        // 完全无通道记录时回退单通道 ch1（保留可点击发起播放的入口）
-        let channel_list: Vec<i32> = if known_channels.is_empty() {
-            vec![1]
+
+        // ====== [0路支持] 显式判定"无视频通道"车辆（纯GPS/BD终端）======
+        // 触发条件（任一即可，优先级从高到低）：
+        //   1. video_channel_count = 0  → 用户在车辆管理表单明确选了"0路"
+        //   2. enabled_channels = Some("") 且 video_channel_count <= 0  → 用户清空所有通道复选框
+        // 匹配的车辆：known_channels清空 → channel_list = [] → 不生成任何通道StreamInfo、channel_nodes
+        // （历史探测到的视频通道也不再计入，因为用户显式关闭了视频能力）
+        let explicitly_zero_video = *video_channel_count == 0
+            || (enabled_channels
+                .as_ref()
+                .map(|ec| ec.trim().is_empty())
+                .unwrap_or(false)
+                && *video_channel_count <= 0);
+
+        // 从 vehicles.enabled_channels 字段解析预配置通道列表
+        // [BUG修复] enabled_channels 可能是 None / 空串 / 纯空白串 / 前后含空格 / 半角全角逗号混排
+        let mut parsed_from_config: Vec<i32> = Vec::new();
+        if !explicitly_zero_video {
+            if let Some(ref ec_raw) = enabled_channels {
+                let ec = ec_raw.trim();
+                if !ec.is_empty() {
+                    // 兼容全角逗号／中文逗号，统一替换为半角
+                    let normalized = ec.replace('，', ",").replace('／', ",").replace('/', ",");
+                    for ch_str in normalized.split(',') {
+                        let s = ch_str.trim();
+                        // 兼容 "ch1" "CH 2" 等写法（车辆管理表单可能出现的输入）
+                        let cleaned: String = s
+                            .chars()
+                            .filter(|c| c.is_ascii_digit())
+                            .collect();
+                        if let Ok(ch) = cleaned.parse::<i32>() {
+                            if ch >= 1 && ch <= 16 {
+                                known_channels.insert(ch);
+                                parsed_from_config.push(ch);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 0路标记：如果用户明确配置了无视频，清空所有known/active，保证通道数为0
+        if explicitly_zero_video {
+            known_channels.clear();
+            active_channels.clear();
+        }
+
+        // 无任何通道记录时，使用数据库配置的通道数生成通道列表（注意：video_channel_count=0 时，1..=0 范围为空）
+        let channel_list: Vec<i32> = if explicitly_zero_video {
+            Vec::new()
+        } else if known_channels.is_empty() {
+            // 未配置通道时，用 video_channel_count 生成默认通道范围。NULL→8，0→空，N→1..N
+            let count = if *video_channel_count > 0 {
+                *video_channel_count
+            } else if enabled_channels.is_none() && *video_channel_count == 0 {
+                // 未配置任何通道，也没有显式置0 → 默认8路（兼容老数据：video_channel_count 写为 0 但实际是8路的旧记录）
+                8
+            } else {
+                *video_channel_count
+            };
+            (1..=count).collect()
         } else {
             let mut v: Vec<i32> = known_channels.into_iter().collect();
             v.sort_unstable();
@@ -1255,10 +1309,25 @@ pub async fn list_video_streams(pool: &PgPool, host: &str, ws_scheme: &str) -> H
 
         if is_online {
             info!(
-                "[VIDEO-LIST] 设备 {} 在线，通道 {:?} 中活跃: {:?}",
+                "[VIDEO-LIST] 设备 {}({}) 在线，通道 {:?} 中活跃: {:?} (config={:?}, phone={}, dev_id={:?}, sim={:?})",
                 norm_phone,
+                plate,
                 channels.iter().map(|(c, _)| *c).collect::<Vec<_>>(),
-                active_channels
+                active_channels,
+                parsed_from_config,
+                phone,
+                dev_id,
+                sim_card_no,
+            );
+        } else {
+            // 离线车辆也打印一次诊断（首次调用或通道解析失败时），控制日志量
+            tracing::debug!(
+                "[VIDEO-LIST] 设备 {}({}) 离线，通道 {:?} 活跃: {:?} config={:?}",
+                norm_phone,
+                plate,
+                channels.iter().map(|(c, _)| *c).collect::<Vec<_>>(),
+                active_channels,
+                parsed_from_config,
             );
         }
 
@@ -1311,7 +1380,7 @@ pub async fn list_video_streams(pool: &PgPool, host: &str, ws_scheme: &str) -> H
     // 在线计数基于车辆级别：DCM连接或GPS数据新鲜
     let online_devices = vehicles
         .iter()
-        .filter(|(vid, _, _, dev_id, sim_card_no, last_gps)| {
+        .filter(|(vid, _, _, dev_id, sim_card_no, last_gps, _, _)| {
             let phone = sim_card_no
                 .as_ref()
                 .filter(|s| !s.is_empty() && s.chars().all(|c| c.is_ascii_digit()))
@@ -1330,19 +1399,38 @@ pub async fn list_video_streams(pool: &PgPool, host: &str, ws_scheme: &str) -> H
         })
         .count();
 
-    // 按设备分组items，每辆车8个通道
+    // 按设备分组items，每辆车N个通道
+    // [BUG修复] StreamInfo.id 格式为 "{vehicle_id}_{channel}"（如 "66_3"），
+    // 直接 parse::<i32>() 会因"_"失败，unwrap_or(0) 导致所有通道归到 vid=0，
+    // 其他车辆 channels_src 为空 → 前端 fallback 只剩"通道1"一个。
+    // 正确做法：取下划线前半部分解析vehicle_id。
     let mut device_items: std::collections::HashMap<i32, Vec<&StreamInfo>> =
         std::collections::HashMap::new();
     for item in &items {
-        let vid = item.id.parse::<i32>().unwrap_or(0);
-        device_items.entry(vid).or_default().push(item);
+        let vid: i32 = item
+            .id
+            .split_once('_')
+            .map(|(v, _)| v.parse::<i32>().unwrap_or(0))
+            .unwrap_or_else(|| item.id.parse::<i32>().unwrap_or(0));
+        if vid > 0 {
+            device_items.entry(vid).or_default().push(item);
+        }
     }
 
     let root_org = serde_json::json!({
         "id": "root",
         "name": format!("全部车辆 ({}在线/{})", online_devices, total_devices),
         "children": [],
-        "devices": vehicles.iter().map(|(vid, plate, _vtype, dev_id, sim_card_no, _last_gps)| {
+        "devices": vehicles.iter().map(|(vid, plate, _vtype, dev_id, sim_card_no, _last_gps, video_channel_count, enabled_channels)| {
+            // vehicles 元组字段顺序（见 line 1054 的 sqlx::query_as）：
+            // 6: i32 video_channel_count  7: Option<String> enabled_channels
+            // [0路支持] 显式"纯GPS/BD无视频"判定（与上方 StreamInfo 生成逻辑完全一致）。
+            let explicitly_zero_video = *video_channel_count == 0
+                || (enabled_channels
+                    .as_ref()
+                    .map(|ec| ec.trim().is_empty())
+                    .unwrap_or(false)
+                    && *video_channel_count <= 0);
             let phone = sim_card_no
                 .as_ref()
                 .filter(|s| !s.is_empty() && s.chars().all(|c| c.is_ascii_digit()))
@@ -1396,21 +1484,42 @@ pub async fn list_video_streams(pool: &PgPool, host: &str, ws_scheme: &str) -> H
                 "无信号"
             };
 
-            // 构建8个通道子节点
-            let channel_nodes: Vec<serde_json::Value> = (1..=8).map(|ch| {
-                let ch_status = channels.iter()
-                    .find(|c| c.stream_id.ends_with(&format!("_ch{}", ch)))
-                    .map(|c| c.status.as_str())
-                    .unwrap_or("offline");
+            // ===== [0路支持] 组织树通道节点生成 =====
+            // explicitly_zero_video 已在闭包开头（line 1433）定义，类型正确。
 
-                serde_json::json!({
-                    "id": format!("{}_ch{}", norm_phone, ch),
-                    "channel": ch,
-                    "status": ch_status,
-                    "name": format!("通道{}", ch),
+            // [P0修复] 不再固定8个通道节点：通道 = 实时活跃通道 ∪ 24h 内已知通道，状态完全按实际推流标记，
+            // 避免"8路全绿"假象（之前 (1..=8).map 会把不存在/未推流通道默认 offline，但前端会基于车辆 online 误标 active）。
+            let channels_src: Vec<(i32, String)> = device_items.get(vid).cloned().unwrap_or_default()
+                .into_iter()
+                .map(|c| (c.channel, c.status.clone()))
+                .collect();
+            let channel_nodes: Vec<serde_json::Value> = if explicitly_zero_video {
+                // 纯GPS/BD终端：明确配置了无视频，不伪造任何通道节点，前端设备树直接显示"无视频"标识
+                Vec::new()
+            } else if channels_src.is_empty() {
+                // 非显式0路，但目前没有任何通道数据 → 保留一个可点击发起播放的入口（触发0x9101拉流探测）
+                vec![serde_json::json!({
+                    "id": format!("{}_ch1", norm_phone),
+                    "channel": 1,
+                    "status": "offline",
+                    "name": "通道1",
                     "type": "channel"
-                })
-            }).collect();
+                })]
+            } else {
+                channels_src.iter().map(|(ch, st)| {
+                    serde_json::json!({
+                        "id": format!("{}_ch{}", norm_phone, ch),
+                        "channel": ch,
+                        "status": st,
+                        "name": format!("通道{}", ch),
+                        "type": "channel"
+                    })
+                }).collect()
+            };
+
+            // video_enabled 供前端显示"无视频"/"GPS-only"等提示标签
+            let video_enabled = !explicitly_zero_video;
+            let total_channels = channel_nodes.len() as i64;
 
             serde_json::json!({
                 "id": format!("{}_{}", vid, phone),
@@ -1420,7 +1529,8 @@ pub async fn list_video_streams(pool: &PgPool, host: &str, ws_scheme: &str) -> H
                 "terminal_no": dev_id,
                 "status": if is_online { "online" } else { "offline" },
                 "active_channels": active_count,
-                "total_channels": 8,
+                "total_channels": total_channels,
+                "video_enabled": video_enabled,
                 "channels": channel_nodes,
                 "plate_number": plate,
                 "vehicle_status": vehicle_status,
@@ -1493,6 +1603,7 @@ pub async fn play_video_stream(
     req: &actix_web::HttpRequest,
     token_manager: &TokenManager,
 ) -> HttpResponse {
+    eprintln!("[DEBUG-PLAY] play_video_stream ENTER: path_str='{}'", path_str);
     let dcm = crate::device_connection::DeviceConnectionManager::global();
 
     // [P0修复] query参数可能是字符串("2")或数字(2)，必须兼容两种格式
@@ -1504,7 +1615,19 @@ pub async fn play_video_stream(
         })
         .unwrap_or(1)
     };
-    let channel: u8 = parse_u8(query.get("channel"));
+    let mut channel: u8 = parse_u8(query.get("channel"));
+
+    // [修复] 如果 query 参数未指定 channel（默认1），从 path_str 的 _ch{N} 后缀解析实际通道
+    // 否则请求 /streams/xxx_ch2/play 时不带 channel 参数会被当作 ch1 处理
+    if !query.get("channel").is_some() {
+        if let Some(m) = path_str.rfind("_ch") {
+            if let Ok(ch) = path_str[m + 3..].parse::<u8>() {
+                if ch > 0 {
+                    channel = ch;
+                }
+            }
+        }
+    }
     let av_type: u8 = query
         .get("av_type")
         .and_then(|v| v.as_u64())
@@ -1625,14 +1748,33 @@ pub async fn play_video_stream(
         )
         .await;
 
-    // [H.265诊断] 回传该流实际编码（已注册时）：前端对 H265 无解码能力，
-    // 拿到此字段后直接显示"不支持"提示而非静默黑屏（三一平台能播多为支持 H.265）
-    let video_codec = crate::video::video_manager::VideoStreamManager::global()
-        .get_all_streams()
-        .await
-        .into_iter()
-        .find(|s| s.stream_id == actual_stream_id)
-        .map(|s| format!("{:?}", s.video_codec));
+    // ★ [沪A88888修复 v5.0] 以真实码流为唯一真相来源：
+    //   L0 (唯一有效): MediaHub.detect_stream_codec ← 直接从 GOP 缓存真实帧跑 detect_codec_from_bitstream
+    //   L2 (兜底):     None ← 前端收到 null 时默认 H264 处理
+    //
+    // ★ 彻底取消 L1 streams 表 fallback — v4.0 的 L1 fallback 会把历史误判（旧代码 data[7] bug 写入的 H265）
+    //   持续向外暴露，导致 CH2 永远读旧值。GOP 为空意味着终端尚未推流，此时前端默认 H264 是最安全的。
+    //   如果终端真推 H.265，第一帧到达后 GOP 有数据，L0 会立即检测出 Strong H265，后续请求正确返回 H265。
+    let video_codec = {
+        let hub = crate::video::media_hub::MediaHub::global();
+        match hub.detect_stream_codec(&actual_stream_id).await {
+            Some(codec) => {
+                info!(
+                    "[PLAY-STREAM-CODEC] stream={} L0 MediaHub GOP detection → {:?} (100% reliable, from real bitstream)",
+                    actual_stream_id, codec
+                );
+                Some(format!("{:?}", codec))
+            },
+            None => {
+                // 无真实数据 → 返回 null，前端按默认 H264 处理
+                info!(
+                    "[PLAY-STREAM-CODEC] stream={} GopCache empty (no terminal push yet), return None → frontend defaults to H264",
+                    actual_stream_id
+                );
+                None
+            }
+        }
+    };
 
     HttpResponse::Ok().json(serde_json::json!({
         "stream_id": stream_id_final,
@@ -2328,7 +2470,8 @@ async fn wait_for_active_stream(
         let hub = crate::video::media_hub::MediaHub::global();
         let active_streams = hub.list_active_streams().await;
 
-        // 查找该设备实际活跃的流（优先精确匹配 channel，否则任意通道）
+        // [修复] 只接受精确匹配 channel 的流，禁止重定向到其他通道
+        // 旧行为"退而求其次：任意通道"会导致：用户请求CH1 → 被重定向到CH19（已活跃但非用户选择）
         let target_suffix = format!("_ch{}", channel);
         let exact_match = active_streams
             .iter()
@@ -2341,22 +2484,13 @@ async fn wait_for_active_stream(
                 s,
                 wait_start.elapsed().as_millis()
             );
-            found_stream = Some(s);
-            break;
-        }
-
-        // 退而求其次：任意通道的活跃流
-        let any_match = active_streams
-            .iter()
-            .find(|s| s.starts_with(&format!("{}_", phone)))
-            .cloned();
-
-        if let Some(s) = any_match {
+            // ★ [沪A88888修复] 找到流后再等 2.5s，让关键帧(SPS/PPS)到达并完成
+            //   detect_codec_from_bitstream 编码确认。避免 play_stream 在编码纠正前
+            //   返回错误的 video_codec（如把 H.264 误判为 H.265）。
+            tokio::time::sleep(std::time::Duration::from_millis(2500)).await;
             info!(
-                "[VIDEO-PLAY] Found any match stream: {} after {}ms (requested ch{})",
-                s,
-                wait_start.elapsed().as_millis(),
-                channel
+                "[VIDEO-PLAY] Codec confirmation window elapsed (+2500ms), stream={} ready",
+                s
             );
             found_stream = Some(s);
             break;

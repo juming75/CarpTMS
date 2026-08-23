@@ -1,7 +1,7 @@
 /**
  * naluParse 单元测试（技术债治理：视频解析核心逻辑补测试）
  *
- * 覆盖：AnnexB 切分、博实结裸 NALU 拼接检测、FU-A 重组、STAP-A 展开、
+ * 覆盖：AnnexB 切分、非标终端裸 NALU 拼接检测、FU-A 重组、STAP-A 展开、
  * RTP 容器分发、SPS/PPS 校验闸门、codec string 构建。
  */
 import { describe, expect, it } from 'vitest'
@@ -64,7 +64,7 @@ describe('splitNalUnits', () => {
     expect(Array.from(nals[0])).toEqual([0x65, 0x88, 0x84, 0x21])
   })
 
-  it('博实结裸拼接：SPS+PPS+IDR 无起始码包能切出 3 段', () => {
+  it('非标终端裸拼接：SPS+PPS+IDR 无起始码包能切出 3 段', () => {
     // 构造合法裸拼接：SPS(10B) + PPS(4B) + IDR(>=128B, ref_idc=3 → 0x65)
     // IDR 负载用常量 0x88（type=8，不命中任何边界规则），避免伪随机数据误触发扫描
     const idr: number[] = [0x65, 0x88, 0x84]

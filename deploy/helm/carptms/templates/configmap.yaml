@@ -1,0 +1,19 @@
+{{- /* 应用配置 ConfigMap */ -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-config
+  labels:
+    app: carptms-server
+    app.kubernetes.io/name: carptms
+    app.kubernetes.io/instance: {{ .Release.Name }}
+data:
+  # 运行时配置（非敏感）
+  RUST_LOG: "{{ .Values.env.RUST_LOG }}"
+  APP_ENV: "production"
+  SERVER_PORT: "{{ .Values.service.ports.http }}"
+  # IoT 协议端口
+  JT808_TCP_PORT: "{{ .Values.service.ports.jt808 }}"
+  JT1078_TCP_PORT: "{{ .Values.service.ports.jt1078 }}"
+  GB28181_PORT: "{{ .Values.service.ports.gb28181 }}"
+  SIP_PORT: "{{ .Values.service.ports.sip }}"

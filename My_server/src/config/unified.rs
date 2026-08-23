@@ -11,6 +11,24 @@ use std::path::Path;
 use tokio::fs;
 use tracing::{info, warn};
 
+/// 展开 ${VAR:default} 环境变量模板
+fn expand_env_vars(content: &str) -> String {
+    let mut result = content.to_string();
+    while let (Some(start), Some(end)) = (result.find("${"), result.find('}')) {
+        if start >= end {
+            break;
+        }
+        let expr = &result[start + 2..end];
+        let (var_name, default_val) = match expr.find(':') {
+            Some(colon_pos) => (&expr[..colon_pos], &expr[colon_pos + 1..]),
+            None => (expr, ""),
+        };
+        let replacement = env::var(var_name).unwrap_or_else(|_| default_val.to_string());
+        result = format!("{}{}{}", &result[..start], replacement, &result[end + 1..]);
+    }
+    result
+}
+
 /// 统一应用配置
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UnifiedConfig {
@@ -853,6 +871,9 @@ impl UnifiedConfig {
         let content = fs::read_to_string(path).await.map_err(|e| {
             AppError::internal_error(&format!("Failed to read config file: {}", e), None)
         })?;
+
+        // 展开 ${VAR:default} 环境变量模板
+        let content = expand_env_vars(&content);
 
         let config: Self = match extension.to_lowercase().as_str() {
             "toml" => match toml::from_str(&content) {

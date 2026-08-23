@@ -11,6 +11,8 @@ pub mod cache;
 pub mod cache_warmup;
 /// 指令超时重试引擎 — 接入 JT808 消息分发循环
 pub mod command_retry;
+/// 优雅关闭管理器 — SLA #8 信号处理 + 连接排空 + 状态持久化
+pub mod graceful_shutdown;
 pub mod database;
 pub mod db;
 pub mod event_bus;

@@ -1,5 +1,6 @@
 pub mod api_key_auth;
 pub mod api_versioning;
+pub mod audit;
 pub mod audit_logger;
 pub mod auth;
 pub mod circuit_breaker;
@@ -15,3 +16,4 @@ pub mod request_logger;
 pub mod request_timeout;
 pub mod resource_limiter;
 pub mod session;
+pub mod tenant;

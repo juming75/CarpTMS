@@ -1,0 +1,28 @@
+{
+  "duration_sec": 12,
+  "total_packets": 0,
+  "total_bytes": 0,
+  "parsed_frames": 0,
+  "parse_rate": "n/a",
+  "by_type": {
+    "0": 0,
+    "1": 0,
+    "2": 0,
+    "3": 0,
+    "4": 0,
+    "other": 0
+  },
+  "by_header_len": {},
+  "by_sim": {},
+  "by_channel": {},
+  "body_format": {
+    "h264": 0,
+    "h265": 0,
+    "g711a": 0,
+    "g711u": 0,
+    "aac": 0,
+    "unknown": 0
+  },
+  "first_nal_types": {},
+  "samples": []
+}

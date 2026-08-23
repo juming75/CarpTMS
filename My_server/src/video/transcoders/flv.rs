@@ -17,7 +17,7 @@ use bytes::{BufMut, Bytes, BytesMut};
 use std::sync::Arc;
 use tokio::sync::{mpsc, Mutex, RwLock};
 use tokio::task::JoinHandle;
-use tracing::{debug, error, info, warn};
+use tracing::{debug, error, info, trace, warn};
 
 /// 扩展 BytesMut 的 trait
 trait BytesMutExt {
@@ -176,6 +176,62 @@ enum AvcPacketType {
 
 /// FLV NALU 长度前缀（4 字节大端, ISO 14496-15 lengthSizeMinusOne=3）
 const AVC_NALU_LENGTH_PREFIX_SIZE: usize = 4;
+
+/// ★ [FLV CodecUnsupported 修复 v1.0] 检测 Annex-B 流中是否含明确的 H.264 参数集
+/// 特征：SPS(0x67)/PPS(0x68)/IDR(0x65)/AUD(0x09) 起始码后的 NAL 头。
+/// H.264 的 SPS/PPS/IDR NAL 头（0x67/0x68/0x65）在 H.265 语义下极不可能巧合出现，
+/// 因此作为"本帧必是 H.264"的强证据，防止 is_h265_bitstream 对高熵 IDR 内容误判。
+fn has_h264_param_sets(data: &[u8]) -> bool {
+    if data.len() < 5 {
+        return false;
+    }
+    let i_max = data.len().saturating_sub(4);
+    let mut i = 0;
+    while i < i_max {
+        let sc4 = i + 4 <= data.len()
+            && data[i] == 0 && data[i + 1] == 0
+            && data[i + 2] == 0 && data[i + 3] == 1;
+        let sc3 = !sc4 && data[i] == 0 && data[i + 1] == 0 && data[i + 2] == 1;
+        if !sc4 && !sc3 {
+            i += 1;
+            continue;
+        }
+        let sc_len = if sc4 { 4 } else { 3 };
+        let hdr = i + sc_len;
+        if hdr < data.len() {
+            let t = data[hdr] & 0x1F;
+            // H.264 强特征：SPS(7)/PPS(8)/IDR(5)
+            if t == 7 || t == 8 || t == 5 {
+                return true;
+            }
+        }
+        i = hdr + 1;
+    }
+    false
+}
+
+/// ★ [P0修复] 判断首个 NAL 是否为合法 H.264 类型。
+/// 正常 P 帧是单个 slice NAL（type=1），帧内不含 SPS/PPS/IDR，
+/// has_h264_param_sets 对它返回 false。若垃圾帧门只认参数集证据，
+/// 全部 P 帧会被丢弃，FLV 退化为关键帧幻灯片（1~2 秒一帧）。
+/// 因此 slice(1)/IDR(5)/SEI(6)/SPS(7)/PPS(8) 的首 NAL 都算 H.264 证据。
+fn first_nal_is_h264(data: &[u8]) -> bool {
+    let sc_len = if data.len() >= 4 && data[0] == 0 && data[1] == 0 && data[2] == 0 && data[3] == 1 {
+        4
+    } else if data.len() >= 3 && data[0] == 0 && data[1] == 0 && data[2] == 1 {
+        3
+    } else {
+        return false;
+    };
+    if sc_len >= data.len() {
+        return false;
+    }
+    let hdr = data[sc_len];
+    if (hdr & 0x80) != 0 {
+        return false; // forbidden_zero_bit 必须为 0
+    }
+    matches!(hdr & 0x1F, 1 | 5 | 6 | 7 | 8)
+}
 
 /// 从 Annex-B 格式提取 NALU 数据，去除起始码，转为 length-prefixed 格式。
 ///
@@ -674,25 +730,55 @@ impl FlvTranscoder {
     /// 创建 ScriptData 标签(元数据)
     fn create_script_tag(&self) -> Vec<u8> {
         // 简化版元数据
-        let metadata = vec![
-            0x02, 0x00, 0x0A, // onMetaData
-            0x08, // ECMA array
-            0x00, 0x00, 0x00, 0x03, // length 3
-            // duration
-            0x00, 0x08, b'd', b'u', b'r', b'a', b't', b'i', b'o', b'n', 0x00, 0x40, 0x20, 0x00,
-            0x00, 0x00, 0x00, 0x00, 0x00, // width
-            0x00, 0x05, b'w', b'i', b'd', b't', b'h', 0x00, 0x40, 0x58, 0xC0, 0x00, 0x00, 0x00,
-            0x00, 0x00, 0x00, // height
-            0x00, 0x06, b'h', b'e', b'i', b'g', b'h', b't', 0x00, 0x40, 0x58, 0xC0, 0x00, 0x00,
-            0x00, 0x00, 0x00, 0x00, // videodatarate
-            0x00, 0x0F, b'v', b'i', b'd', b'e', b'o', b'd', b'a', b't', b'a', b'r', b'a', b't',
-            b'e', 0x00, 0x40, 0x9A, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, // framerate
-            0x00, 0x09, b'f', b'r', b'a', b'm', b'e', b'r', b'a', b't', b'e', 0x00, 0x40, 0x48,
-            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, // videocodecid
-            0x00, 0x0C, b'v', b'i', b'd', b'e', b'o', b'c', b'o', b'd', b'e', b'c', b'i', b'd',
-            0x00, 0x40, 0x38, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-            0x09, // end marker
-        ];
+        // 注意: videocodecid 必须遵循 FLV 规范标准值:
+        //   7 = AVC(H.264), 12 = HEVC(H.265, 非标准扩展), 2 = Sorenson H.263
+        // 如果写入非法值(如 24)，flv.js 会抛出 CodecUnsupported 错误导致黑屏。
+        // [P0修复] ScriptTag body 必须是完整 AMF0 编码：String(name) + ECMA Array
+        // 之前版本只写 [02 00 0A]（type+length=10），缺了"onMetaData"这10字节，
+        // 导致 flv.js 读取 10 字节时把 ECMA Array 头(0x08)当字符串首字节，
+        // AMF0 解析越界 → 整个 script tag 被丢弃，flv.js 报 CodecUnsupported 黑屏。
+        // 标准 AMF0 编码：
+        //   [02] [00 0A] [10字节"onMetaData"] [08] [4字节array-len] [...] [00 00 09]
+        //
+        // [P0修复 v2] 之前用 vec! 硬编码每个 AMF0 数字（IEEE 754 双精度）的 8 字节，
+        // 但行尾换行处多次多写了 1~2 个 0x00（如 width 写了 9 字节、videocodecid 写了 10 字节），
+        // 导致 flv.js 解析每个数字后位置错位 1 字节，最终 end marker [00 00 09] 错位失效，
+        // 整个 ECMA Array 解析失败 → 视频黑屏。
+        // 现在用程序化构造（f64.to_be_bytes() 严格 8 字节 + 显式 type marker）保证无差错。
+        let mut metadata: Vec<u8> = Vec::with_capacity(160);
+
+        // 1. AMF0 string: "onMetaData"
+        metadata.push(0x02); // AMF0 string type
+        metadata.extend_from_slice(&[0x00, 0x0A]); // length 10
+        metadata.extend_from_slice(b"onMetaData"); // 10 bytes
+
+        // 2. ECMA array (type 0x08) with 6 entries
+        metadata.push(0x08);
+        metadata.extend_from_slice(&[0x00, 0x00, 0x00, 0x06]); // length 6
+
+        // helper: 写一个 (key, f64 value) AMF0 键值对
+        // key = 2字节长度 + UTF-8 bytes, value = 1字节 type 0x00 + 8字节 IEEE 754 大端
+        fn write_kv(out: &mut Vec<u8>, key: &[u8], val: f64) {
+            // key length (2 bytes BE)
+            let kl = key.len() as u16;
+            out.push((kl >> 8) as u8);
+            out.push((kl & 0xFF) as u8);
+            out.extend_from_slice(key);
+            // value: AMF0 number type + 8-byte BE double
+            out.push(0x00); // AMF0 number type
+            out.extend_from_slice(&val.to_be_bytes()); // 严格 8 字节
+        }
+
+        write_kv(&mut metadata, b"duration", 0.0);
+        write_kv(&mut metadata, b"width", 0.0);
+        write_kv(&mut metadata, b"height", 0.0);
+        write_kv(&mut metadata, b"videodatarate", 0.0);
+        write_kv(&mut metadata, b"framerate", 0.0);
+        // videocodecid 必须遵循 FLV 规范: 7=AVC(H.264), 12=HEVC, 2=H.263
+        write_kv(&mut metadata, b"videocodecid", 7.0);
+
+        // 3. ECMA Array 结束符：空 key (0x00 0x00) + object-end (0x09)
+        metadata.extend_from_slice(&[0x00, 0x00, 0x09]);
 
         let data_size = metadata.len() as u32;
         let timestamp = 0;
@@ -715,14 +801,23 @@ impl FlvTranscoder {
     /// [P0修复] 使用 parse_h264_nalu_units 正确切分 NALU 边界，
     /// 确保 SPS|PPS|IDR 多 NALU 拼包时只缓存单个 NALU 的 RBSP。
     async fn cache_parameter_sets(&self, frame_data: &[u8]) {
-        // [H.265 检测] 必须在 H.264 解析之前检查 — H.265 NAL 头(2字节)被 H.264
-        // 解析器(1字节头)解析时会产生错误但合法的 NALU 类型：
-        //   H.265 VPS(type=32) → H.264 byte 0x40 → type=0 (Unspecified)
-        //   H.265 SPS(type=33) → H.264 byte 0x42 → type=2 (partition D)
-        //   H.265 PPS(type=34) → H.264 byte 0x44 → type=4 (partition B)
-        //   H.265 IDR(type=19) → H.264 byte 0x26 → type=6 (SEI)
-        // 因此旧的 "all Unknown" 检测条件会漏检，改用专用检测函数。
-        if crate::video::h265_nalu::is_h265_bitstream(frame_data) {
+        // ★ [FLV CodecUnsupported 修复 v1.0] H.264 强证据优先：若帧内含明确的
+        // H.264 SPS(0x67)/PPS(0x68)/IDR(0x65) 起始码，则本帧必是 H.264，
+        // 绝不因 is_h265_bitstream 的"高熵误判"切换到 H.265 封装。
+        // 背景：H.264 IDR 帧内容高熵，内部可能随机出现 [SC][0x40/0x42/0x44]
+        // 被 is_h265_bitstream 误判为 H.265 VPS/SPS/PPS → video_codec 永久锁成
+        // H265 → 前端 flv.js 收到 Enhanced-RTMP hvc1 报 CodecUnsupported。
+        if has_h264_param_sets(frame_data) {
+            // 本帧确认为 H.264：强制重置 video_codec 为 H264，纠正此前被误判锁定的 H265，
+            // 保证 H.264 流始终用传统 AVC(CodecID=7) 封装，前端 flv.js 可正常解码。
+            let mut vc = self.video_codec.lock().await;
+            if *vc != VideoCodec::H264 {
+                *vc = VideoCodec::H264;
+                tracing::info!("[FLV] H.264 strong evidence → reset video_codec to H264 (was H265 mis-lock)");
+            }
+            drop(vc);
+            // 保持 H.264 封装，继续走下方 H.264 SPS/PPS 缓存
+        } else if crate::video::h265_nalu::is_h265_bitstream(frame_data) {
             // 更新当前 codec 为 H.265
             *self.video_codec.lock().await = VideoCodec::H265;
 
@@ -960,6 +1055,20 @@ impl FlvTranscoder {
         // [H.265] cache_parameter_sets 会检测 H.265 并更新 self.video_codec
         self.cache_parameter_sets(&frame.data).await;
 
+        // ★ [FLV CodecUnsupported 修复 v1.2] 垃圾帧丢弃：若当前帧既无合法 H.264
+        // 首 NAL（slice/IDR/SEI/SPS/PPS），又无 H.264 参数集证据，也无 H.265
+        // 参数集证据，说明它是 ch98 等加密/高熵垃圾帧（非合法视频），直接跳过
+        // 输出，避免污染 FLV 流（此前会被误判 H.265 用 Enhanced-RTMP hvc1 封装，
+        // 前端 flv.js 报 CodecUnsupported）。
+        // 注意：首 NAL 检查必须放在最前——它 O(1) 且能放行全部正常 P 帧，
+        // 只凭参数集证据会把所有 P 帧当垃圾丢弃。
+        if !first_nal_is_h264(&frame.data)
+            && !has_h264_param_sets(&frame.data)
+            && !crate::video::h265_nalu::is_h265_bitstream(&frame.data)
+        {
+            return Ok(vec![]); // 丢弃无法确认 codec 的垃圾帧（空输出）
+        }
+
         // 使用检测到的视频 codec（H.265 检测后自动切换）
         let detected_codec = *self.video_codec.lock().await;
         let codec = match detected_codec {
@@ -1088,15 +1197,12 @@ impl FlvTranscoder {
         while let Some(frame) = frame_rx.recv().await {
             let status = *self.status.read().await;
             let flv_tag_type = FlvTagType::from_frame_type(frame.frame_type);
-            crate::utils::log::debug_event(
-                "D",
-                "FLV process_frames_impl received frame",
-                serde_json::json!({
-                    "frame_type": format!("{:?}", frame.frame_type),
-                    "flv_tag_type": format!("{:?}", flv_tag_type),
-                    "frame_len": frame.data.len(),
-                    "status": format!("{:?}", status),
-                }),
+            // ★ [阶段三 P3-extra C] 热路径删掉 debug_event(serde_json)：
+            //   每帧 4 字段 Debug format!("{:?}", ...) 多次 + serde_json 堆分配。
+            //   仅保留采样 trace 方便开发时定位。
+            trace!(
+                "[FLV-v3.6] recv frame_type={:?} flv_tag={:?} len={} status={:?}",
+                frame.frame_type, flv_tag_type, frame.data.len(), status
             );
             if status == TranscoderStatus::Idle || status == TranscoderStatus::Error {
                 break;

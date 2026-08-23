@@ -468,7 +468,7 @@ const fetchVehicles = async () => {
   try {
     const response = (await api.get('/api/vehicles')) as Record<string, unknown>
     const data = (response.data as Record<string, unknown>) || response
-    const list = (data?.list as unknown[]) || []
+    const list = ((data?.list || data?.items) as unknown[]) || []
     if (Array.isArray(list)) {
       vehicles.value = list
         .filter((v) => v && typeof v === 'object')

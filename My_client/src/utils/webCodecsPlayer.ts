@@ -35,6 +35,18 @@ interface FuState {
 }
 
 export class WebCodecsPlayer {
+  /** 检查 WebCodecs VideoDecoder 是否可用
+   *  [关键修复] 真实检测WebCodecs是否可用
+   *  在HTTP环境下，Chrome会禁用WebCodecs API
+   *  需要通过此方法检测并决定是否使用WebCodecs
+   */
+  static isSupported(): boolean {
+    return typeof VideoDecoder !== 'undefined'
+  }
+
+  /** 实例属性：WebCodecs是否真的可用（由ensureDecoder设置） */
+  public webCodecsAvailable = true
+
   private canvas: HTMLCanvasElement
   private ctx: CanvasRenderingContext2D | null
 
@@ -331,30 +343,40 @@ export class WebCodecsPlayer {
   // [xiaoyu 1:1 L480-503] ensureDecoder
   // ============================================================================
 
-  private ensureDecoder() {
-    if (this.decoder && this.decoder.state !== 'closed') return
+  private ensureDecoder(): boolean {
+    if (this.decoder && this.decoder.state !== 'closed') return true
     if (typeof VideoDecoder === 'undefined') {
-      throw new Error('WebCodecs VideoDecoder not supported — use Chrome/Edge')
+      console.warn('[WebCodecs] VideoDecoder not supported — cannot create decoder')
+      this.webCodecsAvailable = false
+      return false
     }
-    this.decoder = new VideoDecoder({
-      output: (frame: VideoFrame) => {
-        this.framesOut++
-        if (this.pendingPaint) {
-          try { this.pendingPaint.close() } catch {}
-        }
-        this.pendingPaint = frame
-        if (!this.paintScheduled) {
-          this.paintScheduled = true
-          requestAnimationFrame(() => this.paintLatest())
-        }
-      },
-      error: (e: Error) => {
-        console.error('[WebCodecs] VideoDecoder error:', e)
-        this.waitingKey = true
-        this.onDecoderError?.(e)
-      },
-    })
-    this.configured = false
+    try {
+      this.decoder = new VideoDecoder({
+        output: (frame: VideoFrame) => {
+          this.framesOut++
+          if (this.pendingPaint) {
+            try { this.pendingPaint.close() } catch {}
+          }
+          this.pendingPaint = frame
+          if (!this.paintScheduled) {
+            this.paintScheduled = true
+            requestAnimationFrame(() => this.paintLatest())
+          }
+        },
+        error: (e: Error) => {
+          console.error('[WebCodecs] VideoDecoder error:', e)
+          this.waitingKey = true
+          this.onDecoderError?.(e)
+        },
+      })
+      this.configured = false
+      this.webCodecsAvailable = true
+      return true
+    } catch (e) {
+      console.error('[WebCodecs] Failed to create VideoDecoder:', e)
+      this.webCodecsAvailable = false
+      return false
+    }
   }
 
   // ============================================================================
@@ -466,7 +488,10 @@ export class WebCodecsPlayer {
 
   private configureIfReady(): boolean {
     if (this.configured) return false
-    this.ensureDecoder()
+    // ensureDecoder() returns false if VideoDecoder not available
+    if (!this.ensureDecoder()) {
+      return false
+    }
     try {
       if (this.streamCodec === 'h265') {
         if (!this.vps || !this.sps || !this.pps) return false
@@ -610,6 +635,13 @@ export class WebCodecsPlayer {
     }
     if (t === 33) {
       if (this.paramsLocked) return
+      // ★ [P2-2] 与 VPS(32) 同阈值：SPS ≤256B 才是真实参数集
+      if (nal.length > 256) {
+        this.streamCodec = 'h264'
+        this.vps = null
+        this.processExpandedNal(nal)
+        return
+      }
       this.sps = new Uint8Array(nal)
       console.log('[xiaoyu] Got H265 SPS ' + nal.length + 'B')
       this.configureIfReady()
@@ -617,6 +649,13 @@ export class WebCodecsPlayer {
     }
     if (t === 34) {
       if (this.paramsLocked) return
+      // ★ [P2-2] 与 VPS(32) 同阈值：PPS ≤256B 才是真实参数集
+      if (nal.length > 256) {
+        this.streamCodec = 'h264'
+        this.vps = null
+        this.processExpandedNal(nal)
+        return
+      }
       this.pps = new Uint8Array(nal)
       console.log('[xiaoyu] Got H265 PPS ' + nal.length + 'B')
       this.configureIfReady()
@@ -747,6 +786,13 @@ export class WebCodecsPlayer {
       binaryCount: this.binaryCount,
       metaCount: this.metaCount,
       bitrateKbps: this.bitrateKbps,
+      // OSD 兼容字段
+      codecLocked: this.paramsLocked,
+      sniffSummary: '',
+      errorCount: 0,
+      lastNalType: 0,
+      lastNalSize: 0,
+      idrCount: 0,
     }
   }
 }

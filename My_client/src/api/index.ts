@@ -1241,6 +1241,29 @@ export const videoApi = {
     }
   },
 
+  /**
+   * 下发安装配置（中控设备安装信息）
+   * 通过 JT808 0x8300 文本消息下发，格式：空车重(kg),传感器1编号,传感器2编号,...
+   */
+  sendInstallationInfo: async (data: {
+    terminal_no: string
+    installation_info: string
+  }): Promise<unknown> => {
+    try {
+      return await api.post<unknown>('/api/jt808/command', {
+        terminal_no: data.terminal_no,
+        command_type: 'text_message',
+        parameters: {
+          text: data.installation_info,
+          flags: 0,
+        },
+      })
+    } catch (error) {
+      logger.error('下发安装配置失败:', error)
+      throw error
+    }
+  },
+
   sendTextMessage: async (data: { target: string; message: string }): Promise<unknown> => {
     try {
       return await api.post<unknown>('/api/devices/terminal/led', {

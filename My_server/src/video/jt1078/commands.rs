@@ -63,18 +63,63 @@ pub fn check_server_host_on_startup() {
     }
 }
 
+/// [对齐标杆 xiaoyu --media-ip] 校验 IP 是否适合作为 0x9101 下发的推流目标：
+/// - 拒绝 0.0.0.0 / ::（未绑定通配地址）
+/// - 拒绝 127.* / ::1（环回地址：终端设备无法推流到服务器的 127.0.0.1）
+/// - 拒绝空字符串
+fn is_valid_media_ip(ip: &str) -> bool {
+    if ip.is_empty() || ip == "0.0.0.0" || ip == "::" || ip == "::1" {
+        return false;
+    }
+    // IPv4 环回 127.0.0.0/8
+    if ip.starts_with("127.") {
+        return false;
+    }
+    true
+}
+
 /// 公开的获取服务器IP函数，供其他模块调用
+///
+/// 优先顺序（与 xiaoyu --media-ip 一致，在局域网环境下确保设备能推流到本机）：
+/// 1. SERVER_HOST / BIND_ADDRESS 环境变量（若为有效非 0.0.0.0 / 非 127.* 环回 IP）
+/// 2. 自动检测本机局域网 IP（非环回、非 0.0.0.0、非公网的 IPv4，优先 192.168/10.x/172.16-31）
+/// 3. 公网 IP 服务（ipify 等）—— 仅当局域网检测失败时才走此路径
+/// 4. 回退到自动检测的 LAN IP，否则 0.0.0.0
 pub fn get_server_ip_public() -> String {
-    // 1. 优先使用环境变量
+    // 1. 优先使用环境变量（必须是有效 IP，不是 0.0.0.0，不能是 127.* 环回）
     if let Ok(ip) = std::env::var("SERVER_HOST") {
-        return ip;
+        if is_valid_media_ip(&ip) {
+            tracing::info!("[JT1078] server_ip = {} (from SERVER_HOST env)", ip);
+            return ip;
+        } else if !ip.is_empty() {
+            tracing::warn!(
+                "[JT1078] SERVER_HOST={} 无效（环回/通配地址，终端无法推流），已忽略",
+                ip
+            );
+        }
     }
     if let Ok(ip) = std::env::var("BIND_ADDRESS") {
-        return ip;
+        if is_valid_media_ip(&ip) {
+            tracing::info!("[JT1078] server_ip = {} (from BIND_ADDRESS env)", ip);
+            return ip;
+        } else if !ip.is_empty() {
+            tracing::warn!(
+                "[JT1078] BIND_ADDRESS={} 无效（环回/通配地址，终端无法推流），已忽略",
+                ip
+            );
+        }
     }
 
-    // 2. 尝试获取服务器的公网IP（通过外部服务）
-    // 使用多个备用服务，防止单个服务不可用
+    // 2. 自动检测本机局域网 IP（与 xiaoyu --media-ip 等价，确保设备能推流到本机）
+    if let Some(lan_ip) = detect_local_lan_ip() {
+        tracing::info!(
+            "[JT1078] server_ip = {} (auto-detected LAN IP, 局域网模式)",
+            lan_ip
+        );
+        return lan_ip;
+    }
+
+    // 3. 尝试获取服务器公网IP（通过外部服务）—— 仅当局域网检测失败时
     let public_ip_services = [
         "https://api.ipify.org",
         "https://ifconfig.me/ip",
@@ -82,8 +127,6 @@ pub fn get_server_ip_public() -> String {
     ];
 
     for service_url in &public_ip_services {
-        // 使用同步HTTP请求（在初始化时调用，性能影响可接受）
-        // 注意：这里使用简单的TCP连接获取IP，避免引入额外的异步依赖
         if let Ok(ip) = get_public_ip_simple(service_url) {
             tracing::info!(
                 "[JT1078] 自动获取到服务器公网IP: {} (from {})",
@@ -94,13 +137,103 @@ pub fn get_server_ip_public() -> String {
         }
     }
 
-    // 3. 最后回退到 SERVER_HOST 环境变量
+    // 4. 最后回退
     let fallback_ip = std::env::var("SERVER_HOST").unwrap_or_else(|_| "0.0.0.0".to_string());
     tracing::warn!(
-        "[JT1078] 无法获取服务器公网IP，使用 SERVER_HOST={}",
+        "[JT1078] 无法获取服务器IP，使用 fallback={}",
         fallback_ip
     );
     fallback_ip
+}
+
+/// 自动检测本机局域网 IPv4 地址
+///
+/// 遍历所有网络接口，返回第一个满足以下条件的 IPv4：
+/// - 非环回（不是 127.x）
+/// - 非 0.0.0.0
+/// - 非链路本地（不是 169.254.x）
+/// - 优先返回私有地址段（192.168.x / 10.x / 172.16-31.x）
+///
+/// 在 Windows 上通过 `ipconfig` 命令实现；在 Linux 上通过 `ip addr` 实现。
+fn detect_local_lan_ip() -> Option<String> {
+    use std::process::Command;
+
+    let output = if cfg!(windows) {
+        Command::new("ipconfig").output().ok()
+    } else {
+        Command::new("ip").args(&["addr"]).output().ok()
+    };
+
+    let output = output?;
+    let text = String::from_utf8_lossy(&output.stdout);
+
+    // 收集所有候选 IPv4 地址
+    let mut candidates: Vec<String> = Vec::new();
+    let mut private_candidates: Vec<String> = Vec::new();
+
+    // 简单正则匹配 IPv4（避免引入 regex crate 依赖）
+    // 匹配模式：xxx.xxx.xxx.xxx（其中每段 0-255）
+    for word in text.split_whitespace() {
+        if is_valid_ipv4(word) {
+            let ip = word;
+            // 排除环回、链路本地、0.0.0.0
+            if ip.starts_with("127.")
+                || ip.starts_with("169.254.")
+                || ip == "0.0.0.0"
+                || ip == "255.255.255.255"
+            {
+                continue;
+            }
+            // 优先收集私有地址段
+            if ip.starts_with("192.168.")
+                || ip.starts_with("10.")
+                || is_172_private(ip)
+            {
+                private_candidates.push(ip.to_string());
+            }
+            candidates.push(ip.to_string());
+        }
+    }
+
+    // [对齐标杆 xiaoyu] 优先返回 192.168.*（真实局域网，用户标杆场景：192.168.71.44）
+    //   避免 WSL/Hyper-V/VPN 的 172.* / 10.* 虚拟网卡抢占，导致 0x9101 下发错误 IP。
+    //   优先级：192.168.x > 172.16-31.x > 10.x
+    if !private_candidates.is_empty() {
+        if let Some(ip) = private_candidates.iter().find(|ip| ip.starts_with("192.168.")) {
+            return Some(ip.clone());
+        }
+        if let Some(ip) = private_candidates.iter().find(|ip| is_172_private(ip)) {
+            return Some(ip.clone());
+        }
+        return Some(private_candidates[0].clone());
+    }
+    // 否则返回其他候选（公网 IP）
+    candidates.first().cloned()
+}
+
+/// 简单的 IPv4 格式校验
+fn is_valid_ipv4(s: &str) -> bool {
+    let parts: Vec<&str> = s.split('.').collect();
+    if parts.len() != 4 {
+        return false;
+    }
+    parts.iter().all(|p| p.parse::<u8>().is_ok())
+}
+
+/// 检查 172.16.0.0/12 私有地址段（172.16.x - 172.31.x）
+fn is_172_private(ip: &str) -> bool {
+    if !ip.starts_with("172.") {
+        return false;
+    }
+    let parts: Vec<&str> = ip.split('.').collect();
+    if parts.len() < 2 {
+        return false;
+    }
+    if let Ok(second) = parts[1].parse::<u8>() {
+        (16..=31).contains(&second)
+    } else {
+        false
+    }
 }
 
 /// 简单的HTTP GET获取公网IP（同步版本）
@@ -319,9 +452,19 @@ async fn get_phone_by_terminal_no(pool: &PgPool, terminal_no: &str) -> Option<St
         return None;
     }
 
+    // [问题A修复] 终端号归一化：设备上报的终端号可能带前导0（如 078044090363，12位BCD），
+    // 也可能不带0（如 78044090363）。统一用 strip_leading_zeros 归一化，避免整数溢出误判。
+    //
+    // 注意：terminal_no 参数在调用方语义是「终端号」，但也可能被误传为 vehicle_id。
+    // 这里先归一化去0，再尝试两种查询路径（vehicle_id 主终端 / terminal_no 精确+去0）。
+    let raw = terminal_no.trim();
+    let stripped = crate::protocols::jt808::version::strip_leading_zeros(raw);
+
     // 尝试从主终端查询 sim_card_no
     // P0修复：terminal_no是字符串，先尝试解析为i32再绑定，避免$1::integer与字符串绑定导致sqlx类型不匹配
-    let vid = terminal_no.parse::<i32>().ok();
+    // [问题A] 不再把"解析失败"当成错误打warn日志——终端号通常超i32范围（如078044090363），
+    // 这属于正常情况，静默走 terminal_no 查询路径即可，避免误导日志。
+    let vid = raw.parse::<i32>().ok();
     let phone: Option<String> = match vid {
         Some(vid_i32) => sqlx::query_scalar(
             "SELECT vt.sim_card_no FROM vehicle_terminals vt 
@@ -334,17 +477,14 @@ async fn get_phone_by_terminal_no(pool: &PgPool, terminal_no: &str) -> Option<St
         .map_err(|e| {
             tracing::warn!(
                 "[JT1078-CMD] vehicle_id={} 主终端查询失败: {}",
-                terminal_no,
+                raw,
                 e
             );
             e
         })
         .ok()
         .flatten(),
-        None => {
-            tracing::warn!("[JT1078-CMD] terminal_no='{}' 无法解析为整数", terminal_no);
-            None
-        },
+        None => None,
     };
 
     // [P1 校验] 过滤非数字脏数据
@@ -365,7 +505,8 @@ async fn get_phone_by_terminal_no(pool: &PgPool, terminal_no: &str) -> Option<St
 
     // 尝试从 vehicle_terminals 表查询
     // [全链路归一化 v2.0] 参数经 strip_leading_zeros 归一化后等值比较
-    let stripped = crate::protocols::jt808::version::strip_leading_zeros(terminal_no);
+    // 生成列 terminal_no_stripped = ltrim(terminal_no,'0')，用 stripped 等值匹配
+    // 可同时命中 DB 中带0(078044090363)和不带0(78044090363)两种存储格式
     let phone: Option<String> = sqlx::query_scalar(
         "SELECT terminal_no FROM vehicle_terminals 
          WHERE terminal_no_stripped = $1 LIMIT 1",
@@ -1793,4 +1934,46 @@ pub fn configure_jt1078_command_routes(cfg: &mut web::ServiceConfig) {
                 web::get().to(get_fallback_status),
             ),
     );
+}
+
+/// 终端上线后自动查询视频通道数
+/// 在终端完成 JT808 注册(0x0100)和鉴权(0x0102)后调用
+/// 下发 0x9205 查询资源列表指令，获取终端实际支持的通道数
+pub async fn query_resources_online(terminal_no: &str) {
+    tracing::info!(
+        "[JT1078] 终端上线后自动查询资源: device={}",
+        terminal_no
+    );
+
+    // 获取数据库连接池
+    let pool = crate::database::read_write_pool::get_read_write_pool().read_pool().clone();
+
+    // 对通道 1 发送 0x9205 查询，获取实际通道数
+    let cmd_body = build_query_resource_body(1, 0); // resource_type=0 表示所有资源类型
+    
+    match send_jt808_command(
+        &pool,
+        terminal_no,
+        0x9205,
+        &cmd_body,
+        "query_resource_online",
+    )
+    .await
+    {
+        Ok(cmd_id) => {
+            tracing::info!(
+                "[JT1078] 终端上线资源查询指令已下发: device={}, cmd_id={}",
+                terminal_no, cmd_id
+            );
+            // 注意：实际通道数需要等待终端回复 0x1205 后解析
+            // 通道数解析逻辑在协议处理器中完成，结果写入数据库
+        }
+        Err(e) => {
+            tracing::warn!(
+                "[JT1078] 终端上线资源查询指令下发失败: device={}, error={}",
+                terminal_no, e
+            );
+            // 下发失败不影响终端上线流程，仅记录警告
+        }
+    }
 }

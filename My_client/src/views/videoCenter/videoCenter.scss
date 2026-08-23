@@ -74,6 +74,18 @@
   color: #fff;
 }
 
+/* ★ [4 路同时解锁] "全部播放" 按钮：明显颜色让用户在 autoplay 阻止时一眼能找到 */
+.func-btn.primary {
+  background: #409eff;
+  border-color: #409eff;
+  color: #fff;
+}
+.func-btn.primary:hover {
+  background: #66b1ff;
+  border-color: #66b1ff;
+  color: #fff;
+}
+
 .func-btn.mode-btn {
   background: #409eff;
   border-color: #409eff;
@@ -380,6 +392,45 @@
   gap: 8px;
 }
 
+/* ★ [HTTP autoplay 修复] MSE 视频被 autoplay 阻止时显示可见播放按钮
+   [4 路同时解锁] z-index: 20 必须 > mseVideoEl 的 10，否则 overlay 被视频元素盖住
+   用户看到的"卡在首帧"就是这个原因：首帧渲染在 mseVideoEl 上（z=10），
+   而 overlay（v-if=needsUserPlay）虽然创建了但 z=10 时被 mseVideoEl 视觉覆盖
+   → 表现：用户看到 frozen 帧/黑屏，看不到 play 按钮 */
+.player-play-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: rgba(0, 0, 0, 0.55);
+  cursor: pointer;
+  z-index: 20;
+  user-select: none;
+  animation: fadeIn 0.25s ease;
+}
+.player-play-overlay:hover {
+  background: rgba(0, 0, 0, 0.6);
+}
+.player-play-overlay:hover .play-button-circle {
+  transform: scale(1.08);
+}
+.play-button-circle {
+  transition: transform 0.2s ease;
+  filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.6));
+}
+.play-hint {
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 13px;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+}
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
 .channel-logo {
   opacity: 0.7;
 }
@@ -464,9 +515,41 @@
 .cell-footer {
   display: flex;
   justify-content: space-between;
+  align-items: center;
+  gap: 6px;
   padding: 2px 6px;
   background: rgba(0, 0, 0, 0.7);
   font-size: 10px;
+  color: #909399;
+}
+
+/* [视频调试] 格子底部收到的数据统计 */
+.cell-rx {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.rx-nal {
+  padding: 0 3px;
+  border-radius: 2px;
+  background: rgba(64, 158, 255, 0.18);
+  color: #409eff;
+  font-weight: 600;
+}
+
+.rx-frames {
+  color: #67c23a;
+}
+
+.rx-fps {
+  color: #e6a23c;
+}
+
+.rx-bytes {
   color: #909399;
 }
 
@@ -551,6 +634,105 @@
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+/* ====== [视频调试] 底部调试数据面板 ====== */
+.debug-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 160px;
+  max-height: 25vh;
+  padding: 8px 12px;
+  box-sizing: border-box;
+}
+
+.debug-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 6px;
+  border-bottom: 1px solid #3a3d45;
+}
+
+.debug-target {
+  color: #e5eaf3;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.debug-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.debug-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: #909399;
+}
+
+.live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #5c5c5c;
+  transition: background 0.3s;
+}
+
+.live-dot.active {
+  background: #67c23a;
+  box-shadow: 0 0 4px rgba(103, 194, 58, 0.6);
+}
+
+.debug-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  padding: 8px 0;
+  border-bottom: 1px solid #3a3d45;
+}
+
+.summary-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.summary-item .label {
+  color: #909399;
+}
+
+.summary-item .value {
+  color: #e5eaf3;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.debug-logs {
+  flex: 1;
+  overflow-y: auto;
+  padding: 6px 2px;
+  font-family: 'Cascadia Code', Consolas, 'Courier New', monospace;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.debug-log-line {
+  color: #a8abb2;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.debug-empty {
+  color: #5c6066;
+  font-size: 12px;
+  text-align: center;
+  padding-top: 40px;
 }
 
 /* ====== 地图面板 ====== */

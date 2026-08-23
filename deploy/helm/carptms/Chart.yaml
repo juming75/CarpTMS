@@ -1,0 +1,17 @@
+apiVersion: v2
+name: carptms
+description: CarpTMS 车联网平台
+type: application
+# Helm Chart 版本
+version: 1.0.0
+# 应用版本
+appVersion: "1.9.0"
+keywords:
+  - carptms
+  - tms
+  - fleet-management
+  - iot
+  - vehicle-tracking
+maintainers:
+  - name: CarpTMS Team
+    email: support@carptms.com

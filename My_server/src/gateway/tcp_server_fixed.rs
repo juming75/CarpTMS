@@ -444,8 +444,18 @@ impl std::fmt::Debug for UnifiedGatewayConfig {
 
 impl Default for UnifiedGatewayConfig {
     fn default() -> Self {
+        // [本地测试] JT808 网关端口支持环境变量 JT808_PORT（默认 8988）
+        // 终端 JT808 信令 + JT1078 视频帧（demux）都走此端口。
+        // 本机调试对齐 xiaoyu 时，可设 JT808_PORT=1078 让 1078 端口同时收信令和视频。
+        let port: u16 = std::env::var("JT808_PORT")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(8988);
+        let addr = format!("0.0.0.0:{}", port)
+            .parse()
+            .expect("invalid JT808 gateway addr");
         Self {
-            addr: "0.0.0.0:8988".parse().expect("hardcoded addr"),
+            addr,
             max_connections: 1000,
             client_timeout: Duration::from_secs(300),
             max_frame_length: 2 * 1024 * 1024, // 2MB

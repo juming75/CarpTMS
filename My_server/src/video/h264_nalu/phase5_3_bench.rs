@@ -23,7 +23,7 @@ fn percentile_95(sorted: &[Duration]) -> Duration {
     sorted[idx.min(sorted.len()) - 1]
 }
 
-/// 构造典型 SPS+PPS+IDR 裸拼接 payload（博实结风格，单起始码前缀）
+/// 构造典型 SPS+PPS+IDR 裸拼接 payload（部分厂商终端风格，单起始码前缀）
 fn build_bare_concat_sps_pps_idr() -> Vec<u8> {
     // [00 00 00 01][0x67 SPS][0x68 PPS][0x65 IDR] — 仅一个起始码
     let mut data = Vec::with_capacity(64);

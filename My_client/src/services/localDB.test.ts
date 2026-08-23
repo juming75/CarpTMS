@@ -101,6 +101,7 @@ describe('localDB services', () => {
         vehicle_length: 6,
         vehicle_width: 2,
         vehicle_height: 2.5,
+        video_channel_count: 4,
         group_id: 0,
         operation_status: 1,
         is_synced: false,

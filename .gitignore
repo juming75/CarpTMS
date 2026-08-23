@@ -41,6 +41,47 @@ nul
 *.tmp
 *.temp
 *.bak
+*.swn
+*.swp
+*.swo
+~*
+
+# Vim/IDE 临时
+*~
+.DS_Store
+.vscode/
+.idea/
+
+# 运行时 PID 文件
+*.pid
+be.pid
+fe.pid
+carptms-backend.pid
+carptms-server.pid
+carptms_*.pid
+
+# 抓包与诊断（运行时生成，巨大不入库）
+*.pcap
+*.pcapng
+*.b64
+*.bin
+*.tar
+*.mp4
+*.etl
+*.cab
+*.pcap.gz
+*.pcap.b64
+_streams.json
+*_streams.json
+streams.json
+diag_*.cab
+diag_*.etl
+diag_*.pcap
+
+# 顶层 nul / nul 字符文件
+nul
+/nul
+./nul
 
 # 调试脚本和工具（不需要开源）
 # 前端 TS、后端 Rust，除文档外运维调试脚本不入库

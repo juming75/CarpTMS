@@ -228,6 +228,7 @@ mod tests {
             annual_fee: None,
             insurance_fee: None,
             service_fee: None,
+            installation_info: None,
             remark: None,
             status: 1,
             create_user_id: 1,

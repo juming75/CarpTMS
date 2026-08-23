@@ -625,6 +625,31 @@ pub async fn spa_fallback(req: HttpRequest) -> HttpResponse {
     }
 
     let dir = frontend_static_dir();
+
+    // [xiaoyu 集成] 非 assets 但真实存在的静态文件（如 xiaoyu.html）直接直出。
+    // 等价于 bootstrap/routes.rs 的 direct-file 分支；SPA fallback 只在文件不存在时兜底，
+    // 否则 iframe 嵌入的 xiaoyu.html 等页面会被永远送回 index.html（首页）。
+    let path_str = path.trim_start_matches('/').to_string();
+    if !path_str.is_empty()
+        && !path_str.starts_with("assets/")
+        && !path_str.starts_with("api/")
+        && !path_str.contains("..")
+    {
+        let direct_file = std::path::Path::new(&dir).join(&path_str);
+        if direct_file.is_file() {
+            let ext = direct_file.extension().and_then(|e| e.to_str()).unwrap_or("");
+            let content_type = mime_type_from_ext(ext);
+            if let Ok(content) = tokio::fs::read(&direct_file).await {
+                return HttpResponse::Ok()
+                    .content_type(content_type)
+                    .insert_header(("Cache-Control", "no-cache, no-store, must-revalidate"))
+                    .insert_header(("Pragma", "no-cache"))
+                    .insert_header(("Expires", "0"))
+                    .body(content);
+            }
+        }
+    }
+
     let index_path = std::path::Path::new(&dir).join("index.html");
 
     match tokio::fs::read_to_string(&index_path).await {
@@ -656,32 +681,48 @@ pub fn configure_api_gateway_routes(cfg: &mut web::ServiceConfig) {
 async fn graceful_shutdown_signal() {
     use tokio::signal;
 
-    let ctrl_c = async {
-        match signal::ctrl_c().await {
-            Ok(()) => {},
-            Err(e) => tracing::warn!("Failed to install Ctrl+C handler: {}", e),
-        }
-    };
-
     #[cfg(unix)]
-    let terminate = async {
-        match signal::unix::signal(signal::unix::SignalKind::terminate()) {
-            Ok(mut sig) => {
-                sig.recv().await;
-            },
-            Err(e) => tracing::warn!("Failed to install SIGTERM handler: {}", e),
+    {
+        let ctrl_c = async {
+            match signal::ctrl_c().await {
+                Ok(()) => {},
+                Err(e) => tracing::warn!("Failed to install Ctrl+C handler: {}", e),
+            }
+        };
+
+        let terminate = async {
+            match signal::unix::signal(signal::unix::SignalKind::terminate()) {
+                Ok(mut sig) => {
+                    sig.recv().await;
+                },
+                Err(e) => tracing::warn!("Failed to install SIGTERM handler: {}", e),
+            }
+        };
+
+        tokio::select! {
+            _ = ctrl_c => {
+                tracing::info!("Received SIGINT (Ctrl+C)");
+            }
+            _ = terminate => {
+                tracing::info!("Received SIGTERM");
+            }
         }
-    };
+    }
 
     #[cfg(not(unix))]
-    let terminate = std::future::pending::<()>();
-
-    tokio::select! {
-        _ = ctrl_c => {
-            tracing::info!("Received SIGINT (Ctrl+C)");
-        }
-        _ = terminate => {
-            tracing::info!("Received SIGTERM");
+    {
+        // ★ [Windows 稳定性修复] 仅在进程有控制台时安装 Ctrl-C
+        use std::io::IsTerminal;
+        if std::io::stdin().is_terminal() {
+            tracing::info!("[api-gateway] Windows: Console attached, installing Ctrl-C handler");
+            match signal::ctrl_c().await {
+                Ok(()) => tracing::info!("Received SIGINT (Ctrl+C)"),
+                Err(e) => tracing::warn!("Failed to install Ctrl+C handler: {}", e),
+            }
+        } else {
+            tracing::info!("[api-gateway] Windows: No console (service mode), Ctrl-C disabled.");
+            // 服务模式下不监听 ctrl_c，避免误触发立即退出
+            std::future::pending::<()>().await;
         }
     }
 }

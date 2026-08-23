@@ -147,6 +147,35 @@ pub fn configure_app_routes(cfg: &mut web::ServiceConfig, state: ApplicationStat
                     }
                 }
                 
+                // [xiaoyu 集成] 非 assets 但真实存在的静态文件（如 xiaoyu.html）直接直出
+                if !path_str.is_empty() && !path_str.contains("api/") {
+                    let direct_file = dist.join(&path_str);
+                    if direct_file.exists() && direct_file.is_file() {
+                        tracing::debug!("Serving direct file: {:?}", direct_file);
+                        let ext = direct_file.extension().and_then(|e| e.to_str()).unwrap_or("");
+                        let content_type = match ext {
+                            "html" => "text/html; charset=utf-8",
+                            "js" => "application/javascript; charset=utf-8",
+                            "css" => "text/css; charset=utf-8",
+                            "svg" => "image/svg+xml",
+                            "png" => "image/png",
+                            "jpg" | "jpeg" => "image/jpeg",
+                            "json" => "application/json",
+                            "ico" => "image/x-icon",
+                            _ => "application/octet-stream",
+                        };
+                        match std::fs::read(&direct_file) {
+                            Ok(bytes) => return actix_web::HttpResponse::Ok()
+                                .content_type(content_type)
+                                .body(bytes),
+                            Err(e) => {
+                                tracing::warn!("Failed to read file {:?}: {}", direct_file, e);
+                                return actix_web::HttpResponse::InternalServerError().body("Read error");
+                            }
+                        }
+                    }
+                }
+                
                 // 非 assets 路径：SPA fallback，返回 index.html
                 let index = dist.join("index.html");
                 async move {

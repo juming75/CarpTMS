@@ -29,10 +29,21 @@ export interface ConnectWebSocketOptions {
   decoderPool: H264DecoderPool
   /** 视频编码类型：H264 / H265 / AV1，需在 start() 前传递给播放器 */
   videoCodec?: VideoCodec
+  /** 是否在安全上下文（HTTPS/localhost） */
+  isSecureContext?: boolean
 }
 
 export function connectWebSocketStream(options: ConnectWebSocketOptions): void {
-  const { slot, cellIndex, url, streamId, canvasRefs, decoderPool, videoCodec: initialCodec } = options
+  const {
+    slot,
+    cellIndex,
+    url,
+    streamId,
+    canvasRefs,
+    decoderPool,
+    videoCodec: initialCodec,
+    isSecureContext = true,
+  } = options
   vlog('[VIDEO DEBUG] connectWebSocket called', { url, streamId, cellIndex })
 
   if (slot.ws) {
@@ -44,11 +55,8 @@ export function connectWebSocketStream(options: ConnectWebSocketOptions): void {
     ws.binaryType = 'arraybuffer'
     vlog('[VIDEO DEBUG] WebSocket binaryType set to arraybuffer')
     let player: VideoPlayerHandle | null = null
-    // Frame buffer: store frames while player is being initialized
-    const frameBuffer: ArrayBuffer[] = []
-    let frameBufferWarned = false
     let playerInitialized = false
-    // [H.265修复] 动态编码类型：从 WebSocket 消息中获取，优先于初始 API 返回值
+  // [H.265修复] 动态编码类型：从 WebSocket 消息中获取，优先于初始 API 返回值
     let resolvedCodec: VideoCodec | undefined = initialCodec
     // ★ [xiaoyu 1:1 对齐] 删除自创 1200ms REBUILD_JITTER 抖动窗口+时间戳：
     //   后端现在稳定锁定 codec（订阅时立即发送锁定的 codec_meta，之后不回退），
@@ -69,18 +77,31 @@ export function connectWebSocketStream(options: ConnectWebSocketOptions): void {
           player.setVideoCodec(codecToUse)
           vlog('[VIDEO DEBUG] Setting video codec:', codecToUse, 'for stream:', streamId)
         }
+        // ★ [2026-08-22 架构收敛] 移除 HTTP-FLV fallback
+        //   统一走 WebSocket + xiaoyu MSE fMP4 单路径。
+        //   MSE 失败时仅记日志（用户看 OSD/诊断徽标），不再切换协议。
+        player.onMseFatal = (reason, code) => {
+          vwarn(
+            '[VIDEO DEBUG] MSE fatal:',
+            'streamId=', streamId,
+            'cellIndex=', cellIndex,
+            'code=', code,
+            'reason=', reason,
+            'isSecure=', isSecureContext,
+          )
+          pushDebugLog(slot, `MSE fatal(code=${code ?? '?'}) — FLV fallback 已移除，仅记录诊断信息`)
+        }
+        // ★ [autoplay 修复] play() 失败（如 AbortError）时立即显示"点击播放"按钮
+        //   之前依赖 600ms 轮询检查 paused 状态有延迟，导致用户看到"卡死"假象
+        player.onPlayFailed = (err) => {
+          vwarn(`[VIDEO DEBUG] play() failed: ${err} — streamId=${streamId} cellIndex=${cellIndex}`)
+          slot.needsUserPlay = true
+          pushDebugLog(slot, `play() failed(${err}) — 点击播放按钮解锁 autoplay`)
+        }
         player.start()
         playerInitialized = true
         vlog('[VIDEO DEBUG] Canvas player started for stream:', streamId, 'cellIndex:', cellIndex)
-
-        // Flush buffered frames
-        if (frameBuffer.length > 0) {
-          vlog(`[VIDEO DEBUG] Flushing ${frameBuffer.length} buffered frames for ${streamId}`)
-          for (const buf of frameBuffer) {
-            if (player) player.onFrameData(buf, streamId)
-          }
-          frameBuffer.length = 0
-        }
+        // xiaoyu 对齐：无 frameBuffer，player 未就绪时丢帧（下一关键帧自动恢复）
 
         return true
       }
@@ -111,8 +132,9 @@ export function connectWebSocketStream(options: ConnectWebSocketOptions): void {
       vlog('[VIDEO DEBUG] Sending subscribe message immediately:', subscribeMsg)
       ws.send(subscribeMsg)
 
-      // [关键修复] 使用指数退避重试 + 多次 nextTick 确保 DOM 完全就绪
-      const maxRetries = 30
+      // [P2-3 xiaoyu 对齐] 最大重试 15 次：0/50/200/500/.../500ms，总计 ≤5.75s
+      //  大幅加速 canvas 挂载后播放器就绪（原 cap 2s × 30 次 太慢）
+      const maxRetries = 15
       let retryCount = 0
 
       const initWithRetry = () => {
@@ -121,8 +143,11 @@ export function connectWebSocketStream(options: ConnectWebSocketOptions): void {
 
         retryCount++
         if (retryCount < maxRetries) {
-          // 指数退避: 100ms, 150ms, 225ms, 337ms, 506ms, ... 最大2秒
-          const delay = Math.min(100 * Math.pow(1.5, retryCount), 2000)
+          // ★ [P2-3 xiaoyu 对齐] 指数退避：1st=0ms, 2nd=50ms, 3rd=200ms, 4th+=500ms
+          let delay = 500
+          if (retryCount <= 1) delay = 0
+          else if (retryCount === 2) delay = 50
+          else if (retryCount === 3) delay = 200
 
           // 使用多重 nextTick 确保 Vue 完成所有 DOM 更新
           nextTick(() => {
@@ -180,12 +205,6 @@ export function connectWebSocketStream(options: ConnectWebSocketOptions): void {
                   if (codecToUse) player.setVideoCodec(codecToUse)
                   player.start()
                   playerInitialized = true
-                  lastRebuildTs = performance.now()
-                  // Flush buffered frames
-                  for (const buf of frameBuffer) {
-                    if (player) player.onFrameData(buf, streamId)
-                  }
-                  frameBuffer.length = 0
                   vlog('[VIDEO DEBUG] Fallback player initialized successfully')
                 }
               }
@@ -215,7 +234,7 @@ export function connectWebSocketStream(options: ConnectWebSocketOptions): void {
         // [视频调试] 累计字节数
         slot.rxBytes += data.length
         if (data.length > 0 && data[0] === 0xaa) {
-          // Audio frame - 0xAA prefix
+          // 音频并行通道 - 0xAA 前缀，独立于视频路径，不阻塞视频分发
           slot.rxAudioFrames++
           const audioData = data.slice(1)
           if (player) {
@@ -224,9 +243,44 @@ export function connectWebSocketStream(options: ConnectWebSocketOptions): void {
             const approxPts = performance.now() * 90
             player.onAudioData(audioData.buffer, approxPts)
           }
+        } else if (data.length > 0 && data[0] === 0xcc) {
+          // ★ [v3.1 PTS透传] 0xCC = SPS/PPS prefix (Annex-B)，无 PTS
+          //   对应后端 make_param_prefix_frame：sub_meta.param_prefix 一条 binary
+          //   前端直接转发给 xiaoyuPlayer（player 自动识别 Annex-B 起始码走 SPS/PPS 锁定）
+          slot.rxFrames++
+          if (player) {
+            player.onFrameData(data.buffer.slice(1), streamId)
+          }
+        } else if (data.length >= 9 && data[0] === 0xbb) {
+          // ★ [v3.1 PTS透传] 0xBB + 8B 90kHz PTS (u64 BE) + 视频数据
+          //   对应后端 make_video_frame_with_pts：frame.data 前 9 字节
+          //   前端剥 tag+pts 后传给 xiaoyuPlayer.onFrameData(pts)
+          //   pts 直接驱动 MSE tfdt + sampleDuration（替代 wall clock）
+          slot.rxFrames++
+          slot.lastFrameSize = data.length
+          slot.lastNalType = data.length > 9 ? describeNalType(data[9]) : ''
+          // 帧率统计
+          rxFpsWindowFrames++
+          const now = performance.now()
+          if (now - rxFpsWindowStart >= 1000) {
+            slot.rxFps = Math.round((rxFpsWindowFrames * 1000) / (now - rxFpsWindowStart))
+            rxFpsWindowFrames = 0
+            rxFpsWindowStart = now
+          }
+          if (player) {
+            // 读取 u64 BE 90kHz PTS（高 4B 在前，低 4B 在后）
+            const view = new DataView(data.buffer, data.byteOffset + 1, 8)
+            const hi = view.getUint32(0, false) // false = BE
+            const lo = view.getUint32(4, false)
+            const pts = hi * 0x100000000 + lo
+            // 剥 tag(1B) + pts(8B) = 9 字节，剩下是 Annex-B NAL
+            const annexb = data.subarray(9)
+            // 关键：传递 pts（90kHz 整数）到 player，驱动真实 tfdt + sampleDuration
+            player.onFrameData(annexb.buffer.slice(annexb.byteOffset, annexb.byteOffset + annexb.byteLength), streamId, pts)
+          }
         } else {
-          // Video frame
-          // [视频调试] 累计视频帧数与最近一帧信息
+          // 旧协议兼容：未带 0xBB/0xCC tag 的裸 Annex-B 视频数据
+          // 用 wall clock 作为近似 PTS
           slot.rxFrames++
           slot.lastFrameSize = data.length
           slot.lastNalType = data.length > 0 ? describeNalType(data[0]) : ''
@@ -239,19 +293,8 @@ export function connectWebSocketStream(options: ConnectWebSocketOptions): void {
             rxFpsWindowStart = now
           }
           if (player) {
-            player.onFrameData(event.data, streamId)
-          } else {
-            // Buffer frame until player is ready
-            if (frameBuffer.length < 300) {
-              // Cap buffer to prevent memory leak
-              frameBuffer.push(event.data)
-              if (!frameBufferWarned && frameBuffer.length % 50 === 0) {
-                frameBufferWarned = true
-                vwarn(
-                  `[VIDEO DEBUG] Buffering frames (${frameBuffer.length}) - player not ready yet for ${streamId}`,
-                )
-              }
-            }
+            const approxPts = performance.now() * 90
+            player.onFrameData(data.buffer, streamId, approxPts)
           }
         }
       } else if (typeof event.data === 'string') {
@@ -288,15 +331,6 @@ export function connectWebSocketStream(options: ConnectWebSocketOptions): void {
                   player = null
                   playerInitialized = false
                   tryInitPlayer()
-                  // 重新冲刷缓冲帧
-                  if (frameBuffer.length > 0) {
-                    vlog(`[VIDEO DEBUG] Re-flushing ${frameBuffer.length} buffered frames after codec change`)
-                    for (const buf of frameBuffer) {
-                      const p = player as VideoPlayerHandle | null
-                      if (p) p.onFrameData(buf, streamId)
-                    }
-                    frameBuffer.length = 0
-                  }
                 }
               }
             }
@@ -347,14 +381,6 @@ export function connectWebSocketStream(options: ConnectWebSocketOptions): void {
                   player = null
                   playerInitialized = false
                   tryInitPlayer()
-                  if (frameBuffer.length > 0) {
-                    vlog(`[VIDEO xiaoyu] Re-flushing ${frameBuffer.length} buffered frames after locked codec correction`)
-                    for (const buf of frameBuffer) {
-                      const p = player as VideoPlayerHandle | null
-                      if (p) p.onFrameData(buf, streamId)
-                    }
-                    frameBuffer.length = 0
-                  }
                 }
               } else if (newCodec === resolvedCodec && codecData.codec_locked) {
                 vlog('[VIDEO xiaoyu] Codec confirmed locked by WS codec_meta:', {
@@ -395,6 +421,10 @@ export function connectWebSocketStream(options: ConnectWebSocketOptions): void {
       if (player) player.stop()
     }
     slot.ws = ws
+
+    // ★ [2026-08-22 架构收敛] 移除 6s 黑屏 fallback（HTTP-FLV 已删除）
+    //   若 MSE 路径出现黑屏，仅记日志/诊断，不切协议。
+    //   后续扩展其他协议时，可在此位置注册对应的 fallback 策略。
   } catch (error) {
     vwarn('[VIDEO DEBUG] Failed to create WebSocket:', error)
     slot.signalLost = true

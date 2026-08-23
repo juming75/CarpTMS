@@ -257,50 +257,23 @@ pub fn is_h265_bitstream(data: &[u8]) -> bool {
         let header = ((b0 as u16) << 8) | (b1 as u16);
         let nut = ((header >> 9) & NALU_TYPE_MASK) as u8;
 
-        // 验证 NAL unit type 在合法 H.265 范围
-        if nut <= 40 && nut != 10 && nut != 11 && nut != 12 && nut != 13 && nut != 14 && nut != 15 {
-            // 额外验证：VPS=32, SPS=33, PPS=34 是非常可靠的 H.265 标记
-            if nut == 32 || nut == 33 || nut == 34 || nut == 19 || nut == 20 {
-                return true;
-            }
-            // 对于其他类型，需要更多样本确认
-            // 检查是否有 VPS/SPS/PPS 在数据中
-            if contains_h265_param_set(&data[i..]) {
-                return true;
-            }
+        // ★ [FLV CodecUnsupported 修复 v1.1] 收紧 H.265 判定：只认明确的
+        // H.265 参数集（VPS=32/SPS=33/PPS=34）作为强证据。
+        // 背景：H.264 IDR 帧内容高熵，第一 NAL 头 nut 常落在 0-40 范围，
+        // 且 IDR 内部可能随机出现 [SC][0x40/0x42/0x44]，被旧宽松逻辑误判为
+        // H.265 → 导致 H.264 流被用 Enhanced-RTMP hvc1 封装，前端 flv.js
+        // 报 CodecUnsupported。H.265 VPS/SPS/PPS 的 NAL 头 0x40/0x42/0x44
+        // 在高熵 H.264 中几乎不可能巧合出现在 start code 之后。
+        if nut == 32 || nut == 33 || nut == 34 {
+            return true;
         }
+        // 第一 NAL 是 IDR(19) 等业务类型时，需后续明确参数集才确认 H.265，
+        // 但不再凭单帧宽松 nut 范围下结论（避免 H.264 误判）。
 
         // 只检查第一个起始码位置，避免遍历整个大帧
         break;
     }
 
-    false
-}
-
-/// 检查数据中是否包含 H.265 参数集 (VPS/SPS/PPS)
-fn contains_h265_param_set(data: &[u8]) -> bool {
-    let mut pos = 0;
-    while pos + 4 <= data.len() {
-        let start_len = if data[pos..].starts_with(&[0x00, 0x00, 0x00, 0x01]) {
-            4
-        } else if data[pos..].starts_with(&[0x00, 0x00, 0x01]) {
-            3
-        } else {
-            pos += 1;
-            continue;
-        };
-
-        if pos + start_len + 2 <= data.len() {
-            let b0 = data[pos + start_len];
-            let b1 = data[pos + start_len + 1];
-            let header = ((b0 as u16) << 8) | (b1 as u16);
-            let nut = ((header >> 9) & NALU_TYPE_MASK) as u8;
-            if nut == 32 || nut == 33 || nut == 34 {
-                return true;
-            }
-        }
-        pos += start_len + 1;
-    }
     false
 }
 

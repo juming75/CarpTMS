@@ -100,6 +100,8 @@ pub struct VehicleCreate {
     pub annual_fee: Option<f64>,
     pub insurance_fee: Option<f64>,
     pub service_fee: Option<f64>,
+    pub video_channel_count: Option<i32>,
+    pub enabled_channels: Option<String>,
     pub remark: Option<String>,
     pub create_user_id: Option<i32>,
 }

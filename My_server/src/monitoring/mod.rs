@@ -1,5 +1,6 @@
 // 从根级扁平模块整合来的监控子模块（v2 架构重组）
 pub mod alert;
+pub mod log_buffer;
 pub mod logging;
 pub mod metrics;
 pub mod telemetry;

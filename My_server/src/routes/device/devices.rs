@@ -591,7 +591,7 @@ async fn get_terminal_nos_from_vehicles(
         match vehicle_id.parse::<i32>() {
             Ok(vid) => {
                 if let Ok(rows) = sqlx::query(
-                    "SELECT vt.phone_no, vt.protocol_version 
+                    "SELECT vt.terminal_no, vt.protocol_version 
                      FROM vehicle_terminals vt 
                      WHERE vt.vehicle_id = $1 AND vt.is_primary = true 
                      LIMIT 1",
@@ -601,7 +601,7 @@ async fn get_terminal_nos_from_vehicles(
                 .await
                 {
                     if let Some(row) = rows.first() {
-                        let terminal_no: String = row.get("phone_no");
+                        let terminal_no: String = row.get("terminal_no");
                         results.push((vehicle_id.clone(), terminal_no));
                     } else {
                         warn!("[Terminal] 车辆 {} 没有绑定主终端", vehicle_id);

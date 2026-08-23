@@ -1,0 +1,35 @@
+{{- /* ClusterIP 服务：暴露所有端口 */ -}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-server
+  labels:
+    app: carptms-server
+    app.kubernetes.io/name: carptms
+    app.kubernetes.io/instance: {{ .Release.Name }}
+spec:
+  type: {{ .Values.service.type }}
+  selector:
+    app: carptms-server
+    app.kubernetes.io/instance: {{ .Release.Name }}
+  ports:
+    - name: http
+      port: {{ .Values.service.ports.http }}
+      targetPort: http
+      protocol: TCP
+    - name: jt808
+      port: {{ .Values.service.ports.jt808 }}
+      targetPort: jt808
+      protocol: TCP
+    - name: jt1078
+      port: {{ .Values.service.ports.jt1078 }}
+      targetPort: jt1078
+      protocol: TCP
+    - name: gb28181
+      port: {{ .Values.service.ports.gb28181 }}
+      targetPort: gb28181
+      protocol: TCP
+    - name: sip
+      port: {{ .Values.service.ports.sip }}
+      targetPort: sip
+      protocol: UDP

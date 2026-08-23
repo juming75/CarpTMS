@@ -1,0 +1,120 @@
+# ==============================================================================
+# CarpTMS Helm Chart 默认配置
+# ==============================================================================
+
+# 镜像配置
+image:
+  repository: carptms-server
+  tag: latest
+  pullPolicy: IfNotPresent
+
+# 副本数（高可用，4 副本）
+replicaCount: 4
+
+# 服务配置（ClusterIP，暴露所有端口）
+service:
+  type: ClusterIP
+  ports:
+    http: 8082        # HTTP API
+    jt808: 8988       # JT808 设备接入
+    jt1078: 9788      # JT1078 视频接入
+    gb28181: 9789     # GB28181 视频接入
+    sip: 5060         # SIP 信令
+
+# Ingress 配置（带 TLS）
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/proxy-body-size: "50m"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
+  hosts:
+    - host: api.carptms.com
+      paths:
+        - /
+  tls:
+    - secretName: carptms-tls
+      hosts:
+        - api.carptms.com
+
+# 资源配额
+resources:
+  requests:
+    cpu: 250m
+    memory: 512Mi
+  limits:
+    cpu: 1000m
+    memory: 2Gi
+
+# 健康检查
+probes:
+  liveness:
+    httpGet:
+      path: /api/health/live
+      port: 8082
+    initialDelaySeconds: 30
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+  readiness:
+    httpGet:
+      path: /api/health/ready
+      port: 8082
+    initialDelaySeconds: 10
+    periodSeconds: 5
+    timeoutSeconds: 3
+    failureThreshold: 3
+
+# 环境变量
+env:
+  DATABASE_URL: postgres://carptms:carptms@postgres:5432/carptms_db
+  REDIS_URL: redis://redis:6379/0
+  RUST_LOG: info
+
+# 录制文件持久化
+persistence:
+  enabled: true
+  storageClass: standard
+  size: 50Gi
+  mountPath: /app/recordings
+
+# PostgreSQL 配置
+postgres:
+  enabled: true
+  image: postgres:16-alpine
+  database: carptms_db
+  username: carptms
+  password: carptms
+  storage: 20Gi
+
+# Redis 配置
+redis:
+  enabled: true
+  image: redis:7-alpine
+  password: carptms
+  storage: 5Gi
+
+# Loki 配置
+loki:
+  enabled: true
+  image: grafana/loki:2.9.0
+  storage: 10Gi
+
+# Grafana 配置
+grafana:
+  enabled: true
+  image: grafana/grafana:10.3.1
+  adminPassword: admin
+  storage: 5Gi
+
+# PodDisruptionBudget（高可用，至少保活 2 个副本）
+pdb:
+  enabled: true
+  minAvailable: 2
+
+# 节点选择器 / 容忍（可选，按需启用）
+nodeSelector: {}
+tolerations: []
+affinity: {}

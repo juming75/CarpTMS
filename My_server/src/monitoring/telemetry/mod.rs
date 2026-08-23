@@ -62,10 +62,13 @@ fn init_with_otel(
         .with_file(true)
         .with_line_number(true);
 
+    let log_buffer_layer = crate::monitoring::log_buffer::LogBufferLayer;
+
     tracing_subscriber::registry()
         .with(env_filter)
         .with(otel_layer)
         .with(fmt_layer)
+        .with(log_buffer_layer)
         .try_init()?;
 
     tracing::info!(
@@ -91,9 +94,12 @@ fn init_json(
         .with_file(true)
         .with_line_number(true);
 
+    let log_buffer_layer = crate::monitoring::log_buffer::LogBufferLayer;
+
     tracing_subscriber::registry()
         .with(env_filter)
         .with(fmt_layer)
+        .with(log_buffer_layer)
         .try_init()?;
 
     tracing::info!(
@@ -109,9 +115,12 @@ fn init_json(
 fn init_pretty(
     env_filter: tracing_subscriber::EnvFilter,
 ) -> Result<(), Box<dyn std::error::Error>> {
+    let log_buffer_layer = crate::monitoring::log_buffer::LogBufferLayer;
+
     tracing_subscriber::registry()
         .with(env_filter)
         .with(tracing_subscriber::fmt::layer().with_ansi(false))
+        .with(log_buffer_layer)
         .try_init()?;
 
     Ok(())

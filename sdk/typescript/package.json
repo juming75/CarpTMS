@@ -1,0 +1,24 @@
+{
+  "name": "@carptms/sdk",
+  "version": "1.0.0",
+  "description": "CarpTMS 交通运输管理系统 TypeScript SDK",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "clean": "rimraf dist"
+  },
+  "keywords": [
+    "carptms",
+    "tms",
+    "jt808",
+    "jt1078",
+    "vehicle",
+    "sdk"
+  ],
+  "license": "MIT",
+  "devDependencies": {
+    "typescript": "^5.4.0",
+    "rimraf": "^5.0.0"
+  }
+}

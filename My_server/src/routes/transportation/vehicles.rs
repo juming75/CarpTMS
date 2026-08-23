@@ -107,6 +107,9 @@ fn schema_create_to_domain(create: SchemaVehicleCreate) -> VehicleCreate {
         annual_fee: create.annual_fee,
         insurance_fee: create.insurance_fee,
         service_fee: create.service_fee,
+        video_channel_count: Some(create.video_channel_count.unwrap_or(8)),
+        enabled_channels: create.enabled_channels,
+        installation_info: create.installation_info,
         remark: create.remark,
         status: 1, // 默认状态为启用
         create_user_id: create.create_user_id.unwrap_or(1),
@@ -173,6 +176,9 @@ fn schema_update_to_domain(update: SchemaVehicleUpdate) -> VehicleUpdate {
         annual_fee: update.annual_fee,
         insurance_fee: update.insurance_fee,
         service_fee: update.service_fee,
+        video_channel_count: update.video_channel_count,
+        enabled_channels: update.enabled_channels,
+        installation_info: update.installation_info,
         remark: update.remark,
         status: update.status,
         update_user_id: update.update_user_id,
@@ -272,6 +278,9 @@ fn domain_to_response(
         online_status,
         terminal_count: vehicle.terminal_count,
         primary_terminal_no: vehicle.primary_terminal_no,
+        video_channel_count: vehicle.video_channel_count,
+        enabled_channels: vehicle.enabled_channels,
+        installation_info: vehicle.installation_info,
         speed,
         latitude,
         longitude,
@@ -468,6 +477,24 @@ pub async fn update_vehicle(
     // 1. 反序列化为领域对象
     let mut update_data = schema_update_to_domain(vehicle.into_inner());
 
+    // [诊断日志] 记录前端实际发送的非空字段
+    let changed_fields: Vec<&str> = [
+        update_data.vehicle_name.as_ref().map(|_| "vehicle_name"),
+        update_data.license_plate.as_ref().map(|_| "license_plate"),
+        update_data.terminal_no.as_ref().map(|_| "terminal_no"),
+        update_data.protocol_version.as_ref().map(|_| "protocol_version"),
+        update_data.sim_card_no.as_ref().map(|_| "sim_card_no"),
+        update_data.vehicle_type.as_ref().map(|_| "vehicle_type"),
+        update_data.status.map(|_| "status"),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    info!(
+        "[VEHICLE UPDATE] vehicle_id={}, 实际更新字段: {:?}",
+        *vehicle_id, changed_fields
+    );
+
     // 2. [P0修复] 协议版本变更时强制重归一化 terminal_no
     // 场景：用户只改 protocol_version（如 V2019→V2013）时，terminal_no 需从20位缩为12位
     if update_data.protocol_version.is_some() && update_data.terminal_no.is_none() {
@@ -568,9 +595,16 @@ pub async fn get_vehicle_terminals(
     let vehicle_id = path.into_inner();
     info!("HTTP: GET /vehicles/{}/terminals", vehicle_id);
 
+    // [修复] 显式列出列名，避免 SELECT * 与 VehicleTerminal 实体字段不匹配导致查询失败
     let terminals =
         sqlx::query_as::<_, crate::domain::entities::vehicle_terminal::VehicleTerminal>(
-            "SELECT * FROM vehicle_terminals WHERE vehicle_id = $1 ORDER BY is_primary DESC, id",
+            "SELECT id, vehicle_id, terminal_no, vendor_code, terminal_type,
+             communication_type, sim_card_no, protocol_version, install_position,
+             is_primary, status, install_date, install_address, install_technician,
+             remark, create_time, update_time, create_user_id, update_user_id,
+             terminal_id, NULL as registered_at, NULL as last_seen_at,
+             manufacturer_id, terminal_model
+             FROM vehicle_terminals WHERE vehicle_id = $1 ORDER BY is_primary DESC, id",
         )
         .bind(vehicle_id)
         .fetch_all(pool.as_ref())
@@ -632,24 +666,30 @@ pub async fn add_vehicle_terminal(
     let normalized_terminal_no =
         validate_and_normalize_terminal_no(&terminal_no, protocol_version)?;
 
-    // [全链路归一化 v2.0] 参数已通过 strip_leading_zeros 归一化，数据库查询使用 ltrim 处理前导零
+    // [全链路归一化 v2.0] 直接使用 terminal_no 查询
     let exists: Option<(i32, String, i32)> =
-        sqlx::query_as("SELECT vt.id, v.license_plate, vt.vehicle_id FROM vehicle_terminals vt JOIN vehicles v ON vt.vehicle_id = v.vehicle_id WHERE vt.terminal_no_stripped = $1")
+        sqlx::query_as("SELECT vt.id, v.license_plate, vt.vehicle_id FROM vehicle_terminals vt JOIN vehicles v ON vt.vehicle_id = v.vehicle_id WHERE vt.terminal_no = $1")
             .bind(&normalized_terminal_no)
             .fetch_optional(pool.as_ref())
             .await?;
 
-    if let Some((_tid, plate, existing_vehicle_id)) = exists {
+    if let Some((existing_tid, plate, existing_vehicle_id)) = exists {
         if existing_vehicle_id == vehicle_id {
+            // [修复] 终端已关联到当前车辆：先删除旧记录再重新插入，实现幂等更新
+            info!(
+                "HTTP: Terminal {} already associated with vehicle {}, deleting old record (id={}) for re-insert",
+                normalized_terminal_no, vehicle_id, existing_tid
+            );
+            sqlx::query("DELETE FROM vehicle_terminals WHERE id = $1")
+                .bind(existing_tid)
+                .execute(pool.as_ref())
+                .await?;
+        } else {
             return Err(AppError::bad_request(&format!(
-                "终端手机号 {} 已关联到当前车辆",
-                normalized_terminal_no
+                "终端手机号 {} 已被车牌号 {} 使用，请先解除关联",
+                normalized_terminal_no, plate
             )));
         }
-        return Err(AppError::bad_request(&format!(
-            "终端手机号 {} 已被车牌号 {} 使用，请先解除关联",
-            normalized_terminal_no, plate
-        )));
     }
 
     let is_primary = req.is_primary.unwrap_or(false);
@@ -741,7 +781,25 @@ pub async fn update_vehicle_terminal(
     info!("HTTP: PUT /vehicles/{{}}/terminals/{}", terminal_id);
     let req = body.into_inner();
 
-    let terminal_info: Option<(i32, String, bool, String, String, String, String)> = sqlx::query_as(
+    // [诊断日志] 记录前端实际发送的非空字段
+    let changed_fields: Vec<&str> = [
+        req.terminal_no.as_ref().map(|_| "terminal_no"),
+        req.protocol_version.as_ref().map(|_| "protocol_version"),
+        req.sim_card_no.as_ref().map(|_| "sim_card_no"),
+        req.terminal_type.as_ref().map(|_| "terminal_type"),
+        req.communication_type.as_ref().map(|_| "communication_type"),
+        req.is_primary.map(|_| "is_primary"),
+        req.status.map(|_| "status"),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    info!(
+        "[TERMINAL UPDATE] terminal_id={}, 实际更新字段: {:?}",
+        terminal_id, changed_fields
+    );
+
+    let terminal_info: Option<(i32, String, bool, Option<String>, Option<String>, Option<String>, Option<String>)> = sqlx::query_as(
         r#"SELECT vehicle_id, terminal_no, is_primary, terminal_type, communication_type, sim_card_no, protocol_version 
            FROM vehicle_terminals WHERE id = $1"#,
     )
@@ -756,7 +814,7 @@ pub async fn update_vehicle_terminal(
         .or_else(|| {
             terminal_info
                 .as_ref()
-                .map(|(_, _, _, _, _, _, pv)| pv.as_str())
+                .and_then(|(_, _, _, _, _, _, pv)| pv.as_deref())
         })
         .unwrap_or("JT808-2011");
 
@@ -771,11 +829,12 @@ pub async fn update_vehicle_terminal(
     } else if req.protocol_version.is_some() {
         // 协议版本改变但终端编号未变→重新归一化旧终端编号到新格式
         if let Some((_, ref old_terminal_no, _, _, _, _, ref old_pv)) = terminal_info {
-            if old_pv != effective_protocol_version {
+            let old_pv_str = old_pv.as_deref().unwrap_or("");
+            if old_pv_str != effective_protocol_version {
                 info!(
                     "[TERMINAL] {} 协议版本变更: {}→{}, 终端编号重归一化: {}→{}",
                     terminal_id,
-                    old_pv,
+                    old_pv_str,
                     effective_protocol_version,
                     old_terminal_no,
                     validate_and_normalize_terminal_no(old_terminal_no, effective_protocol_version)
@@ -846,7 +905,7 @@ pub async fn update_vehicle_terminal(
     .execute(pool.as_ref())
     .await?;
 
-    let updated_terminal: Option<(i32, String, bool, String, String, String, String)> = sqlx::query_as(
+    let updated_terminal: Option<(i32, String, bool, Option<String>, Option<String>, Option<String>, Option<String>)> = sqlx::query_as(
         r#"SELECT vehicle_id, terminal_no, is_primary, terminal_type, communication_type, sim_card_no, protocol_version 
            FROM vehicle_terminals WHERE id = $1"#,
     )
@@ -861,18 +920,18 @@ pub async fn update_vehicle_terminal(
             sqlx::query(
                 r#"UPDATE vehicles SET
                    terminal_no = $1,
-                   terminal_type = $2,
-                   communication_type = $3,
-                   sim_card_no = $4,
-                   protocol_version = $5,
+                   terminal_type = COALESCE($2, terminal_type),
+                   communication_type = COALESCE($3, communication_type),
+                   sim_card_no = COALESCE($4, sim_card_no),
+                   protocol_version = COALESCE($5, protocol_version),
                    update_time = NOW()
                    WHERE vehicle_id = $6"#,
             )
             .bind(&terminal_no)
-            .bind(&term_type)
-            .bind(&comm_type)
-            .bind(&sim_no)
-            .bind(&proto_ver)
+            .bind(term_type.as_deref())
+            .bind(comm_type.as_deref())
+            .bind(sim_no.as_deref())
+            .bind(proto_ver.as_deref())
             .bind(vid)
             .execute(pool.as_ref())
             .await?;

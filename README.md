@@ -211,6 +211,15 @@ limitations under the License.
 
 ## 版本历史
 
+### V1.91 (2026-08-23)
+- 🎬 视频服务：8/24/32 路 LayoutSwitcher 扩展、SourceBuffer 配额保护、MSE 4 路稳定回归锁
+- 🛠️ 视频中心：H.264/H.265/AV1 全链路、`webCodecsPlayer`/`xiaoyuPlayer` 双解码器、`webSocketStream` 模块化拆分
+- 🔧 视频流协议：mp4Muxer 纯函数提取 + 22 个 ISO 14496-12 常量 + 44 个 golden 向量测试（trun flags 0x000305 / dataOffset 108 锁死）
+- 📡 JT1078 通道管理：`active` 通道 + 4h 失活清理 + 终端字段迁移（manufacturer_id / terminal_model）
+- 🗄️ 数据库：车辆表字段补全（direction 增量）、GPS 单次 JOIN 优化（消除 2 次 DB 回表）、Redis 15s 缓存
+- 🔐 安全：未鉴权路由挂 `require_auth` 准备、密码日志脱敏、Plan B IDR 门限按 SPS 宽度重算
+- 🏗️ 部署：NSSM 2.24 服务化 + stdout/stderr 日志轮转（10MB）、8082 WebSocket 抓包诊断脚本集
+
 ### v1.1.0 (2026-05-04)
 - ✨ 完整生产就绪版本
 - 🐛 添加首次登录密码修改功能

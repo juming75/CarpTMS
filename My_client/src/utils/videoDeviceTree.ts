@@ -31,6 +31,9 @@ export interface TreeNode {
   count?: number
   children?: TreeNode[]
   device?: VideoDeviceInfo
+  /** [0路支持] 纯GPS/BD终端的提示节点，点击不应发起视频播放 */
+  disabled?: boolean
+  infoNode?: boolean
 }
 
 export function mapOrgToTreeNode(org: Record<string, unknown>): TreeNode {
@@ -53,18 +56,27 @@ export function mapDeviceToTreeNode(
   dev: Record<string, unknown>,
   allChannels?: Array<Record<string, unknown>>,
 ): TreeNode {
+  // [0路支持] 显式"纯GPS/BD无视频"判定
+  const videoEnabledFlag = dev.video_enabled
+  const explicitlyZeroVideo =
+    videoEnabledFlag === false ||
+    dev.videoEnabled === false ||
+    (dev.total_channels === 0 && videoEnabledFlag !== true)
+
   // 后端 channels 可能是对象数组 [{id, channel, status, name, type}] 或数字数组
   const rawChannels = dev.channels
-  let channelNumbers: number[] = [1]
+  let channelNumbers: number[] = explicitlyZeroVideo ? [] : [1]
   if (Array.isArray(rawChannels)) {
     channelNumbers = rawChannels
       .map((c: unknown) => {
         if (typeof c === 'number') return c
         const rec = (c ?? {}) as Record<string, unknown>
-        return Number(rec.channel ?? rec.ch ?? 1)
+        return Number(rec.channel ?? rec.ch ?? NaN)
       })
       .filter((n: number) => !isNaN(n) && n > 0)
-    if (channelNumbers.length === 0) channelNumbers = [1]
+    // [0路支持] 只有非显式0路车辆，且确实没有通道数据才回退[1]，
+    // 避免用户明明配置了0路，前端又强行塞一个"通道1"伪造节点。
+    if (channelNumbers.length === 0 && !explicitlyZeroVideo) channelNumbers = [1]
   }
 
   const status = dev.status === 'online' ? ('online' as const) : ('offline' as const)
@@ -103,40 +115,55 @@ export function mapDeviceToTreeNode(
     status,
   }
 
-  // 动态计算该车辆实际存在/活跃的通道编号（不再写死8个，根据后端 channels 下发 + allChannels 活跃流合并）。
-  // - 优先：后端显式 dev.channels（数组，可能是数字或对象）
-  // - 其次：allChannels（来自 quality-stats 的实时活跃通道）
-  // - 再次：如果两个都没有 → 默认 fallback = [1]（一个通道都不存在时 UI 也不应该有 8 个绿灯）
-  // - [P0修复] 只显示有活跃流的通道（status === 'online' 或 'active'），不再显示离线通道
-  const explicitChannelSet = new Set<number>()
+  // 通道编号 = 后端 dev.channels ∪ allChannels 活跃流，取并集。
+  // [P0修复] 不再丢弃 offline 通道：全部通道都显示，活跃的标绿灯，离线的标"空闲"仍可点击发起播放。
+  // 只有 存在实时活跃帧 的通道才显示 online 绿灯；车辆 online ≠ 通道 online（通道绿灯 = 实际推流中）
+  const activeChannelSet = new Set<number>()
   if (Array.isArray(allChannels) && allChannels.length > 0) {
     for (const c of allChannels) {
       const ch = Number(c.channel ?? c.ch ?? NaN)
       const chStatus = String(c.status ?? '')
       const chActive = c.active === true
-      // 只收集有活跃流的通道（online/active/active=true）
+      const hasFrames = Number(c.frames ?? c.frame_count ?? 0) > 0
       if (!isNaN(ch) && ch > 0 && ch <= 128 &&
-        (chStatus === 'online' || chStatus === 'active' || chActive)) {
-        explicitChannelSet.add(ch)
+        (chStatus === 'online' || chStatus === 'active' || chActive || hasFrames)) {
+        activeChannelSet.add(ch)
       }
     }
   }
 
-  // 如果 allChannels 没有提供活跃通道信息，回退到原始 channels 列表
-  let finalChannelNumbers: number[]
-  if (explicitChannelSet.size > 0) {
-    finalChannelNumbers = Array.from(explicitChannelSet).sort((a, b) => a - b)
-  } else {
-    finalChannelNumbers = channelNumbers.filter((n) => n > 0 && n <= 128)
-    if (finalChannelNumbers.length === 0) finalChannelNumbers = [1]
+  // 通道列表 = 后端下发的全部通道 ∪ 活跃通道（并集，保留 offline 通道）
+  const finalChannelSet = new Set<number>()
+  for (const n of channelNumbers) {
+    if (n > 0 && n <= 128) finalChannelSet.add(n)
   }
-  const useChannels = finalChannelNumbers.length > 0 ? finalChannelNumbers : [1]
+  for (const n of activeChannelSet) {
+    finalChannelSet.add(n)
+  }
+  let finalChannelNumbers = Array.from(finalChannelSet).sort((a, b) => a - b)
+  // [0路支持] 显式0路车辆不伪造[1]兜底通道
+  if (finalChannelNumbers.length === 0 && !explicitlyZeroVideo) finalChannelNumbers = [1]
+  const useChannels = finalChannelNumbers
 
   const channelNodes: TreeNode[] = useChannels.map((ch) => {
-    // 检查该通道是否有活跃流（兼容对象数组和数字数组）
-    const hasActiveStream = allChannels
-      ? allChannels.some((c) => Number(c.channel ?? c.ch) === ch && (c.status === 'online' || c.status === 'active' || c.active === true))
-      : explicitChannelSet.has(ch) && status === 'online'
+    // 通道 online 仅取决于：该通道确实有活跃流 / 有帧 / 后端该通道status=online/active；车辆 status==online 不再直接提升通道 online
+    const fromAllChannels = allChannels
+      ? allChannels.some((c) => {
+          const cch = Number(c.channel ?? c.ch ?? NaN)
+          const st = String(c.status ?? '')
+          const hasF = Number(c.frames ?? c.frame_count ?? 0) > 0
+          return cch === ch && (st === 'online' || st === 'active' || c.active === true || hasF)
+        })
+      : false
+    const fromDevChannels = Array.isArray(rawChannels) && rawChannels.some((c: unknown) => {
+      const rec = (c ?? {}) as Record<string, unknown>
+      const cch = Number(rec.channel ?? rec.ch ?? NaN)
+      const st = String(rec.status ?? '')
+      const hasF = Number(rec.frames ?? rec.frame_count ?? 0) > 0
+      return cch === ch && (st === 'online' || st === 'active' || rec.active === true || hasF)
+    })
+    const hasActiveStream = fromAllChannels || fromDevChannels ||
+      activeChannelSet.has(ch)
     return {
       id: `dev-${dev.id}-ch${ch}`,
       label: `通道${ch}`,
@@ -146,11 +173,28 @@ export function mapDeviceToTreeNode(
     }
   })
 
+  // [0路支持] 纯GPS/BD无视频终端 → 显示一个不可点击的提示节点替代通道列表
+  if (explicitlyZeroVideo && channelNodes.length === 0) {
+    const plateLabel = deviceInfo.plateNumber || deviceInfo.name || '该设备'
+    channelNodes.push({
+      id: `dev-${dev.id}-gps-only`,
+      label: '🛰️ GPS-only 无视频通道',
+      type: 'device',
+      status: deviceInfo.status === 'online' ? ('online' as const) : ('offline' as const),
+      disabled: true,
+      infoNode: true,
+      device: {
+        ...deviceInfo,
+        name: `${plateLabel} 为纯定位终端，不支持实时视频；可通过 JT808 拍照指令上传现场图片。`,
+      },
+    })
+  }
+
   return {
     id: `grp-dev-${dev.id}`,
     label: String(dev.name || dev.plate_number || dev.plateNumber || ''),
     type: 'group',
-    count: channelNodes.length,
+    count: useChannels.length,
     status,
     children: channelNodes,
   }
@@ -208,20 +252,15 @@ export function groupStreamsToTree(items: Array<Record<string, unknown>>): TreeN
         org: first.org_name || first.orgName || first.org || '',
         org_name: first.org_name || first.orgName || first.org || '',
         // 将 channels 数组附加到设备对象上，供 mapDeviceToTreeNode 使用
-        // [P0修复] 只包含有活跃帧的通道（非 offline 状态），避免显示无摄像头的通道
-        channels: channels
-          .filter((c) => {
-            const chStatus = String(c.status || 'offline')
-            return chStatus === 'online' || chStatus === 'active' ||
-              Number(c.frames ?? 0) > 0 || Number(c.frame_count ?? 0) > 0
-          })
-          .map((c) => ({
-            id: c.stream_id || c.id,
-            channel: Number(c.channel ?? 1),
-            status: c.status || 'offline',
-            name: String(c.name || `通道${c.channel ?? 1}`),
-            type: 'channel',
-          })),
+        // [P0修复] 包含全部通道（含 offline），用户可点击任意通道发起0x9101播放请求。
+        // 只有活跃通道显示 online 绿灯，offline 通道显示"空闲"仍可点击。
+        channels: channels.map((c) => ({
+          id: c.stream_id || c.id,
+          channel: Number(c.channel ?? 1),
+          status: c.status || 'offline',
+          name: String(c.name || `通道${c.channel ?? 1}`),
+          type: 'channel',
+        })),
       }
 
       const vehicleNode = mapDeviceToTreeNode(
@@ -249,7 +288,8 @@ export function groupStreamsToTree(items: Array<Record<string, unknown>>): TreeN
 export function countDevices(nodes: TreeNode[]): number {
   let count = 0
   for (const node of nodes) {
-    if (node.type === 'device') count++
+    // 统计车辆级设备（type === 'group' 表示车辆节点）
+    if (node.type === 'group') count++
     if (node.children) count += countDevices(node.children)
   }
   return count
@@ -258,7 +298,9 @@ export function countDevices(nodes: TreeNode[]): number {
 export function countOnlineDevices(nodes: TreeNode[]): number {
   let count = 0
   for (const node of nodes) {
-    if (node.type === 'device' && node.status === 'online') count++
+    // 统计在线车辆（type === 'group' 且 status === 'online'）
+    // 不统计通道节点（type === 'device'），因为通道是车辆的子节点
+    if (node.type === 'group' && node.status === 'online') count++
     if (node.children) count += countOnlineDevices(node.children)
   }
   return count

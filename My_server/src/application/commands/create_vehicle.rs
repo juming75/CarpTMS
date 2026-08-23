@@ -126,6 +126,8 @@ pub struct CreateVehicleCommand {
     pub insurance_fee: Option<f64>,
     /// 服务费
     pub service_fee: Option<f64>,
+    /// 中控设备安装配置
+    pub installation_info: Option<String>,
     /// 备注
     pub remark: Option<String>,
     /// 状态
@@ -201,6 +203,9 @@ impl CreateVehicleCommand {
             annual_fee: self.annual_fee,
             insurance_fee: self.insurance_fee,
             service_fee: self.service_fee,
+            video_channel_count: None,
+            enabled_channels: None,
+            installation_info: self.installation_info.clone(),
             remark: self.remark.clone(),
             status: self.status,
             create_user_id: self.create_user_id,
