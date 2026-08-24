@@ -29,7 +29,7 @@
     "axios": "^1.7.9",
     "dompurify": "^3.4.1",
     "echarts": "^5.6.0",
-    "element-plus": "^2.13.7",
+    "element-plus": "^2.14.4",
     "flv.js": "^1.6.2",
     "hls.js": "^1.6.16",
     "ol": "^10.7.0",
