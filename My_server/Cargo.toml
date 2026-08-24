@@ -288,7 +288,7 @@ unimplemented = "warn"
 unreachable = "warn"
 
 [dev-dependencies]
-serial_test = "3"
+serial_test = "4"
 proptest = "1.4"
 tempfile = "3"
 
