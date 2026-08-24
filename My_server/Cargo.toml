@@ -164,7 +164,7 @@ once_cell = "1"
 lazy_static = "1"
 
 # AI/ML
-ndarray = "0.15"
+ndarray = "0.17"
 
 # 压缩
 flate2 = "1"
