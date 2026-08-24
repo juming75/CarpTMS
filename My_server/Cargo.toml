@@ -172,7 +172,7 @@ encoding_rs = "0.8"
 
 # 监控
 prometheus = "0.13"
-metrics = "0.21"
+metrics = "0.24"
 opentelemetry = "0.21"
 opentelemetry_sdk = { version = "0.21", features = ["rt-tokio"] }
 opentelemetry-otlp = "0.14"
